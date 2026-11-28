@@ -1,18 +1,16 @@
 ---
 name: Feature request
-about: Suggest an improvement to CPR
-title: ""
+about: Suggest an idea or improvement for CPR
+title: "[Feature] "
 labels: enhancement
+assignees: ''
 ---
 
-**What you would like**
+**What problem would this solve?**
 
+**What would you like CPR to do?**
 
-**Why it would help**
+**Alternatives you've considered**
 
-
-**Profile or apps it would apply to**
-Optional. For example a new copy mode, or better support for a particular app.
-
-**Workarounds you already tried**
-
+**Anything else**
+Mock-ups, examples or context (without private text).

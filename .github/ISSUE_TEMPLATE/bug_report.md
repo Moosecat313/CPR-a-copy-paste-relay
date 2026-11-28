@@ -1,31 +1,32 @@
-﻿---
+---
 name: Bug report
-about: Something did not work as expected
-title: ""
+about: Something in CPR doesn't work as expected
+title: "[Bug] "
 labels: bug
+assignees: ''
 ---
 
-**Describe the bug**
-
-
-**Profile and apps**
-Which profile (for example `default_two_way` or your own) and which two windows?
-
-**Mode**
-Dry-run / Step / Live
+**What happened**
+A clear description of the problem.
 
 **Steps to reproduce**
 1.
 2.
 3.
 
-**Expected behaviour**
-
-
-**Log excerpt**
-Paste lines from `logs/relay.log`. Please redact any conversation text.
+**What you expected**
 
 **Environment**
-- Windows version:
-- CPR version (tag or commit):
+- CPR version (release tag, or commit if run from source): 
+- Windows version: 
 - Running from: exe / `python relay.py`
+- Mode: Dry-run / Step / Live
+- Profile: copy mode (`after_label` / `last_button` / `last_text`) and done detection (`pixel` / `text_stable`): 
+
+**Log**
+Paste the relevant lines from the Log tab or `logs\relay.log`. Check them first: they contain window titles and the first line of relayed messages, so remove anything private.
+
+> ⚠️ Never post conversation text, `logs\rounds\*.txt`, or your private `my_relay.json`. Report security problems privately (see SECURITY.md), not here.
+
+**Screenshots**
+If helpful. Show only the CPR window.
