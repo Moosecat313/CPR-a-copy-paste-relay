@@ -1,0 +1,83 @@
+{
+  "id": "default_two_way",
+  "name": "Two-way relay (example)",
+  "tested": false,
+  "direction": "two_way",
+  "description": "Watches two app windows, copies the finished output from one and pastes it into the other, then back.",
+  "a": {
+    "name": "Source window",
+    "subtitle": "Source window",
+    "window": {
+      "title_regex": [
+        "^Source App$"
+      ],
+      "require_exe_contains": "",
+      "exclude_exe_contains": "TargetApp"
+    },
+    "composer": {
+      "edit_name": "Message"
+    },
+    "copy": {
+      "mode": "after_label",
+      "label": "Writing",
+      "button": "Copy",
+      "user_msg_copy": "Copy message",
+      "require_after_last_user_msg": true,
+      "min_chars": 20,
+      "block_gap_px": 0
+    },
+    "busy": {
+      "method": "pixel",
+      "stop_button_regex": "\\bstop\\b|cancel|interrupt",
+      "text_stable_polls": 5
+    },
+    "pixel": {
+      "enabled": true,
+      "idle_ref": "refs/source_idle_button.png",
+      "busy_ref": "refs/source_busy_button.png"
+    },
+    "stop_text": "",
+    "ocr_banner": false
+  },
+  "b": {
+    "name": "Target window",
+    "subtitle": "Target window",
+    "window": {
+      "title_regex": [
+        "^Target App$"
+      ],
+      "require_exe_contains": "TargetApp",
+      "exclude_exe_contains": ""
+    },
+    "composer": {
+      "edit_name": "Prompt"
+    },
+    "copy": {
+      "mode": "last_button",
+      "label": "Writing",
+      "button": "Copy",
+      "user_msg_copy": "Copy message",
+      "require_after_last_user_msg": true,
+      "min_chars": 20,
+      "block_gap_px": 0
+    },
+    "busy": {
+      "method": "pixel",
+      "stop_button_regex": "\\bstop\\b|cancel|interrupt",
+      "text_stable_polls": 5
+    },
+    "pixel": {
+      "enabled": true,
+      "idle_ref": "refs/target_idle_button.png",
+      "busy_ref": "refs/target_busy_button.png"
+    },
+    "stop_text": "usage\\s+limit",
+    "ocr_banner": true
+  },
+  "a_to_b": {
+    "must_match": ""
+  },
+  "b_to_a": {
+    "must_match": ""
+  }
+}

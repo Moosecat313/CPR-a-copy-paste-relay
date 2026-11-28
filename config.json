@@ -1,0 +1,78 @@
+{
+  "poll_interval_s": 2.0,
+  "heartbeat_polls": 15,
+  "dry_run": true,
+  "button": {
+    "_note": "Round blue composer button. Search area is a fraction of the window (x0,y0,x1,y1). HSV hue/sat/val bounds are OpenCV scale (H 0-179).",
+    "search_frac": [
+      0.45,
+      0.86,
+      1.0,
+      1.0
+    ],
+    "hsv_lo": [
+      95,
+      110,
+      110
+    ],
+    "hsv_hi": [
+      130,
+      255,
+      255
+    ],
+    "min_area": 350,
+    "max_area": 3500,
+    "min_circularity": 0.8,
+    "stop_fill_min": 0.75,
+    "stop_aspect_min": 0.75,
+    "stop_aspect_max": 1.33,
+    "idle_template_threshold": 0.8
+  },
+  "ocr": {
+    "enabled": true,
+    "scale": 2,
+    "_note": "Region is measured upward from the blue button centre, in pixels.",
+    "above_button_px": [
+      700,
+      60
+    ],
+    "banner_strip_above_button_px": [
+      180,
+      60
+    ],
+    "worked_regex": "Worked\\s+for\\s+\\d+\\s*[hms]"
+  },
+  "hotkeys": {
+    "start_pause": "F8",
+    "stop": "F9"
+  },
+  "paths": {
+    "log": "logs/relay.log",
+    "shots": "shots",
+    "rounds": "logs/rounds",
+    "state": "logs/state.json"
+  },
+  "pixel_check": true,
+  "uia": {
+    "_note": "Names are matched exactly (case-insensitive) against UIA element names.",
+    "min_elements": 60,
+    "banner_max_gap_px": 150,
+    "copy_click_fallback": true,
+    "paste_value_fallback": true,
+    "paste_wait_s": 4,
+    "sent_wait_s": 8
+  },
+  "waits": {
+    "_note": "Seconds. a_timeout_s = wait for the source (A) to finish, b_timeout_s = wait for the target (B). Target work can run for hours.",
+    "busy_start_timeout_s": 90,
+    "stable_polls": 3,
+    "copy_wait_s": 3,
+    "a_timeout_s": 1800,
+    "b_timeout_s": 14400
+  },
+  "safety": {
+    "max_rounds": 1,
+    "max_chars": 60000
+  },
+  "_note": "Windows, composer/copy/busy rules and the A->B / B->A guards live in profiles\\*.json (example: default_two_way.json)."
+}
