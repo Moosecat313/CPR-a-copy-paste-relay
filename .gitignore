@@ -1,0 +1,39 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# App data — may contain conversation text, round logs, or screenshots of chats
+logs/
+logs_selftest/
+shots/
+**/rounds/
+**/state.json
+*.log
+
+# Build output and the packaged exe (attach the exe to a GitHub Release, do not commit it)
+dist/
+build/
+CopyPasteRelay.exe
+*.exe
+
+# Keep CopyPasteRelay.spec; ignore leftovers
+*.spec.bak
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+
+# Diagnostics (may include sensitive info)
+gcm-diagnose.log
+# Local working profile (window titles / exe names from the owner's own setup)
+profiles/my_relay.json
+profiles/my_*.json
