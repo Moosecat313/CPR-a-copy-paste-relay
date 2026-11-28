@@ -1,12 +1,11 @@
 """CopyPasteRelay GUI (PySide6) - dark navy / gold theme.
 Colours/fonts: bg (0,11,33), panel (4,18,48), card (8,24,58), gold (201,162,89),
 gold-hi (230,200,130), text (225,215,195), muted (140,148,165), border (40,70,110); Segoe UI / Georgia / Cascadia Mono."""
-import ctypes, html, json, logging, os, re, subprocess, sys, threading, time
+import ctypes, html, json, logging, os, re, sys, threading, time
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal, QObject
-from PySide6.QtGui import (QBrush, QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
-                           QRadialGradient)
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QFrame, QHeaderView, QTableWidget, QTableWidgetItem, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-                               QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout,
+from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QFrame, QTableWidget, QTableWidgetItem, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+                               QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout,
                                QWidget, QGridLayout, QCheckBox)
 import detect, profiles, uia
 import relay as R

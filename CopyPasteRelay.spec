@@ -1,9 +1,15 @@
-﻿# -*- mode: python ; coding: utf-8 -*-
+# -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec for CopyPasteRelay (GUI, onefile, windowed). Build:
     .venv\\Scripts\\pyinstaller --noconfirm --clean CopyPasteRelay.spec
 Output: dist\\CopyPasteRelay.exe. config.json / refs\\ / logs\\ are read from the project folder at runtime;
 profiles\\ is read from the project folder too; the logo (relay_logo.jpg) and its icon/header files are bundled inside the exe."""
+import os
+import winrt
 from PyInstaller.utils.hooks import collect_all
+
+# Paths are resolved from this file / the installed packages, so the build works from any checkout (and in CI).
+ROOT = os.path.abspath(SPECPATH)
+WINRT_HOOKS = [os.path.join(p, "__pyinstaller") for p in winrt.__path__]
 
 datas = [("assets\\relay_icon.ico", "assets"), ("assets\\relay_logo_header.png", "assets"), ("assets\\relay_logo.jpg", "assets")]
 binaries, hiddenimports = [], [
@@ -22,9 +28,9 @@ for pkg in ("winrt", "pywinauto", "comtypes", "cv2"):
 
 a = Analysis(
     ["relay.py"],
-    pathex=["D:\\CopyPasteRelay"],
+    pathex=[ROOT],
     binaries=binaries, datas=datas, hiddenimports=hiddenimports,
-    hookspath=["D:\\CopyPasteRelay\\.venv\\Lib\\site-packages\\winrt\\__pyinstaller"],
+    hookspath=WINRT_HOOKS,
     hooksconfig={}, runtime_hooks=[],
     excludes=["tkinter", "PySide6.QtNetwork", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtPdf",
               "PySide6.QtSvg", "PySide6.QtOpenGL", "PySide6.QtDBus", "PySide6.QtTest", "PySide6.QtSql",

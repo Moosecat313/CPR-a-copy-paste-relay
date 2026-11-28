@@ -1,9 +1,8 @@
 """Window finding, capture, and state detection for the CopyPasteRelay dry run.
 Read-only: never focuses, clicks or types into any window."""
-import asyncio, ctypes, io, os, re
+import asyncio, ctypes, os, re
 import cv2, numpy as np
 import win32con, win32gui, win32process, win32ui
-from PIL import Image
 
 try:
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
