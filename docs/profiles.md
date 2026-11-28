@@ -1,4 +1,4 @@
-﻿# Profile schema
+# Profile schema
 
 A **profile** is a JSON file in `profiles/`. The file name (without `.json`) is the profile id you pass to `--profile`, unless the file itself sets `"id"`. Missing keys are filled from the defaults below. The GUI New / Edit dialog writes a complete file.
 
@@ -54,7 +54,7 @@ Examples: `Message`, `Prompt`.
 | `mode` | string | `"last_text"` | `after_label`, `last_button`, or `last_text`. |
 | `label` | string | `"Writing"` | For `after_label`: the header label on the box to copy. |
 | `button` | string | `"Copy"` | Copy button name for `after_label` and `last_button`. |
-| `user_msg_copy` | string | `"Copy message"` | For `last_button`: the copy button on **your** message, so the relay takes a Copy **after** that (the assistant's reply). |
+| `user_msg_copy` | string | `"Copy message"` | For `last_button`: the copy button on **your** message, so the relay takes a Copy **after** that (the reply). |
 | `require_after_last_user_msg` | bool | `true` | Enforce the "after the last user-message copy" rule when `mode` is `last_button`. |
 | `min_chars` | int | `20` | For `last_text`: ignore shorter Text elements. |
 | `block_gap_px` | int | `0` | For `last_text`: also join Text elements within this many pixels of the last one (0 = do not join). |
@@ -172,4 +172,4 @@ Edit the `window` and `composer` fields (or use **Pick window…** / **Probe…*
 
 ## Validation and safety that is not in the JSON
 
-`profiles.validate` requires a name, a valid direction, at least one title regex on each side, and a known copy / busy mode. The relay then applies the global guards in `config.json` (max rounds, max characters, poll interval, timeouts) and the runtime guards listed in the README: no empty text, never the same text twice (keyed `profile_id:role` in `logs/state.json`), composer must be empty, target must not be busy, **F9** always stops.
+`profiles.validate` rejects a `direction` other than `two_way` / `one_way`, a `copy.mode` or `busy.method` it does not know, and any regex that does not compile (title patterns, `stop_text`, `stop_button_regex`, `must_match`). Nothing else is checked up front, so test a new profile in Dry-run. The relay then applies the global guards in `config.json` (max rounds, max characters, poll interval, timeouts) and the runtime guards listed in the [user guide](USER_GUIDE.md#safety-guards): no empty text, never the same text twice (keyed `profile_id:role` in `logs/state.json`), composer must be empty, target must not be busy, **F9** always stops.
