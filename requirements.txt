@@ -1,0 +1,30 @@
+# Pinned from the project .venv (Python 3.12, Windows).
+# Runtime
+comtypes==1.5.0
+mss==10.2.0
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+pynput==1.8.2
+PySide6_Essentials==6.12.0
+shiboken6==6.12.0
+pywin32==312
+pywinauto==0.6.9
+six==1.17.0
+winrt-runtime==4.2.1
+winrt-Windows.Foundation==4!10.0.28000.2957
+winrt-Windows.Foundation.Collections==4!10.0.28000.2957
+winrt-Windows.Globalization==4!10.0.28000.2957
+winrt-Windows.Graphics.Imaging==4!10.0.28000.2957
+winrt-Windows.Media.Ocr==4!10.0.28000.2957
+winrt-Windows.Storage.Streams==4!10.0.28000.2957
+
+# Build the exe (PyInstaller)
+altgraph==0.17.5
+packaging==26.4
+pefile==2024.8.26
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10
+pywin32-ctypes==0.2.3
+setuptools==84.2.1
+typing_extensions==4.16.0
