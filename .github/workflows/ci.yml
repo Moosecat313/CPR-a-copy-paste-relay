@@ -4,26 +4,106 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
+# Least privilege: the workflow only reads the repo.
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUTF8: "1"
+
 jobs:
-  compile:
-    name: Install and compile
+  secret-scan:
+    name: Secret scan (gitleaks, full history)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks (checksum-verified)
+        run: |
+          curl -sSfL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum --check --strict
+          tar -xzf gitleaks.tgz gitleaks
+      - name: Scan every commit (findings are redacted in the log)
+        run: ./gitleaks git --redact --no-banner --exit-code 1 --log-opts="--all" .
+
+  build-test:
+    name: Check, test, package (windows-latest, Python 3.12)
     runs-on: windows-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
 
-      - name: Install dependencies
-        run: python -m pip install -U pip && python -m pip install -r requirements.txt
+      - name: Install dependencies (pinned)
+        run: python -m pip install -r requirements.txt
 
-      - name: Compile all project Python files
+      - name: Compile every Python file
+        run: python -m compileall -q .
+
+      - name: Lint (pyflakes)
         run: |
-          python -c "import compileall, re, sys; ok = compileall.compile_dir('.', force=True, quiet=1, rx=re.compile(r'[\\/](\.git|\.venv|dist|build|logs)')); sys.exit(0 if ok else 1)"
+          python -m pip install pyflakes==3.4.0
+          python -m pyflakes relay.py gui.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py tests
+
+      - name: Smoke tests
+        run: python tests/test_smoke.py
+
+      - name: Dependency audit (fail on any known vulnerability)
+        run: |
+          python -m pip install pip-audit==2.10.1
+          python -m pip_audit -r requirements.txt --no-deps --disable-pip
+
+      - name: Build the exe (PyInstaller)
+        run: python -m PyInstaller --noconfirm --clean CopyPasteRelay.spec
+
+      - name: Zip the release layout, check contents and write checksums
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path CHANGELOG.md -Pattern '^## \[(\d+\.\d+\.\d+)\]' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if (-not $v) { Write-Error 'No version heading found in CHANGELOG.md'; exit 1 }
+          if (-not (Test-Path dist\CopyPasteRelay.exe)) { Write-Error 'dist\CopyPasteRelay.exe was not built'; exit 1 }
+          $stage = 'artifacts\stage'
+          New-Item -ItemType Directory -Force "$stage\profiles", "$stage\refs" | Out-Null
+          Copy-Item dist\CopyPasteRelay.exe, config.json, LICENSE, README.md $stage
+          Copy-Item profiles\default_two_way.json "$stage\profiles"
+          Copy-Item refs\*.png "$stage\refs"
+          $zip = "artifacts\CopyPasteRelay-$v.zip"
+          Compress-Archive -Path "$stage\*" -DestinationPath $zip -Force
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $names = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip)).Entries.FullName
+          $bad = $names | Where-Object { $_ -match '(?i)(^|[\\/])(logs|logs_selftest|rounds|shots)([\\/]|$)|state\.json|my_[^\\/]*\.json|\.log$|\.pdb$' }
+          if ($bad) { Write-Error "$zip contains files that must not ship: $bad"; exit 1 }
+          "$zip : $($names.Count) files, none excluded"
+          $names
+          $files = @((Resolve-Path $zip).Path, (Resolve-Path dist\CopyPasteRelay.exe).Path)
+          Get-FileHash -Algorithm SHA256 $files | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content -Encoding ascii artifacts\SHA256SUMS.txt
+          Copy-Item dist\CopyPasteRelay.exe artifacts\CopyPasteRelay.exe
+          Get-Content artifacts\SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CopyPasteRelay-win-x64
+          path: |
+            artifacts/*.zip
+            artifacts/CopyPasteRelay.exe
+            artifacts/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
