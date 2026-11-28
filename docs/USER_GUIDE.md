@@ -40,7 +40,7 @@ CopyPasteRelay.exe
 config.json
 profiles\default_two_way.json
 refs\source_idle_button.png, target_idle_button.png
-LICENSE, README.md
+README.md
 ```
 
 CPR looks for `config.json` next to the exe, then one folder up, then the current folder, then the folder named by the `COPYPASTERELAY_HOME` environment variable. Optional: create your own shortcuts to the exe with flags (see [Command line](#command-line)), for example a *Step* shortcut with `--step --max-rounds 1`.

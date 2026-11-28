@@ -4,7 +4,7 @@
 2. Update the download links in `README.md` (the release tag and the `CopyPasteRelay-x.y.z.zip` name) and the supported version in `SECURITY.md`.
 3. Push to `main` and wait for **CI** and **CodeQL** to pass.
 4. Download the `CopyPasteRelay-win-x64` artifact from the CI run. It contains:
-   - `CopyPasteRelay-<version>.zip` – the exe plus `config.json`, `profiles\default_two_way.json`, `refs\*.png`, `LICENSE` and `README.md`,
+   - `CopyPasteRelay-<version>.zip` – the exe plus `config.json`, `profiles\default_two_way.json`, `refs\*.png` and `README.md`,
    - `CopyPasteRelay.exe` – the same exe on its own,
    - `SHA256SUMS.txt`.
 

@@ -21,4 +21,4 @@ CPR types, copies and pastes on your behalf, so it is only as safe as the pairin
 CPR is built to stop rather than guess: dry-run by default, confirmation in Step mode, a size cap, a repeat-text guard, empty-box and idle-target checks, verification after every paste and send, a stop-text hard stop and a global **F9**. These reduce risk; they do not replace your judgement. See the [user guide](USER_GUIDE.md#safety-guards).
 
 ## Disclaimer
-You use CPR entirely at your own risk. The author accepts no liability for consequences of its use, including account actions taken by third-party services. CPR is not affiliated with or endorsed by the makers of any app you point it at. It is released under the [MIT License](../LICENSE), which also disclaims all warranties.
+You use CPR entirely at your own risk. The author accepts no liability for consequences of its use, including account actions taken by third-party services. CPR is not affiliated with or endorsed by the makers of any app you point it at.

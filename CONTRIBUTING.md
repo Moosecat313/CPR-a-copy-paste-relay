@@ -57,4 +57,4 @@ Never test against real accounts or conversations. The self-test and the fake wi
 4. CI (checks, secret scan, build) and CodeQL must pass.
 
 ## License
-By contributing you agree that your contribution is released under the [MIT License](LICENSE).
+CPR is proprietary software (Copyright © 2026 Chris Monoxide, all rights reserved). By contributing you agree that your contribution is assigned to the author and becomes part of CPR under the same terms: no permission is granted to copy, modify or redistribute the code or the binaries without the author's written consent.

@@ -247,4 +247,4 @@ More answers are in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 CPR automates keyboard and clipboard input in other apps. Automating an app you do not own, or one whose terms forbid automation, may violate those terms and can lead to account penalties. Only use CPR with your own apps and accounts, and respect each app's terms of service and usage limits. **You use CPR entirely at your own risk.** The author accepts no liability for any consequences of its use. CPR is not affiliated with or endorsed by the makers of any app you point it at.
 
 ## License
-Copyright © 2026 Chris Monoxide. Released under the [MIT License](LICENSE).
+Copyright © 2026 Chris Monoxide. **All rights reserved.** CPR is proprietary software. No permission is granted to copy, modify or redistribute this code or the binaries without the author's written consent.

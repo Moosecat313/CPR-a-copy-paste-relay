@@ -10,9 +10,10 @@ All notable changes to CPR — Copy-Paste Relay are documented here. Only the la
 - **CI:** secret scan over the full git history (gitleaks, checksum-verified), compile + pyflakes + smoke tests, dependency audit (pip-audit), PyInstaller build, release-layout zip check and `SHA256SUMS.txt` uploaded as a build artifact. All Actions are pinned to commit SHAs and workflows use least-privilege tokens.
 - **CodeQL** (Python, `security-extended`) on push, pull requests and weekly; **Dependabot** for pip and GitHub Actions.
 - Pull request template; bug-report and feature-request templates with environment, log and "never post conversation text" guidance; `.editorconfig`.
-- Release zip (`CopyPasteRelay-<version>.zip`: exe, `config.json`, example profile, `refs\`, license, readme) so the download runs as unpacked.
+- Release zip (`CopyPasteRelay-<version>.zip`: exe, `config.json`, example profile, `refs\`, readme) so the download runs as unpacked.
 
 ### Changed
+- The project is now **All rights reserved** (Copyright © 2026 Chris Monoxide), matching the author's other products. The MIT `LICENSE` file has been removed; the release zip no longer includes a license file.
 - `docs/profiles.md` is now [docs/PROFILES.md](docs/PROFILES.md) (validation section corrected); screenshots moved to `docs/screenshots/`.
 - `CopyPasteRelay.spec` resolves its paths from the spec location and the installed packages, so the exe builds from any checkout and in CI.
 - `requirements.txt` no longer lists `mss` and `pynput`, which the code never imported.

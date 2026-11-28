@@ -82,7 +82,7 @@ jobs:
           if (-not (Test-Path dist\CopyPasteRelay.exe)) { Write-Error 'dist\CopyPasteRelay.exe was not built'; exit 1 }
           $stage = 'artifacts\stage'
           New-Item -ItemType Directory -Force "$stage\profiles", "$stage\refs" | Out-Null
-          Copy-Item dist\CopyPasteRelay.exe, config.json, LICENSE, README.md $stage
+          Copy-Item dist\CopyPasteRelay.exe, config.json, README.md $stage
           Copy-Item profiles\default_two_way.json "$stage\profiles"
           Copy-Item refs\*.png "$stage\refs"
           $zip = "artifacts\CopyPasteRelay-$v.zip"
