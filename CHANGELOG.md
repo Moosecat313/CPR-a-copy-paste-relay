@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to CPR — Copy-Paste Relay are documented here. Only the latest release (0.4.1) is published; older entries are kept as history. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to CPR — Copy-Paste Relay are documented here. Only the latest release (0.5.0) is published; older entries are kept as history. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.5.0] - not yet released
+## [0.5.0] - 2026-11-28
 
 A usability and safety release, based on a full UX review. The headline: CPR now shows you exactly which windows will get text, and what the text is, before it types anything.
 
@@ -46,7 +46,7 @@ A usability and safety release, based on a full UX review. The headline: CPR now
 - The manual *Tested* switch in the profile editor (replaced by the computed status).
 - The app-specific "worked for" message-item rule; profiles can set `message_item_regex` instead.
 
-### Earlier changes not yet released
+### Earlier changes since 0.4.1
 
 #### Added
 - **Documentation set:** [user guide](docs/USER_GUIDE.md), [troubleshooting](docs/TROUBLESHOOTING.md), [architecture](docs/ARCHITECTURE.md), [privacy and data handling](docs/PRIVACY.md), [responsible use](docs/RESPONSIBLE_USE.md), [STRIDE threat model](docs/THREAT_MODEL.md), [releasing](docs/RELEASING.md), [contributing](CONTRIBUTING.md) and a [security policy](SECURITY.md). The README now follows the same layout as the author's other apps (architecture diagram, design decisions, security summary, install with SHA-256 check, FAQ).
@@ -111,5 +111,6 @@ A usability and safety release, based on a full UX review. The headline: CPR now
 - Windows OCR on the banner strip above the button.
 - Config file, F8 / F9 hotkeys and a timestamped log at `logs/relay.log`.
 
-[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.5.0
 [0.4.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.4.1

@@ -13,7 +13,7 @@ Watches one window, copies its finished output, pastes it into another window, a
 </p>
 
 <p align="center">
-  <a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.4.1">Download v0.4.1</a> ·
+  <a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.5.0">Download v0.5.0</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#security">Security</a> ·
   <a href="#how-to-use">How to use</a> ·
@@ -161,12 +161,12 @@ The screenshots show only CPR windows with the shipped example profile (the run 
 - Two apps whose message box and reply are visible to Windows UI Automation (most desktop and browser apps are; some custom-drawn apps are not)
 
 ## Install
-1. Download **CopyPasteRelay-0.4.1.zip** from the [v0.4.1 release](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.4.1).
+1. Download **CopyPasteRelay-0.5.0.zip** from the [v0.5.0 release](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.5.0).
 2. Verify the download (optional but recommended). In PowerShell:
    ```powershell
-   Get-FileHash .\CopyPasteRelay-0.4.1.zip -Algorithm SHA256
+   Get-FileHash .\CopyPasteRelay-0.5.0.zip -Algorithm SHA256
    ```
-   It must match the SHA-256 listed for that file in the [release notes](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.4.1).
+   It must match the SHA-256 listed for that file in the [release notes](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.5.0).
 3. Unzip anywhere, for example `C:\Tools\CopyPasteRelay`, and keep `config.json`, `profiles\` and `refs\` next to `CopyPasteRelay.exe`.
 4. Run `CopyPasteRelay.exe`. It opens in **Dry-run**. Pick or edit a profile, press **Start**, and read what it reports.
 
