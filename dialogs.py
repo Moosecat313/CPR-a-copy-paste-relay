@@ -5,7 +5,7 @@ from PySide6.QtCore import QFileInfo, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QComboBox, QFileIconProvider, QGridLayout, QHBoxLayout, QPlainTextEdit, QScrollArea,
                                QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
-import detect, guards, hotkeys, profiles, uia
+import detect, guards, hotkeys, profiles, theme, uia
 import relay as R
 from theme import (CAUTION, CRITICAL, MUTED, SUCCESS, TEXT, Card, Dlg, GoldButton, NumberBox, Overlay, SegButton, Toggle, combo,
                    edit_line, lab, preview_label, set_role, set_row, table)
@@ -91,7 +91,7 @@ class WindowTable(QWidget):
 class WindowPicker(Dlg):
     def __init__(self, parent, heading="Choose a window"):
         super().__init__(parent, "Pick a window", 820, 520); self.choice = None
-        v = QVBoxLayout(self); v.setContentsMargins(22, 18, 22, 18); v.setSpacing(10)
+        v = QVBoxLayout(self); v.setContentsMargins(24, 16, 24, 16); v.setSpacing(8)
         v.addWidget(lab(heading, "h1", TEXT)); v.addWidget(lab("Only visible windows are listed. CPR doesn't focus or click anything while you choose.", "small", MUTED, wrap=True))
         self.wt = WindowTable(); v.addWidget(self.wt, 1); self.wt.chosen.connect(self.pick)
         r = QHBoxLayout(); r.addStretch()
@@ -122,7 +122,7 @@ class ProbeDialog(Dlg):
     def __init__(self, parent, hwnd, title, ep_cfg):
         super().__init__(parent, f"Find parts \u2014 {title[:50]}", 1000, 640); self.hwnd, self.cands, self.ep = hwnd, [], ep_cfg
         self.overlay = Overlay(); self.loaded.connect(self.on_loaded)
-        v = QVBoxLayout(self); v.setContentsMargins(22, 18, 22, 18); v.setSpacing(8)
+        v = QVBoxLayout(self); v.setContentsMargins(24, 16, 24, 16); v.setSpacing(8)
         v.addWidget(lab("Find the parts of this window", "h1", TEXT))
         v.addWidget(lab("These are the parts the app exposes for accessibility. Select a row to outline it on screen, then say what it is. Nothing is clicked.", "small", MUTED, wrap=True))
         fr = QHBoxLayout(); l = lab("&Show", "body", MUTED); fr.addWidget(l); self.flt = QComboBox(); l.setBuddy(self.flt)
@@ -239,7 +239,7 @@ BUSY_LABELS = ["The round send/stop button changes (pixel check)", "The text sto
 
 
 def grid_row(g, r, text, w, tip=""):
-    l = lab(text, "small", MUTED, buddy=w); g.addWidget(l, r, 0); g.addWidget(w, r, 1)
+    l = lab(text, "body", TEXT, buddy=w); g.addWidget(l, r, 0); g.addWidget(w, r, 1)
     if tip: l.setToolTip(tip); w.setToolTip(tip)
     return l
 
@@ -250,7 +250,7 @@ class EndpointForm(QWidget):
         super().__init__(); self.dlg, self.role, self.ep, self.home = parent_dlg, role, ep, home
         self.adv = []
         v = QVBoxLayout(self); v.setContentsMargins(4, 8, 12, 8); v.setSpacing(6)
-        g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(6); g.setColumnStretch(1, 1); r = 0
+        g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(8); g.setColumnStretch(1, 1); r = 0
         self.name = edit_line(ep["name"], "e.g. Writer", "Display name"); grid_row(g, r, "Display &name", self.name); r += 1
         self.sub = edit_line(ep["subtitle"], "short description, e.g. 'desktop app'", "Short description"); grid_row(g, r, "Description", self.sub); r += 1
         v.addLayout(g)
@@ -259,9 +259,9 @@ class EndpointForm(QWidget):
         pk = GoldButton("&Pick window\u2026", False, 140, 34, tip="Choose from the open windows"); pk.clicked.connect(self.pick); wr.addWidget(pk)
         pb = GoldButton("&Find parts automatically\u2026", False, 200, 34, tip="Read the window's parts (read-only) and choose the message box and Copy button"); pb.clicked.connect(self.probe); wr.addWidget(pb)
         wr.addStretch(); v.addLayout(wr)
-        g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(6); g.setColumnStretch(1, 1); r = 0
+        g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(8); g.setColumnStretch(1, 1); r = 0
         self.rx = QPlainTextEdit("\n".join(ep["window"]["title_regex"])); self.rx.setFixedHeight(58); self.rx.setPlaceholderText("Window title pattern (filled in when you pick a window)")
-        self.rx.setAccessibleName("Window title pattern"); self.rx.setTabChangesFocus(True)
+        self.rx.setAccessibleName("Window title pattern"); self.rx.setTabChangesFocus(True); self.rx.setFont(theme.type_font("mono"))
         grid_row(g, r, "Window title pattern", self.rx, "A regular expression per line; any line may match. Filled in by Pick window."); r += 1
         self.exe = edit_line(ep["window"]["require_exe_contains"], "program file, e.g. app.exe (recommended)", "Program filter")
         grid_row(g, r, "Program", self.exe, "Only windows of a program whose path contains this text."); r += 1
@@ -270,7 +270,7 @@ class EndpointForm(QWidget):
         self.adv.append(grid_row(g, r, "Not this program", self.exe_x)); self.adv.append(self.exe_x); r += 1
         v.addLayout(g)
         v.addWidget(lab("Reading and pasting", "h2", TEXT))
-        g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(6); g.setColumnStretch(1, 1); r = 0
+        g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(8); g.setColumnStretch(1, 1); r = 0
         self.edit = edit_line(ep["composer"]["edit_name"], "leave blank to use the last one", "Message box name")
         grid_row(g, r, "&Message box", self.edit, "The name the app gives its message box. Blank = the last text box in the window. Prefix re: for a pattern."); r += 1
         self.cmode = combo(COPY_LABELS, COPY_MODES.index(ep["copy"]["mode"]), "Where to read the reply"); grid_row(g, r, "Where to read the reply", self.cmode); r += 1
@@ -286,15 +286,15 @@ class EndpointForm(QWidget):
         grid_row(g, r, "How CPR knows it has finished", self.bmode); r += 1
         self.stable = NumberBox(1, 60, ep["busy"]["text_stable_polls"], 1, 0, " checks", "Quiet checks before finished")
         self.l_stable = grid_row(g, r, "Quiet checks before \u201cfinished\u201d", self.stable); r += 1
-        self.stop_rx = edit_line(ep["busy"]["stop_button_regex"], "optional", "Stop button name pattern")
+        self.stop_rx = edit_line(ep["busy"]["stop_button_regex"], "optional", "Stop button name pattern"); self.stop_rx.setFont(theme.type_font("mono"))
         self.adv += [grid_row(g, r, "Stop button name (pattern)", self.stop_rx, "While a button with this name is near the message box, the app counts as working."), self.stop_rx]; r += 1
         self.pix_idle = edit_line(ep["pixel"]["idle_ref"], "optional image file", "Idle button image")
         self.pix_busy = edit_line(ep["pixel"]["busy_ref"], "optional image file", "Busy button image")
         self.adv += [grid_row(g, r, "Idle button image", self.pix_idle, "Reference picture of the send button when idle (make one with capture_refs.py)."), self.pix_idle]; r += 1
         self.adv += [grid_row(g, r, "Busy button image", self.pix_busy), self.pix_busy]; r += 1
-        self.stop_text = edit_line(ep["stop_text"], "e.g. usage\\s+limit", "Stop if this text appears")
+        self.stop_text = edit_line(ep["stop_text"], "e.g. usage\\s+limit", "Stop if this text appears"); self.stop_text.setFont(theme.type_font("mono"))
         grid_row(g, r, "Stop if this text appears", self.stop_text, "A pattern. If it shows as a current message near the message box, CPR stops."); r += 1
-        self.items_rx = edit_line(ep.get("message_item_regex", ""), "optional pattern", "Other buttons that mark a message")
+        self.items_rx = edit_line(ep.get("message_item_regex", ""), "optional pattern", "Other buttons that mark a message"); self.items_rx.setFont(theme.type_font("mono"))
         self.adv += [grid_row(g, r, "Other buttons that mark a message", self.items_rx, "Helps decide whether a stop message is current or old history."), self.items_rx]; r += 1
         v.addLayout(g)
         self.ocr = Toggle("Also read the strip above the message box as an image (OCR) for that text"); self.ocr.setChecked(ep["ocr_banner"]); v.addWidget(self.ocr); self.adv.append(self.ocr)
@@ -391,10 +391,10 @@ class ProfileEditor(Dlg):
         super().__init__(parent, "New profile" if is_new else f"Edit profile \u2014 {profile['name']}", 940, 720)
         self.setMinimumSize(640, 460)
         self.home, self.p, self.is_new, self.last_cands, self.cfg_path = home, profiles.normalize(profile), is_new, [], cfg_path
-        v = QVBoxLayout(self); v.setContentsMargins(20, 14, 20, 14); v.setSpacing(8)
-        top = QHBoxLayout(); self.name = edit_line(self.p["name"], "Profile name", "Profile name"); self.name.setMinimumWidth(240)
+        v = QVBoxLayout(self); v.setContentsMargins(24, 16, 24, 16); v.setSpacing(8)
+        top = QHBoxLayout(); self.name = edit_line(self.p["name"], "Profile name", "Profile name"); self.name.setMinimumWidth(int(160 * theme.SCALE[0]))
         top.addWidget(lab("Profile &name", "body", MUTED, buddy=self.name)); top.addWidget(self.name, 1); top.addSpacing(12)
-        self.d2, self.d1 = SegButton("Two-way  A \u21c4 B", 150), SegButton("One-way  A \u2192 B", 150)
+        self.d2, self.d1 = SegButton("Two-way  A \u21c4 B", 130), SegButton("One-way  A \u2192 B", 130)
         for b in (self.d2, self.d1): b.group = "dir"
         self.d2.setChecked(self.p["direction"] == "two_way"); self.d1.setChecked(self.p["direction"] != "two_way")
         self.d2.clicked.connect(lambda: (self.d2.setChecked(True), self.d1.setChecked(False))); self.d1.clicked.connect(lambda: (self.d1.setChecked(True), self.d2.setChecked(False)))
@@ -408,7 +408,7 @@ class ProfileEditor(Dlg):
             sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(f); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.tabs.addTab(sc, t)
         chk = QWidget(); cv = QVBoxLayout(chk); cv.setContentsMargins(4, 10, 12, 8); cv.setSpacing(8)
         cv.addWidget(lab("Optional checks on the text, per direction. CPR checks the first 300 characters against a pattern and stops if it doesn't match. Leave blank to allow any text.", "small", MUTED, wrap=True))
-        g = QGridLayout(); g.setColumnStretch(1, 1)
+        g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(8); g.setColumnStretch(1, 1)
         self.g_ab, self.g_ba = edit_line(self.p["a_to_b"]["must_match"], "blank = any text", "Text sent A to B must match"), edit_line(self.p["b_to_a"]["must_match"], "blank = any text", "Text sent B to A must match")
         grid_row(g, 0, "Text sent A \u2192 B must match", self.g_ab); grid_row(g, 1, "Text sent B \u2192 A must match", self.g_ba); cv.addLayout(g)
         cv.addWidget(lab("Always on, for every profile: no empty text, a size limit, never the same text twice in a row, the message box must be empty, "
@@ -463,7 +463,7 @@ class TargetCheck(Dlg):
         super().__init__(parent, f"Target check \u2014 {verb}", 980, 700)
         self.cfg_path, self.home, self.profile, self.mode, self.pins, self.hits = cfg_path, home, profile, mode, {}, {}
         self.overlay = Overlay()
-        v = QVBoxLayout(self); v.setContentsMargins(22, 16, 22, 16); v.setSpacing(8)
+        v = QVBoxLayout(self); v.setContentsMargins(24, 16, 24, 16); v.setSpacing(8)
         v.addWidget(lab("Check where the text will go", "h1", TEXT))
         v.addWidget(lab(("Step mode asks you before every paste and every Enter." if mode == "step" else
                          "Live mode copies, pastes and presses Enter by itself until it reaches the round limit or you press Stop.")
@@ -575,11 +575,11 @@ class FirstRunGuide(Dlg):
     def __init__(self, parent, home, stop_status, cfg_path):
         super().__init__(parent, f"Welcome to {APP_NAME}", 900, 640); self.home, self.cfg_path, self.made, self.win = home, cfg_path, None, {}
         self.eps = {"a": {}, "b": {}}
-        v = QVBoxLayout(self); v.setContentsMargins(24, 18, 24, 16); v.setSpacing(10)
+        v = QVBoxLayout(self); v.setContentsMargins(24, 16, 24, 16); v.setSpacing(8)
         self.l_step = lab("", "small", MUTED); v.addWidget(self.l_step)
         self.stack = QStackedWidget(); v.addWidget(self.stack, 1)
         # 1 welcome
-        w = QWidget(); wv = QVBoxLayout(w); wv.setSpacing(10)
+        w = QWidget(); wv = QVBoxLayout(w); wv.setSpacing(8)
         wv.addWidget(lab(f"{APP_NAME} copies the finished text from one window and pastes it into another", "h1", TEXT, wrap=True))
         wv.addWidget(lab("\u2022 You choose two windows: a Source (A) and a Target (B). Two-way profiles also send the reply back.\n"
                          "\u2022 It waits until the app has finished, takes the text, pastes it into the other window's message box and presses Enter.\n"
@@ -679,7 +679,7 @@ class FirstRunGuide(Dlg):
 class AboutDialog(Dlg):
     def __init__(self, parent, home, key_status):
         super().__init__(parent, f"About {APP_NAME}", 700, 600)
-        v = QVBoxLayout(self); v.setContentsMargins(24, 18, 24, 16); v.setSpacing(8)
+        v = QVBoxLayout(self); v.setContentsMargins(24, 16, 24, 16); v.setSpacing(8)
         v.addWidget(lab(APP_TITLE, "h1", TEXT)); v.addWidget(lab(f"Version {__version__}  \u00b7  Copyright \u00a9 2026 Chris Monoxide. All rights reserved.", "small", MUTED))
         v.addWidget(lab(f"{APP_LONG} watches two windows and relays the finished text between them. Everything stays on this PC.", "body", TEXT, wrap=True))
         v.addWidget(lab("Keyboard", "h2", TEXT))

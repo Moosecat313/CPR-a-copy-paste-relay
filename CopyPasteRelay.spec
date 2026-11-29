@@ -11,7 +11,8 @@ from PyInstaller.utils.hooks import collect_all
 ROOT = os.path.abspath(SPECPATH)
 WINRT_HOOKS = [os.path.join(p, "__pyinstaller") for p in winrt.__path__]
 
-datas = [("assets\\relay_icon.ico", "assets"), ("assets\\relay_logo_header.png", "assets"), ("assets\\relay_logo.jpg", "assets")]
+datas = [("assets\\relay_icon.ico", "assets"), ("assets\\relay_logo_header.png", "assets"), ("assets\\relay_logo.jpg", "assets"),
+         ("assets\\tokens.json", "assets")]
 binaries, hiddenimports = [], [
     "detect", "uia", "profiles", "relay", "gui", "theme", "hud", "dialogs", "hotkeys", "guards", "messages", "version",
     "win32gui", "win32con", "win32process", "win32ui", "win32clipboard",

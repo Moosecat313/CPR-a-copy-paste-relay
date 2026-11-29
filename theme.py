@@ -643,8 +643,8 @@ def lab(text, kind="body", color=TEXT, buddy=None, wrap=False):
 
 def preview_label(text=""):
     """Boxed mono text (a text preview); colours come from the style sheet (box="preview")."""
-    l = lab(text, "mono", TEXT, wrap=True); l.setAttribute(Qt.WA_TranslucentBackground, False); l.setProperty("box", "preview")
-    l.setAlignment(Qt.AlignTop | Qt.AlignLeft); return l
+    l = QLabel(text); l.setFont(type_font("mono")); l.setWordWrap(True); l.setProperty("box", "preview"); l.setAttribute(Qt.WA_StyledBackground, True)
+    set_role(l, TEXT); l.setAlignment(Qt.AlignTop | Qt.AlignLeft); return l
 
 
 class IconLabel(QLabel):
@@ -763,14 +763,13 @@ def qss():
     s = SCALE[0]; t = T; hc = STATE["mode"] == "hc"
     up, down = _arrow("up", 8, 5, t["text2"]), _arrow("down", 8, 5, t["text2"])
     cdown = _arrow("down", 10, 6, t["text2"])
-    fs = round(14 * s)
     roles = "\n".join(f'QLabel[role="{k}"]{{color:{t[k]};}}' for k in TEXT_ROLES if k in t)
     rbmap = {"text": "text", "text2": "text2", "text3": "text2", "caution": "goldHi", "success": "goldHi", "critical": "goldHi", "info": "text",
              "neutral": "text2", "accent": "gold", "mark": "goldHi", "disabled": "text2"}
     rbroles = "\n".join(f'QWidget#cprRunBar QLabel[role="{k}"]{{color:{RB[v]};}}' for k, v in rbmap.items())
     focus_w = 2
     return f"""
-QWidget{{background:transparent;color:{t['text']};font-size:{fs}px;}}
+QWidget{{background:transparent;color:{t['text']};}}
 {roles}
 QLabel[box="preview"]{{color:{t['text']};background:{t['input']};border:1px solid {t['strokeStrong']};border-radius:4px;padding:8px;}}
 QWidget#cprRunBar QLabel[box="preview"]{{color:{RB['text']};background:{RB['preview']};border:1px solid {RB['previewBorder']};border-radius:4px;padding:8px;}}
