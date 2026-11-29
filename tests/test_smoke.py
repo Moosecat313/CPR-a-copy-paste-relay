@@ -241,6 +241,20 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
     theme.apply_theme(app, "hc")
     check("high contrast primary uses Highlight", w.b_start.colors()[0].name().upper() == tk["color"]["highContrastPreview"]["Highlight"].upper())
     check("run bar Stop is visible and the largest run bar button in high contrast", w.hud.b_stop.minimumHeight() >= max(b.minimumHeight() for b in w.hud.findChildren(theme.GoldButton)))
+    # ---- themed logo (assets/logo_*.png made from relay_logo.jpg by tools/make_logo_variants.py)
+    check("logo variants exist for light, dark and high contrast", all(os.path.exists(os.path.join(ROOT, "assets", f)) for f in theme.LOGO_FILES.values()))
+    hc_px = theme.logo_pixmap(64, "hc").toImage(); opaque = [hc_px.pixelColor(x, y) for x in range(0, 64, 3) for y in range(0, 64, 3)]
+    opaque = [c for c in opaque if c.alpha() > 250]
+    check("high contrast logo is one colour: the system text colour, on a transparent background",
+          opaque and all(c.name().upper() == theme.T["text"].upper() for c in opaque) and hc_px.pixelColor(0, 0).alpha() == 0)
+    for m in ("light", "dark"):
+        im = theme.logo_pixmap(64, m).toImage()
+        check(f"{m} logo has a transparent background (no square edge)", all(im.pixelColor(x, y).alpha() == 0 for x, y in ((0, 0), (63, 0), (0, 63), (63, 63))))
+    check("run bar uses the gold-on-navy logo in light and dark, one colour in high contrast",
+          theme.logo_variant("light", True) == "dark" and theme.logo_variant("hc", True) == "hc")
+    theme.apply_theme(app, "light"); lv = w.logo.variant(); theme.apply_theme(app, "dark"); dv = w.logo.variant()
+    check("header logo swaps live with the theme", (lv, dv) == ("light", "dark") and w.hud.logo.variant() == "dark")
+    check("window icon is the themed logo (the exe icon is unchanged)", not app.windowIcon().isNull() and len(app.windowIcon().availableSizes()) >= 5)
     theme.apply_theme(app, "system")
     w.cb_theme.setCurrentIndex(2)
     check("theme choice is saved in config.json", json.load(open(args.config, encoding="utf-8"))["ui"].get("theme") == "dark" and theme.STATE["mode"] == "dark")

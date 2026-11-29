@@ -13,6 +13,12 @@ A look-and-feel release: CPR now follows the house style for small Windows utili
 - **High contrast:** when Windows high contrast is on, every surface, text, button, focus ring and the run bar uses your Windows system colours only. CPR switches as soon as you turn it on or off.
 - **Design tokens** in `assets/tokens.json`: colour roles per mode, the type ramp, spacing, corner radii, sizes and motion. The theme is built from this file.
 - **Mica backdrop** and rounded corners on Windows 11 22H2 or later. Title bars follow the theme. A solid background is used in high contrast, on older Windows or when transparency effects are off.
+- **Themed logo.** The logo now has a variant for each mode, recoloured from the original (same design and outline), so it never sits on the wrong background:
+  - Dark: the gold-on-navy original, with the outer field faded out (no square or hard edge)
+  - Light: navy ring and icon with dark-gold accents on a transparent background
+  - high contrast: one colour, your Windows text colour, on a transparent background
+
+  It appears in the header, the About window, the setup guide and the run bar (gold on navy there; click it to bring the main window back), and swaps the moment the theme changes. The window and taskbar icon follow the Windows light / dark taskbar and high contrast; the exe icon is unchanged. `tools/make_logo_variants.py` rebuilds the variants and `tools/logo_sheet.py` draws them side by side.
 - **Reduce animations** (Settings › Display). CPR's short fades (83 ms hover, 167 ms run bar) are also off when *Animation effects* is off in Windows.
 - **Settings cards:** each setting has an icon, a name, a one-line description and its control on the right. Each section has **Reset to defaults…**, which asks first. **Save as defaults** and **Revert…** stay visible below the list.
 - Smoke tests for the theme:
@@ -22,6 +28,7 @@ A look-and-feel release: CPR now follows the house style for small Windows utili
   - the theme choice persists
   - Start and Stop stay visible at 640 × 480
   - no colour values in `gui.py`, `dialogs.py` or `hud.py`
+  - the logo: one text-coloured colour in high contrast, transparent corners, the right variant per mode and on the run bar, a live swap in the header
 
 ### Changed
 - **Neutral surfaces with brand accents.** Navy and gold now mark only:

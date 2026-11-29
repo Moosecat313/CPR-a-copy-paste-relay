@@ -580,7 +580,8 @@ class FirstRunGuide(Dlg):
         self.stack = QStackedWidget(); v.addWidget(self.stack, 1)
         # 1 welcome
         w = QWidget(); wv = QVBoxLayout(w); wv.setSpacing(8)
-        wv.addWidget(lab(f"{APP_NAME} copies the finished text from one window and pastes it into another", "h1", TEXT, wrap=True))
+        hd = QHBoxLayout(); hd.setSpacing(16); hd.addWidget(theme.LogoMark(56), 0, Qt.AlignVCenter)  # themed logo, swaps live
+        hd.addWidget(lab(f"{APP_NAME} copies the finished text from one window and pastes it into another", "h1", TEXT, wrap=True), 1); wv.addLayout(hd)
         wv.addWidget(lab("\u2022 You choose two windows: a Source (A) and a Target (B). Two-way profiles also send the reply back.\n"
                          "\u2022 It waits until the app has finished, takes the text, pastes it into the other window's message box and presses Enter.\n"
                          "\u2022 It never sends anything in Dry-run. In Step mode you confirm every paste and every Enter. Live runs by itself.\n"
@@ -680,7 +681,10 @@ class AboutDialog(Dlg):
     def __init__(self, parent, home, key_status):
         super().__init__(parent, f"About {APP_NAME}", 700, 600)
         v = QVBoxLayout(self); v.setContentsMargins(24, 16, 24, 16); v.setSpacing(8)
-        v.addWidget(lab(APP_TITLE, "h1", TEXT)); v.addWidget(lab(f"Version {__version__}  \u00b7  Copyright \u00a9 2026 Chris Monoxide. All rights reserved.", "small", MUTED))
+        hd = QHBoxLayout(); hd.setSpacing(16); hd.addWidget(theme.LogoMark(64), 0, Qt.AlignTop)     # themed logo, swaps live
+        tv = QVBoxLayout(); tv.setSpacing(4); tv.addWidget(lab(APP_TITLE, "h1", TEXT))
+        tv.addWidget(lab(f"Version {__version__}  \u00b7  Copyright \u00a9 2026 Chris Monoxide. All rights reserved.", "small", MUTED))
+        hd.addLayout(tv, 1); v.addLayout(hd)
         v.addWidget(lab(f"{APP_LONG} watches two windows and relays the finished text between them. Everything stays on this PC.", "body", TEXT, wrap=True))
         v.addWidget(lab("Keyboard", "h2", TEXT))
         rows = [("F1", "this window"), ("Ctrl+Tab / Ctrl+1\u20133", "switch tabs"), ("Alt + underlined letter", "press that button"),

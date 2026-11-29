@@ -2,15 +2,15 @@
 and an always-on-top run bar (hud.py) while a run is active. Dialogs live in dialogs.py, widgets in theme.py."""
 import ctypes, html, json, logging, os, re, shutil, sys, threading, time
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap, QShortcut
-from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QLabel, QMenu,
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QHBoxLayout, QInputDialog, QMenu,
                                QMessageBox, QPlainTextEdit, QScrollArea, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 import detect, guards, hotkeys, messages, profiles, theme
 import relay as R
 from dialogs import AboutDialog, FirstRunGuide, ProbeDialog, ProfileEditor, TargetCheck, WindowPicker
 from hud import Badge, RunHud
 from theme import (CAUTION, CRITICAL, MARK, MUTED, SUCCESS, TEXT, Card, GoldButton, InfoBar, Meter, NumberBox, Pill, SegButton,
-                   SettingsCard, Steps, Toggle, announce, clamp_to_screen, combo, edit_line, elide, lab, res, section_header, set_role, type_font)
+                   SettingsCard, Steps, Toggle, announce, clamp_to_screen, combo, edit_line, elide, lab, section_header, set_role, type_font)
 from version import APP_LONG, APP_NAME, APP_TITLE, __version__
 
 MODE_VERB = {"dry-run": "\u25b6  Start &Dry-run", "step": "\u25b6  Start &Step run", "live": "\u25b6  Start &Live"}
@@ -121,8 +121,7 @@ class Window(QWidget):
         super().__init__()
         self.args, self.home = args, home
         self.setWindowTitle(APP_TITLE); self.setMinimumSize(640, 480)
-        ico = res("assets", "relay_icon.ico")
-        if os.path.exists(ico): self.setWindowIcon(QIcon(ico))
+        self.setWindowIcon(QApplication.instance().windowIcon())       # themed; follows the Windows theme (theme.app_icon)
         self.cfg_path = args.config
         self.file_cfg = json.load(open(self.cfg_path, encoding="utf-8"))
         ui = self.file_cfg.get("ui", {})
@@ -147,6 +146,7 @@ class Window(QWidget):
             self.setAttribute(Qt.WA_TranslucentBackground)       # lets the Mica backdrop show through the window background
         self._build(mode)
         theme.signals().changed.connect(self.on_theme)
+        theme.signals().icon.connect(lambda ic: getattr(self, "tray", None) is not None and self.tray.setIcon(ic))
         self.log.info("CPR %s  project dir: %s  (frozen=%s)  profile: %s", __version__, home, getattr(sys, "frozen", False), self.profile["name"])
         if not self.stop_status[0]:
             self.log.warning("stop key %s is not available: %s", hotkeys.label(self.keys["stop"]), self.stop_status[1])
@@ -175,10 +175,7 @@ class Window(QWidget):
     def _build(self, mode):
         root = QVBoxLayout(self); root.setContentsMargins(16, 8, 16, 12); root.setSpacing(8)
         head = QHBoxLayout(); head.setContentsMargins(0, 0, 0, 0); head.setSpacing(12)
-        logo = QLabel(); pm = QPixmap(res("assets", "relay_logo_header.png")); logo.setAccessibleName(APP_NAME + " logo")
-        sz = int(40 * theme.SCALE[0])
-        if not pm.isNull(): logo.setPixmap(pm.scaled(sz, sz, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        logo.setFixedSize(sz + 4, sz + 4); head.addWidget(logo)
+        self.logo = theme.LogoMark(44); self.logo.setAccessibleName(APP_NAME + " logo"); head.addWidget(self.logo, 0, Qt.AlignVCenter)   # themed, swaps live
         t = lab(APP_NAME, "subtitle", MARK); t.setAccessibleName(APP_NAME); head.addWidget(t)       # the brand mark (navy / gold)
         tcol = QVBoxLayout(); tcol.setSpacing(0); tcol.addStretch(); self.l_long = lab(APP_LONG, "body", TEXT); tcol.addWidget(self.l_long)
         self.l_sub = lab("", "small", MUTED); tcol.addWidget(self.l_sub); tcol.addStretch()
@@ -986,8 +983,6 @@ def run(args, mode, home):
     app = QApplication(sys.argv[:1]); app.setApplicationName(APP_NAME)
     theme.apply_theme(app, str(ui.get("theme", "system")).lower(), reduce_motion=ui.get("reduce_motion", False), mica=ui.get("mica", True))
     app.setFont(type_font("body"))
-    ico = res("assets", "relay_icon.ico")
-    if os.path.exists(ico): app.setWindowIcon(QIcon(ico))
     if not args.screenshot and not single_instance(home):
         return 0
     win = Window(args, mode, home)

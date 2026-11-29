@@ -58,6 +58,8 @@ class RunHud(QWidget):
         self.setWindowTitle("CPR run bar"); self.setAccessibleName("CPR run bar"); self.setObjectName("cprRunBar"); self._drag, self._placed = None, False
         v = QVBoxLayout(self); v.setContentsMargins(16, 12, 16, 12); v.setSpacing(8)
         top = QHBoxLayout(); top.setSpacing(8)
+        self.logo = theme.LogoMark(28, brand=True, clickable=True, tip="Show the CPR window")      # gold on navy (one colour in high contrast)
+        self.logo.setAccessibleName("Show the CPR window"); self.logo.clicked.connect(self.show_main.emit); top.addWidget(self.logo, 0, Qt.AlignVCenter)
         self.badge = Badge(brand=True); top.addWidget(self.badge)
         self.l_round = lab("", "small", MUTED); top.addWidget(self.l_round)
         self.l_action = lab("", "body", TEXT); self.l_action.setMinimumWidth(160); top.addWidget(self.l_action, 1)

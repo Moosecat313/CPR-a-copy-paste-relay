@@ -11,8 +11,8 @@ How it works
 Every widget here is keyboard reachable, draws a visible focus ring and has an accessible name."""
 import ctypes, json, os, re, sys
 from PySide6.QtCore import QEasingCurve, QObject, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
-from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetrics, QGuiApplication, QIcon, QPainter, QPainterPath, QPalette,
-                           QPen, QPixmap)
+from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetrics, QGuiApplication, QIcon, QImage, QPainter, QPainterPath,
+                           QPalette, QPen, QPixmap)
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QCheckBox, QComboBox, QDialog,
                                QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
@@ -50,6 +50,7 @@ STATE = {"setting": "system", "mode": "light", "hc": False, "reduce_motion": Fal
 
 class _Signals(QObject):
     changed = Signal(str)                  # emitted after every theme change with the mode ("light", "dark", "hc")
+    icon = Signal(QIcon)                   # the window / taskbar icon changed (follows the Windows theme)
 
 
 SIGNALS = None
@@ -660,6 +661,89 @@ class IconLabel(QLabel):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); draw_glyph(p, QRectF(self.rect()), self.name, self.role, self.px)
 
 
+# ------------------------------------------------------------------ logo: themed variants of assets/relay_logo.jpg
+# Made by tools/make_logo_variants.py (same design, recoloured): gold on navy for Dark (and the navy run bar), navy with
+# dark-gold accents for Light, and a one-colour mask that is tinted with the system text colour in high contrast.
+LOGO_FILES = {"light": "logo_light.png", "dark": "logo_dark.png", "hc": "logo_mono.png"}
+_LOGO_CACHE = {}
+
+
+def logo_variant(mode=None, brand=False):
+    """Which logo to show: 'light', 'dark' or 'hc'. brand=True is the navy run bar, which uses the dark logo."""
+    mode = mode or STATE.get("mode") or "dark"
+    if mode == "hc": return "hc"
+    return "dark" if brand else ("light" if mode == "light" else "dark")
+
+
+def _logo_image(variant):
+    img = _LOGO_CACHE.get(("src", variant))
+    if img is None:
+        img = QImage(res("assets", LOGO_FILES[variant]))
+        if img.isNull(): img = QImage(res("assets", "relay_logo_header.png"))
+        img = img.convertToFormat(QImage.Format_ARGB32_Premultiplied); _LOGO_CACHE[("src", variant)] = img
+    return img
+
+
+def logo_pixmap(px, mode=None, brand=False, color=None, dpr=1.0):
+    """The logo for the current theme at px x px (logical); high contrast is tinted with color (default: the text colour)."""
+    v = logo_variant(mode, brand)
+    col = QColor(color if color is not None else (RB.get("text") if brand else None) or T.get("text", "#FFFFFF")) if v == "hc" else None
+    key = (v, int(px), col.name() if col is not None else "", round(float(dpr), 2))
+    pm = _LOGO_CACHE.get(key)
+    if pm is None:
+        n = max(1, int(round(px * dpr)))
+        img = _logo_image(v).scaled(n, n, Qt.KeepAspectRatio, Qt.SmoothTransformation).convertToFormat(QImage.Format_ARGB32_Premultiplied)
+        if col is not None:
+            p = QPainter(img); p.setCompositionMode(QPainter.CompositionMode_SourceIn); p.fillRect(img.rect(), col); p.end()
+        pm = QPixmap.fromImage(img); pm.setDevicePixelRatio(dpr); _LOGO_CACHE[key] = pm
+    return pm
+
+
+class LogoMark(QWidget):
+    """The CPR logo; repaints with the variant for the current theme, so it swaps live. Optional click (run bar)."""
+    clicked = Signal()
+
+    def __init__(self, px=40, brand=False, clickable=False, tip=""):
+        super().__init__(); self.px, self.brand, self.clickable = px, brand, clickable
+        n = int(px * SCALE[0]); self.setFixedSize(n, n); self.setAccessibleName("CPR logo")
+        if clickable: self.setCursor(Qt.PointingHandCursor)
+        if tip: self.setToolTip(tip)
+
+    def variant(self): return logo_variant(None, self.brand)
+
+    def mousePressEvent(self, e):
+        if self.clickable and e.button() == Qt.LeftButton: self.clicked.emit(); e.accept()
+        else: super().mousePressEvent(e)
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.drawPixmap(0, 0, logo_pixmap(self.width(), None, self.brand, dpr=self.devicePixelRatioF()))
+
+
+def taskbar_light():
+    """Windows taskbar / Start colour: True when light (SystemUsesLightTheme)."""
+    return WIN and _reg_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) == 1
+
+
+def app_icon():
+    """Window / taskbar icon that follows the Windows theme (light or dark taskbar, high contrast in its text colour).
+    The exe icon (relay_icon.ico) never changes."""
+    mode = "hc" if STATE.get("hc") else ("light" if taskbar_light() else "dark")
+    ic = QIcon()
+    for n in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        ic.addPixmap(logo_pixmap(n, mode))
+    return ic
+
+
+def apply_app_icon(app=None):
+    app = app or QApplication.instance()
+    if app is None: return
+    ic = app_icon(); app.setWindowIcon(ic)
+    for w in app.topLevelWidgets():
+        if w.isWindow(): w.setWindowIcon(ic)
+    signals().icon.emit(ic)
+
+
 class InfoBar(QFrame):
     """Inline message bar: severity colour + icon + title + message (+ optional action buttons)."""
     SEV = {"info": ("info", "info"), "success": ("success", "done"), "warning": ("caution", "warning"), "error": ("critical", "error")}
@@ -881,7 +965,7 @@ def apply_theme(app=None, setting=None, reduce_motion=None, mica=None):
         try: app.styleHints().colorSchemeChanged.connect(lambda *_: STATE["setting"] == "system" and apply_theme(app))
         except Exception: pass
         _POLL[0] = QTimer(app); _POLL[0].timeout.connect(lambda: _poll(app)); _POLL[0].start(2500)
-        _POLL.append(system_high_contrast())
+        _POLL.append(system_high_contrast()); _POLL.append(taskbar_light())
     try:
         hints = app.styleHints()
         if STATE["setting"] == "light": hints.setColorScheme(Qt.ColorScheme.Light)
@@ -895,6 +979,7 @@ def apply_theme(app=None, setting=None, reduce_motion=None, mica=None):
             window_chrome(w)
         w.update()
         for ch in w.findChildren(QWidget): ch.update()
+    apply_app_icon(app)
     signals().changed.emit(mode)
     return mode
 
@@ -905,7 +990,10 @@ def _poll(app):
     if hc != _POLL[1]:
         _POLL[1] = hc; apply_theme(app); return
     if STATE["setting"] == "system" and not hc and resolve_mode() != STATE["mode"]:
-        apply_theme(app)
+        apply_theme(app); return
+    tb = taskbar_light()
+    if tb != _POLL[2]:
+        _POLL[2] = tb; apply_app_icon(app)
 
 
 # ------------------------------------------------------------------ window chrome (title bar colours, rounded corners, Mica)
@@ -980,8 +1068,8 @@ class Dlg(QDialog):
     def __init__(self, parent, title, w, h):
         super().__init__(parent); self.setWindowTitle(title); self.setSizeGripEnabled(True)
         clamp_to_screen(self, int(w * SCALE[0]), int(h * SCALE[0]))
-        ico = res("assets", "relay_icon.ico")
-        if os.path.exists(ico): self.setWindowIcon(QIcon(ico))
+        app = QApplication.instance()
+        if app is not None: self.setWindowIcon(app.windowIcon())     # the themed icon (follows the Windows theme)
 
     def showEvent(self, e):
         super().showEvent(e); window_chrome(self)

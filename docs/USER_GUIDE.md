@@ -60,7 +60,7 @@ The first time CPR opens (and whenever you choose **⋯ › Setup guide**), a fi
 You can skip the guide and use **New…** on the Relay tab instead. The shipped **Two-way relay (example)** profile uses placeholder window titles (`Source App`, `Target App`), so both panels show *not found* until you edit it.
 
 ## The main window
-- **Header:** the CPR logo, the mode badge (*Dry-run* / *Step* / *Live*, each with an icon), **Help** (F1) and the **⋯** menu (setup guide, open logs folder, open profiles folder, About). If the stop key isn't available a warning bar appears here.
+- **Header:** the CPR logo (it follows the theme: navy in Light, gold on navy in Dark, your text colour in high contrast), the mode badge (*Dry-run* / *Step* / *Live*, each with an icon), **Help** (F1) and the **⋯** menu (setup guide, open logs folder, open profiles folder, About). If the stop key isn't available a warning bar appears here.
 - **Relay tab:** the profile row (**New…**, **Edit…**, **Manage ▾**), the profile's *Tested* tag, the halt report (when CPR has stopped), one panel per window (state, the window title, whether its message box is empty, and the time it was last looked at), the Dry-run result, the loop steps, and the run options (mode, start with, max rounds, the checks in force, the last text sent).
 - **Settings tab:** see [Settings](#settings). A dot on the tab means there are unsaved changes.
 - **Log tab:** everything CPR did. Window titles and text are hidden unless you switch on *Show window titles and text*; **Copy log for sharing** always copies the hidden version.
