@@ -19,15 +19,18 @@ CPR is a single-process Windows desktop app written in Python. This page describ
 ## Overview
 ```mermaid
 flowchart TB
-    subgraph UI["gui.py (PySide6)"]
-        W[Main window<br/>Relay / Settings / Log]
-        E[Profile editor,<br/>window picker, probe]
+    subgraph UI["GUI (PySide6)"]
+        W[gui.py main window<br/>Relay / Settings / Log, dock, halt report]
+        E[dialogs.py<br/>picker, Find parts, editor,<br/>Target check, setup guide]
+        HUD[hud.py run bar<br/>Step prompt, countdown]
+        TH[theme.py widgets]
     end
     subgraph Engine["relay.py"]
-        L[Relay loop<br/>look, wait, guard, transfer]
-        H[Hotkey thread<br/>F8 / F9]
-        LG[Logging]
+        L[Relay loop<br/>locate + pin, look, wait,<br/>guard, confirm, transfer]
+        LG[Logging, rotation,<br/>round retention]
     end
+    H[hotkeys.py<br/>HotkeyManager thread<br/>stop / pause / confirm]
+    GM[guards.py + messages.py<br/>secret check, previews,<br/>plain halt text]
     subgraph Sense["Reading windows"]
         UIA[uia.py<br/>UI Automation snapshot,<br/>clipboard, paste, Enter]
         DET[detect.py<br/>window list, PrintWindow capture,<br/>blue button, OCR]
@@ -38,6 +41,10 @@ flowchart TB
     OUT[(logs/relay.log<br/>logs/rounds/*.txt<br/>logs/state.json)]
 
     W -->|starts worker thread| L
+    W --> HUD
+    W --> H
+    L --> GM
+    W --> GM
     E --> PR
     PR <--> PRF
     L --> PR
@@ -55,19 +62,26 @@ Everything runs locally. There are no servers, sockets or background services; t
 ## Modules
 | Module | Responsibility |
 |---|---|
-| `relay.py` | Command-line entry point (`main`), `load_cfg`, project-folder lookup (`project_dir`), global hotkeys (`hotkey_thread`), logging (`setup_log`) and the `Relay` class: `look`, `guard`, `wait_state`, `wait_changed`, `check_text`, `pick_source_text`, `transfer`, `run_loop`, `rehearse`, `watch`, `checkpoint` (pause and F9), `confirm` (Step mode). `run_session` runs one session in the current thread and returns the halt reason. |
-| `gui.py` | PySide6 interface: custom-painted theme widgets (`Card`, `GoldButton`, `SegButton`, `Toggle`, `Meter`, `Pill`, `Steps`, `TabBar`, `Stepper`), the `Window` class (tabs, panels, dock, start / stop / pause), `WindowPicker`, `ProbeDialog` with an on-screen `Overlay`, `EndpointForm` and `ProfileEditor`. Log lines reach the Log tab through `LogBridge`. |
-| `uia.py` | `snapshot` (a flat list of UI Automation `Item`s: type, name, rectangle, pattern support), finders (`find_edit`, `last_writing_copy`, `last_reply_copy`, `last_text`, `stop_button`, `current_banner`, `text_signature`), `probe`, clipboard helpers (`clip_seq`, `clip_get`, `clip_set`), `foreground`, `copy_via`, `paste_text`, `send_enter`, and the `Halt` exception. |
-| `detect.py` | `list_windows`, `find_window` (title regexes, program filter, largest visible match), `capture` (`PrintWindow`, works for windows that are partly covered), blue send/stop button detection (`find_button`, `glyph_metrics`, `classify_glyph`), template matching (`match_ref`), `composer_state`, and Windows OCR for the strip above the composer (`ocr_lines`, `banner_ocr`). Sets per-monitor DPI awareness. |
-| `profiles.py` | `EP_DEFAULTS` and `DEFAULT_PROFILE`, `normalize`, `validate`, `list_profiles`, `load`, `save`, `preferred_id` (a local `my_relay.json` wins over the shipped example) and `compile_cfg` (merges a profile into the loaded `config.json`). |
+| `relay.py` | Command-line entry point (`main`), `load_cfg` (merges safety / privacy defaults), project-folder lookup (`project_dir`), `start_hotkeys`, logging (`setup_log`, rotating 2 MB × 3), `prune_rounds` (retention) and the `Relay` class: `locate` (find, refuse ambiguity, pin), `look`, `guard`, `wait_state`, `wait_changed`, `verdicts` / `check_text`, `pick_source_text`, `transfer`, `relay_once`, `run_loop`, `preview_text`, `rehearse`, `watch`, `checkpoint` (pause and stop), `confirm` (Step prompt), `wait_user_idle` (Live). `run_session` runs one session in the current thread and returns the halt reason (the `Halt` with its code is kept in `relay.halt`). |
+| `gui.py` | The main `Window` (header, Relay / Settings / Log tabs in scroll areas, pinned control dock), `Panel`, `HaltCard`, `LogBridge` and `redact` (hides titles and text in the Log tab), profile management, settings apply / save, `single_instance` and `run`. |
+| `dialogs.py` | `WindowPicker` / `WindowTable`, `ProbeDialog` (*Find parts*), `EndpointForm` and `ProfileEditor`, `TargetCheck` (window choice, preview, acknowledgements, returns `pins`), `FirstRunGuide` with `suggest`, `AboutDialog`, and `Worker` / `read_only_check` (a read-only `Relay.rehearse` off the GUI thread). |
+| `hud.py` | `RunHud`: frameless, always-on-top, never-activating run bar with the Step prompt (`set_prompt`), Live countdown and stop summary. |
+| `theme.py` | Colours and fonts, the focusable custom widgets (`Card`, `GoldButton`, `SegButton`, `Toggle`, `Meter`, `Pill`, `Steps`, `NumberBox`), `Dlg` (resizable, clamped to the screen), `Overlay` (on-screen outline), `announce` (accessible alerts) and the style sheet. |
+| `hotkeys.py` | `parse` / `label` for key specs, `keys_from_cfg`, and `HotkeyManager`: one thread with a Win32 message queue; `register` / `unregister` / `probe` are posted to it and each key reports `ok` or the reason it failed. |
+| `guards.py` | `sensitive_findings` (private key, password / token assignment, signed web token, access key id, card number with Luhn check), `preview`, `is_wildcard`. |
+| `messages.py` | `explain(code, …)`: halt code → title, body, what was / wasn't done, suggested actions. |
+| `version.py` | App name and `__version__`. |
+| `uia.py` | `snapshot` (a flat list of UI Automation `Item`s), finders (`find_edit`, `last_writing_copy`, `last_reply_copy`, `last_text`, `stop_button`, `current_banner`, `text_signature`), `probe`, clipboard helpers (`clip_seq`, `clip_get`, `clip_set` with history / cloud exclusion formats, `clip_snapshot`, `clip_restore`), `user_idle_s`, `foreground`, `copy_via`, `paste_text`, `send_enter`, and the `Halt(msg, code)` / `Skip` exceptions. |
+| `detect.py` | `list_windows`, `find_windows` (every match, biggest first, never CPR's own windows) and `find_window`, `window_info`, `capture` (`PrintWindow`), blue send/stop button detection (`find_button`, `glyph_metrics`, `classify_glyph`), template matching (`match_ref`), `composer_state`, and Windows OCR for the strip above the composer (`ocr_lines`, `banner_ocr`). Sets per-monitor DPI awareness. |
+| `profiles.py` | `EP_DEFAULTS` and `DEFAULT_PROFILE`, `normalize`, `validate`, `list_profiles`, `load`, `save`, `duplicate`, `delete`, `unique_id`, `preferred_id`, `fingerprint` / `is_tested` / `mark_tested` / `tested_text`, and `compile_cfg`. |
 | `capture_refs.py` | Optional helper that saves reference crops of the send button (`python capture_refs.py idle` / `busy`). |
 | `uia_probe.py` | Read-only command-line probe for the windows of a profile. |
 | `selftest.py`, `selftest/fake_apps.ps1` | The end-to-end test against fake windows. |
 
-Dependencies point one way: `gui` → `relay` → `uia`, `detect`, `profiles`; `detect` and `profiles` import nothing from the others, and `uia` imports no CPR module.
+Dependencies point one way: `gui` → `dialogs`, `hud` → `theme`; the GUI modules → `relay` → `uia`, `detect`, `profiles`, `guards`, `messages`, `hotkeys`. `detect`, `profiles`, `guards`, `messages`, `hotkeys` and `version` import no other CPR module except `guards` in `profiles`, and `uia` imports no CPR module.
 
 ## The relay loop
-`Relay.run_loop` (live and step) runs up to `safety.max_rounds` rounds. Each phase calls `checkpoint()` so Pause and F9 are honoured within about 200 ms.
+`Relay.run_loop` (live and step) runs up to `safety.max_rounds` rounds. Each phase calls `checkpoint()` so Pause and Stop are honoured within about 200 ms.
 
 ```mermaid
 stateDiagram-v2
@@ -80,7 +94,7 @@ stateDiagram-v2
     to_a --> a_start
     a_start --> wait_a: next round
     a_change --> wait_a: source text changed
-    wait_a --> [*]: max_rounds, a Halt, or F9
+    wait_a --> [*]: max_rounds, a Halt, or Stop
 ```
 
 | Phase | What happens |
@@ -95,27 +109,31 @@ stateDiagram-v2
 *Start with: Target* skips the first source phase of round 1.
 
 `transfer(src, dest, round)` is the only code that changes anything on screen:
-1. `look(src)` and `pick_source_text` (copy via the Copy button, or read the UIA text).
-2. `check_text`: empty, `max_chars`, *must match* regex, same-text hash (SHA-1, keyed `profile_id:dest`).
-3. Save the text to `logs\rounds\<timestamp>_r<n>_to_<dest>.txt` and log its length and first line (up to 100 characters).
-4. `look(dest)`: refuse if busy; `guard()` re-checks stop-text banners.
-5. `uia.paste_text` then `uia.send_enter`, each with its own verification and, in Step mode, a `confirm()` that waits for F8.
-6. Store the new hash in memory and in `logs\state.json`.
+1. In Live, `wait_user_idle()` waits until you have left the keyboard and mouse alone.
+2. `look(src)` and `pick_source_text` (copy via the Copy button, or read the UIA text). The clipboard is snapshotted first.
+3. `check_text`: empty, `max_chars`, *must match* regex, same-text hash (SHA-1, keyed `profile_id:dest`), and the secret check. *Allow this text once* passes the hash of one text through.
+4. If `privacy.save_full_text`, save the text to `logs\rounds\<timestamp>_r<n>_to_<dest>.txt`; log its length (and its first line only if `privacy.log_text_preview`).
+5. `look(dest)`: refuse if busy; `guard()` re-checks stop-text banners.
+6. `uia.paste_text` then `uia.send_enter`, each with its own verification. In Step mode each calls `confirm()` first, which publishes `Relay.awaiting` (action, target title, size, preview, message box) for the run bar and registers the confirm key until answered. After the confirmation the window is brought to the front and the message box checked **again**. `Relay.progress` records taken / pasted / entered (`"maybe"` while a keystroke is in flight) for the halt report.
+7. Store the new hash in memory and in `logs\state.json`; restore the clipboard snapshot (`privacy.restore_clipboard`).
 
-In **dry-run**, `run_session` calls `rehearse()` (one read-only look at both windows and a log of what it *would* do) and then `watch()` (state changes only). Neither touches the clipboard or sends input.
+In **dry-run**, `run_session` calls `rehearse()` (one read-only look at both windows; fills `Relay.rehearsal` with the preview text and `verdicts()` for the GUI's Dry-run result) and then `watch()` (state changes only). Neither touches the clipboard or sends input. The Target check and **Test this profile** use the same `rehearse()` through `dialogs.read_only_check`.
 
-Any problem raises `uia.Halt`; `run_session` catches it, logs `HALT: <reason>` and returns the reason to the CLI or GUI. Unexpected exceptions are logged with a traceback and also halt.
+Any problem raises `uia.Halt(msg, code)`; `run_session` catches it, logs `HALT: <reason>`, keeps it in `relay.halt` and returns the reason. The GUI turns the code into the plain halt report with `messages.explain`. Unexpected exceptions are logged with a traceback and halt with code `internal`.
+
+### Choosing and pinning windows
+`locate(role)` calls `detect.find_windows`. With no match it halts `not_found`. With several matches it halts `ambiguous` in Step and Live (Dry-run watches the biggest and says so). The Target check passes the chosen handles as `pins`; otherwise the first located window is pinned. On every later look a pinned window must still exist (`target_closed`) and still match the profile's title and program (`target_changed`).
 
 ## Looking at a window
 `Relay.look(role)` returns the state of one side:
 
-1. `detect.find_window` finds the window (or raises `Halt("<name> not found")`).
+1. `locate` finds (or re-checks) the pinned window.
 2. `uia.snapshot` reads the UI Automation tree into a flat list. If it returns fewer than `min_elements` items the tree is probably not exposed yet, so it waits and reads again.
 3. `uia.find_edit` locates the composer; `uia.stop_button` looks for a Stop button near it; `uia.text_signature` hashes the text above it.
 4. With `pixel_check` and a profile that enables it, `detect.capture` takes a `PrintWindow` image and `detect.find_button` locates the round blue send/stop button by HSV colour; `classify_glyph` tells idle from stop, `match_ref` compares with reference crops.
 5. With a `stop_text` regex, `uia.current_banner` checks the text next to the composer, and `ocr_banner` can OCR the strip above it using Windows OCR.
 
-The state is **busy** if a Stop button matches or the pixel test says busy. Otherwise, with `busy.method = pixel` it is **done** when the pixel test says idle (or the pixel test is not in use), and with `busy.method = text_stable` it is **done** once the text signature has not changed for `text_stable_polls` looks (the first look counts as already stable). If no composer is found the state is **unknown**, which never satisfies a wait, so the wait ends in a timeout. The latest look is kept in `Relay.last_look` for the GUI panels.
+The state is **busy** if a Stop button matches or the pixel test says busy. Otherwise, with `busy.method = pixel` it is **done** when the pixel test says idle (or the pixel test is not in use), and with `busy.method = text_stable` it is **done** once the text signature has not changed for `text_stable_polls` looks (the first look never counts as stable, so a reply that is still being written when you press Start isn't taken half-done). If no composer is found the state is **unknown**, which never satisfies a wait, so the wait ends in a timeout. The latest look is kept in `Relay.last_look` for the GUI panels.
 
 ## Reading a reply
 The profile's `copy.mode` decides what `pick_source_text` does:
@@ -129,39 +147,44 @@ The profile's `copy.mode` decides what `pick_source_text` does:
 `copy_via` brings the window to the front, remembers the clipboard sequence number, calls `Invoke`, waits for the sequence number to change **and** the text to be non-empty, and optionally falls back to a real mouse click.
 
 ## Pasting and sending
-`paste_text`: foreground the window, find the composer, refuse if it already has text, make sure the clipboard holds the relay text, wait for the Step confirmation, set focus, check the window still has the foreground and the box has keyboard focus, send Ctrl+V, then poll for the text (or, as a second opinion, the blue-button state) to appear. If it does not, the optional `ValuePattern.SetValue` fallback runs and is verified the same way.
+`paste_text`: foreground the window, find the composer, refuse if it already has text, wait for the Step confirmation, foreground again and re-check the composer, put the relay text on the clipboard (marked to stay out of clipboard history, cloud clipboard and clipboard monitors), set focus, check the window still has the foreground and the box has keyboard focus, send Ctrl+V, then poll for the text (or, as a second opinion, the blue-button state) to appear. If it does not, the optional `ValuePattern.SetValue` fallback runs and is verified the same way.
 
-`send_enter`: Step confirmation, foreground check, `{ENTER}`, then poll until the composer is empty (= sent). Anything else halts.
+`send_enter`: Step confirmation, foreground (and focus) re-check, `{ENTER}`, then poll until the composer is empty (= sent). Anything else halts.
 
 ## Threads and events
-- The **GUI thread** owns all Qt objects. The relay runs in a **worker thread** started by `Window.start`; log lines cross over through `LogBridge` (a `logging.Handler` that emits a Qt signal) and the panels poll `Relay.last_look`.
-- A **hotkey thread** (`hotkey_thread`) registers F8 and F9 with `RegisterHotKey` and runs a message loop. It only sets two `threading.Event`s: `ev_toggle` (start / pause / resume / confirm) and `ev_stop`.
-- The relay checks `ev_stop` and `ev_toggle` in `checkpoint()`, in `sleep()` and in `confirm()`. A Halt unwinds to `run_session`.
-- Closing the window sets `ev_stop` and joins the worker for up to 3 seconds.
+- The **GUI thread** owns all Qt objects. The relay runs in a **worker thread** started by `Window.begin`; log lines cross over through `LogBridge` (a `logging.Handler` that emits a Qt signal), and a timer (`Window.tick`) polls `Relay.last_look`, `Relay.awaiting` and `Relay.progress` to update the panels and the run bar.
+- The **hotkey thread** (`hotkeys.HotkeyManager`) owns a Win32 message queue. `register` / `unregister` / `probe` are posted to it with `PostThreadMessage`, so `RegisterHotKey` always runs on the thread that receives `WM_HOTKEY`; each call returns whether Windows granted the key. Stop and pause are registered when a run begins and released when it ends; the confirm key only while `Relay.awaiting` is set. Key presses only set `threading.Event`s: `ev_stop`, `ev_toggle` (pause / resume) and `ev_confirm`.
+- The relay checks `ev_stop` and `ev_toggle` in `checkpoint()` and `sleep()`, and `ev_confirm` / `ev_skip` in `confirm()`. Pause never answers a prompt. A Halt unwinds to `run_session`.
+- Dialog checks (Target check, Test this profile, Find parts) run in a `dialogs.Worker` thread with COM initialised, so the GUI stays responsive.
+- Closing the window during a run asks first, then sets `ev_stop` and joins the worker for up to 3 seconds.
+- A named mutex keeps a single CPR running; a second start brings the first window to the front.
 
 ## Configuration and profiles
-`config.json` holds general settings: `poll_interval_s`, `heartbeat_polls`, `pixel_check`, `waits`, `safety`, `uia`, `button` (colour bounds), `ocr`, `hotkeys` and `paths`. Everything about *which windows* and *how to read them* lives in a profile ([PROFILES.md](PROFILES.md)). `profiles.compile_cfg` validates a profile and attaches it to the config as `cfg["profile"]`, `cfg["ep"]` (`a` and `b`) and `cfg["two_way"]`.
+`config.json` holds general settings: `poll_interval_s`, `heartbeat_polls`, `pixel_check`, `waits`, `safety` (max rounds, max chars, secret check, user-activity wait, Live countdown), `privacy` (saving, log preview, retention, clipboard restore and exclusion), `ui` (first run, text size, geometry, last profile), `uia`, `button` (colour bounds), `ocr`, `hotkeys` (stop, pause, confirm, optional start) and `paths`. Missing sections are filled from defaults in `relay.load_cfg`. Everything about *which windows* and *how to read them* lives in a profile ([PROFILES.md](PROFILES.md)). `profiles.compile_cfg` validates a profile and attaches it to the config as `cfg["profile"]`, `cfg["ep"]` (`a` and `b`) and `cfg["two_way"]`.
 
-`project_dir()` finds the folder that holds `config.json`: next to the exe, one level up, the current folder, `COPYPASTERELAY_HOME`, then a development default. Every relative path (`profiles\`, `refs\`, `logs\`) is resolved from it.
+`project_dir()` finds the folder that holds `config.json`: next to the exe, one level up, the current folder, then `COPYPASTERELAY_HOME`. Every relative path (`profiles\`, `refs\`, `logs\`) is resolved from it.
 
 ## Files on disk
 | Path | Written by | Content |
 |---|---|---|
-| `config.json` | **Save settings** | General settings |
-| `profiles\*.json` | Profile editor | Profiles (the example is re-created if it is missing) |
+| `config.json` | **Save as defaults**; window size / last profile on exit | General settings |
+| `profiles\*.json` | Profile editor, setup guide, Manage, `mark_tested` | Profiles (the example is re-created if it is missing) |
+| `profiles\.deleted\*.json` | **Manage › Delete** | Deleted profiles, recoverable |
 | `refs\*.png` | `capture_refs.py` | Reference crops of the send button |
-| `logs\relay.log` | `setup_log` | Timestamped log |
-| `logs\rounds\*.txt` | `transfer` | Each relayed text |
+| `logs\relay.log` (+ `.1`–`.3`) | `setup_log` | Timestamped log, rotated at 2 MB |
+| `logs\rounds\*.txt` | `transfer` (if `privacy.save_full_text`) | Each relayed text; `prune_rounds` deletes files older than `privacy.keep_days` |
 | `logs\state.json` | `transfer` | Same-text hashes |
 
 ## Packaging
 `CopyPasteRelay.spec` builds a one-file, windowed executable with PyInstaller, bundling Python, PySide6 (essentials only), the Windows Runtime projections used for OCR, OpenCV, NumPy, Pillow, pywin32, pywinauto, comtypes, and the logo assets. `config.json`, `profiles\` and `refs\` are deliberately **not** bundled so users can edit them. Paths in the spec are computed from the spec's location and the installed packages, so it builds from any checkout. See [RELEASING.md](RELEASING.md).
 
 ## Testing
-`selftest.py` launches three fake windows (`selftest/fake_apps.ps1`), writes throw-away profiles and a config into `logs_selftest\`, and runs the real `Relay` in live mode against them. It covers: a full two-way live loop (two rounds) with a labelled box and Copy button; the stop-text hard stop; the same-text guard persisted across runs; a dry-run that sends nothing; the *must match* guard; a one-way relay with a text-stable source; and a two-way relay with a text-stable source. It never touches a real app, but it does overwrite the clipboard while it runs and needs an interactive desktop, so CI only compiles and packages the code.
+`tests/test_smoke.py` needs no other app and runs in CI: imports, profile validation (including empty and match-everything patterns), computed *Tested*, duplicate / delete, hotkey parsing and config, the secret check and previews, the plain halt messages, engine behaviour with a simulated window list (ambiguity halt, pinning, *window changed*, the Step prompt payload, pause never confirming, Skip, Stop, the secret check and *allow once*), and offscreen GUI checks (every button focusable and named, title, minimum size, the run bar never taking focus, verb start buttons, unsaved-settings indicator and settings applied on Start). `tests/check_links.py` checks every relative Markdown link, case-sensitively.
+
+`selftest.py` launches three fake windows (`selftest/fake_apps.ps1`), writes throw-away profiles and a config into `logs_selftest\`, and runs the real `Relay` against them. It covers: a full two-way live loop (two rounds) with a labelled box and Copy button; the stop-text hard stop; the same-text guard persisted across runs; a dry-run that sends nothing; the *must match* guard; a one-way relay with a text-stable source, after which the clipboard must be restored; a two-way relay with a text-stable source; refusing a pattern that matches two windows; and an in-process Step run whose two prompts must name the target window and preview the text, with the pause key pressed at each prompt to prove it doesn't confirm. It never touches a real app, but it uses the clipboard and needs an interactive desktop, so CI doesn't run it.
 
 ## Extending CPR
 - **A new pairing:** write a profile (JSON); no code change.
-- **A new way to read a reply:** add a mode name to `profiles.validate`, `gui.COPY_MODES` / `COPY_LABELS`, and a branch in `Relay.pick_source_text` backed by a function in `uia.py`.
-- **A new way to judge done:** add a method to `validate`, `gui.BUSY_MODES` / `BUSY_LABELS`, and handle it in `Relay.look`.
-- **A new guard:** add it to `Relay.check_text` (text guards) or `Relay.guard` (window guards) and raise `Halt` with a clear reason; add a case to `selftest.py` and a row to the [user guide](USER_GUIDE.md#safety-guards).
+- **A new way to read a reply:** add a mode name to `profiles.validate`, `dialogs.COPY_MODES` / `COPY_LABELS`, and a branch in `Relay.pick_source_text` backed by a function in `uia.py`.
+- **A new way to judge done:** add a method to `validate`, `dialogs.BUSY_MODES` / `BUSY_LABELS`, and handle it in `Relay.look`.
+- **A new guard:** add it to `Relay.check_text` (text guards) or `Relay.guard` (window guards) and raise `Halt(reason, code=…)`; add the code to `messages.TEXT` (plain title and body) and `messages.ACTIONS`, a case to `tests/test_smoke.py` or `selftest.py`, and a row to the [user guide](USER_GUIDE.md#safety-checks) and [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

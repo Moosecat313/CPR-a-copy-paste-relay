@@ -4,7 +4,51 @@ All notable changes to CPR — Copy-Paste Relay are documented here. Only the la
 
 ## [Unreleased]
 
+## [0.5.0] - not yet released
+
+A usability and safety release, based on a full UX review. The headline: CPR now shows you exactly which windows will get text, and what the text is, before it types anything.
+
 ### Added
+- **Target check** before every Step or Live run (also from shortcuts with `--autostart`): full window title and program per side with an on-screen outline, a forced choice when more than one window matches, the message box, a preview of the next text and its checks, the run settings, and switches to acknowledge an untested profile or an unavailable stop key. *Cancel* is the default; the start button says *Start Step run* or *Start Live*.
+- **Window pinning:** the confirmed windows are kept for the whole run; if one closes, stops matching or belongs to another program, the run stops (*The window changed* / *The window was closed*). In Step and Live, CPR halts instead of guessing between two matching windows.
+- **Floating run bar:** always on top and never takes focus; shows the mode, round and current action with Pause and Stop; in Step mode it asks *Paste into "‹window›"?* / *Press Enter in "‹window›"?* with a preview and Confirm / Skip / Stop; counts down 5 seconds (with Cancel) before an auto-started Live run. Taskbar flash, tray message and screen-reader announcements when CPR stops or needs you.
+- **Halt report** in plain words: what happened, what CPR did and didn't do (took the text / pasted / pressed Enter, with "?" when unsure), and buttons for the next step (*Open the text*, *Allow this text once*, *Choose the window*, *Edit profile*, *Copy details*). Pressing Stop reports whether anything was pasted or sent.
+- **Dry-run result:** the text that would be sent (first 300 characters), its size, the target and whether each check passes. Panels show when each window was last looked at.
+- **First-run setup guide** (five steps: pick source, pick target, find the parts automatically, save, Dry-run).
+- **Profile editor:** Source / Target / Checks tabs, plain labels with explanations, basic and advanced fields, a live *matches N windows* count under each window pattern, **Test this profile** (read-only) and Save / Cancel that stay visible.
+- **Profile management:** Duplicate, Rename, Delete (recoverable from `profiles/.deleted/`), Import, Export, Restore the example profile. The last used profile is remembered.
+- **Computed *Tested*:** set automatically after a full Step round and cleared when the windows or message-box settings change (`tested_info` with a fingerprint). The manual Tested switch is gone.
+- **Secret check:** stops text that looks like a private key, a password or token assignment, an access key or a card number (Settings › Safety; *Allow this text once* for false alarms).
+- **Clipboard care:** your clipboard text is put back after each transfer (or the clipboard is emptied if it held no text); relayed text is kept out of clipboard history, cloud clipboard and clipboard monitors.
+- **Live waits while you use the PC** (keyboard or mouse), so CPR's keystrokes don't collide with yours.
+- **Privacy settings:** save relayed texts or not, delete them after N days (default 30), write the first line of each text to the log or not (default off), *Delete saved texts now*. `relay.log` rotates at 2 MB (three old files). The Log tab hides window titles and text unless you show them, and **Copy log for sharing** copies a redacted log.
+- **Settings tab:** Timing, Safety (must-match checks for both directions), Hotkeys, Privacy, Advanced and Display (text size 100–150 %). Changes apply to the next Start; a dot on the tab marks unsaved changes; **Save as defaults** and **Revert**.
+- **Keyboard and accessibility:** every control is reachable with Tab and has a visible focus ring, an accessible name and a description; Alt+letter shortcuts, Ctrl+Enter to start, F1 for help, arrow keys in the mode buttons; standard tabs and number boxes; higher-contrast input borders and larger text.
+- **About** dialog (version, keyboard shortcuts, hotkey status, file locations), Help (F1), a **⋯** menu, `--version`, and a single running instance (starting CPR again brings the open window forward).
+- Self-test scenarios for refusing an ambiguous window, restoring the clipboard, and a Step run whose prompts must name the target window and preview the text (with the pause key pressed at each prompt to prove it doesn't confirm). Smoke tests for all of the above, including offscreen GUI checks for keyboard access. A documentation link check in CI.
+- `message_item_regex` profile field (*Other buttons that mark a message*) for telling a current stop message from old history.
+
+### Changed
+- **Hotkeys are verified and only held while needed.** Stop (F9) and pause (F8) are registered when a run starts and released when it ends; CPR checks that Windows granted each key and warns (header, Target check, run bar) when the stop key is taken by another program. **Confirm is now a separate key (F7)**, registered only while a Step prompt waits; **pause never confirms**. An optional start key (off by default) opens the Target check. Keys are configurable (`hotkeys.stop`, `pause`, `confirm`, `start`; the old `start_pause` key is still read) and Settings has *Test the stop key*.
+- **Step prompts re-check before acting:** after you confirm, CPR brings the target to the front and checks its message box again before pasting or pressing Enter.
+- **New profiles start with no window chosen** (no more match-everything default), and a pattern that matches every window is refused unless a program filter is set. Program matching is case-insensitive; CPR's own windows are never matched.
+- A window must be seen *finished* on two looks in a row before CPR acts (the first look no longer counts as stable), so a reply still being written at Start isn't taken half-done.
+- After a halt (other than your own Stop) the mode returns to Dry-run.
+- Plain-language messages everywhere: halts, panels, buttons (*Find parts automatically…*, *Message box*, *Where to read the reply*, *How CPR knows it has finished*), with technical detail behind *Details*.
+- Main window: smaller minimum size (fits 1366×768), scrollable tabs, a pinned control dock with Stop / Start (named after the mode) / Pause / Confirm, a compact header, remembered size and position. Dialogs are resizable and always fit on the screen.
+- The navy and gold look is unchanged; focus rings, disabled states and the tab bar were redrawn to match it.
+- Closing CPR during a run asks first.
+- `config.json`: new `safety` keys (`sensitive_guard`, `pause_on_user_activity`, `autostart_countdown_s`), new `privacy` and `ui` sections, `hotkeys` reworked; `worked_regex` removed. Missing keys fall back to defaults.
+- Code split into `theme.py`, `hud.py`, `dialogs.py`, `hotkeys.py`, `guards.py`, `messages.py` and `version.py`; `gui.py` is now the main window only.
+- The self-test's fake apps find their output folder relative to the script, and the engine no longer falls back to a developer-specific project folder.
+
+### Removed
+- The manual *Tested* switch in the profile editor (replaced by the computed status).
+- The app-specific "worked for" message-item rule; profiles can set `message_item_regex` instead.
+
+### Earlier changes not yet released
+
+#### Added
 - **Documentation set:** [user guide](docs/USER_GUIDE.md), [troubleshooting](docs/TROUBLESHOOTING.md), [architecture](docs/ARCHITECTURE.md), [privacy and data handling](docs/PRIVACY.md), [responsible use](docs/RESPONSIBLE_USE.md), [STRIDE threat model](docs/THREAT_MODEL.md), [releasing](docs/RELEASING.md), [contributing](CONTRIBUTING.md) and a [security policy](SECURITY.md). The README now follows the same layout as the author's other apps (architecture diagram, design decisions, security summary, install with SHA-256 check, FAQ).
 - **Smoke tests** (`tests/test_smoke.py`): imports, profile validation and normalisation, preferred-profile lookup and config compilation. They need no other app and run in CI.
 - **CI:** secret scan over the full git history (gitleaks, checksum-verified), compile + pyflakes + smoke tests, dependency audit (pip-audit), PyInstaller build, release-layout zip check and `SHA256SUMS.txt` uploaded as a build artifact. All Actions are pinned to commit SHAs and workflows use least-privilege tokens.
@@ -12,7 +56,7 @@ All notable changes to CPR — Copy-Paste Relay are documented here. Only the la
 - Pull request template; bug-report and feature-request templates with environment, log and "never post conversation text" guidance; `.editorconfig`.
 - Release zip (`CopyPasteRelay-<version>.zip`: exe, `config.json`, example profile, `refs\`, readme) so the download runs as unpacked.
 
-### Changed
+#### Changed
 - The project is now **All rights reserved** (Copyright © 2026 Chris Monoxide), matching the author's other products. The MIT `LICENSE` file has been removed; the release zip no longer includes a license file.
 - `docs/profiles.md` is now [docs/PROFILES.md](docs/PROFILES.md) (validation section corrected); screenshots moved to `docs/screenshots/`.
 - `CopyPasteRelay.spec` resolves its paths from the spec location and the installed packages, so the exe builds from any checkout and in CI.

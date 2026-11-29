@@ -26,10 +26,11 @@ In a two-way profile it then waits for the target to finish and sends that reply
 windows that expose a message box and a readable reply can be paired with a **profile**.
 
 **Typical use:** one app drafts an instruction, another app carries it out, and the result goes back to the first, with nobody
-copying and pasting by hand. CPR starts in **dry-run** (read-only) so you can check what it sees before it types anything.
+copying and pasting by hand. CPR starts in **dry-run** (read-only) so you can check what it sees before it types anything, and
+before any Step or Live run it shows a **Target check**: exactly which two windows will get text and what the next text is.
 
 <p align="center"><img src="docs/screenshots/relay.png" alt="CPR main window with the example two-way profile" width="560"></p>
-<p align="center"><sub>The Relay tab with the shipped example profile, idle: status panels for the source and target windows, the four-step loop, mode and run settings.</sub></p>
+<p align="center"><sub>The Relay tab with the shipped example profile, idle: profile row, status panels for the source and target windows, the four-step loop, run settings, and the control dock with Stop / Start Dry-run / Pause / Confirm.</sub></p>
 
 ## Contents
 - [Features](#features)
@@ -48,16 +49,19 @@ copying and pasting by hand. CPR starts in **dry-run** (read-only) so you can ch
 - [License](#license)
 
 ## Features
-- **Three modes:** *Dry-run* (the default) only reads and reports. *Step* does real copy, paste and Enter but waits for you to confirm each paste and each Enter. *Live* runs on its own until max rounds or **F9**.
-- **Profiles:** a JSON file in `profiles\` per pairing: which two windows, how to read each reply, how to tell a window is done, one-way or two-way. The GUI has a profile dropdown with **New** and **Edit**.
-- **Window picker:** lists the visible top-level windows (title, program, size) and fills in the title pattern and program filter for you.
-- **Probe:** reads a window through UI Automation (read-only) and lists candidate message boxes, Copy / Send / Stop buttons and message text. Click a row to outline it on screen, then use it as the composer, Copy button, Stop button or last-message text.
-- **Three ways to read a reply:** a labelled box with a Copy button, the last Copy button after your message, or the last message text read directly (no Copy button needed).
-- **Two ways to tell a window is done:** the round blue send/stop button plus a Stop button (pixel and UI Automation), or *text stable* (the text above the message box has not changed for N polls).
-- **Stop text:** an optional regex (for example a usage-limit banner) is a hard stop, with an OCR fallback for text that is not exposed as UI.
-- **Safety guards on every profile:** no empty text, a size cap, never the same text twice in a row, target message box must be empty, target must not be busy, optional "must match" regexes, max rounds, and **F9** always stops.
-- **Hotkeys:** **F8** starts, pauses, resumes and confirms; **F9** stops. Both work from any window.
-- **Log:** the Log tab and `logs\relay.log` record every look, copy, paste and halt reason; every relayed text is saved under `logs\rounds\`.
+- **Three modes:** *Dry-run* (the default) only reads and reports, and shows the text it *would* send. *Step* does real copy, paste and Enter but asks you on the floating run bar before each paste and each Enter. *Live* runs on its own until max rounds or **Stop**.
+- **Target check before every Step or Live run:** full window titles and programs, other windows that match (you must choose one), the message boxes, a preview of the next text, the checks that apply, and whether the stop key works. Nothing is sent until you press *Start Step run* / *Start Live*. CPR then sticks to the windows you confirmed and stops if one closes or changes.
+- **Floating run bar:** an always-on-top bar shows the mode (DRY-RUN / STEP / LIVE), the round and the current action, with **Pause** and **Stop**. In Step mode it shows the target window title and the text before you confirm (**Confirm**, **Skip**, **Stop**). It never takes keyboard focus from the window CPR is typing into.
+- **Verified hotkeys:** the stop key (**F9**) and pause key (**F8**) are registered only while a run is active, and CPR checks that Windows actually gave them to it. If another program holds the stop key, CPR says so and asks you to rely on the run bar's Stop button. The Step confirm key (**F7**) is separate from pause, so pausing can never confirm a paste. All keys are configurable.
+- **Profiles:** a JSON file in `profiles\` per pairing: which two windows, how to read each reply, how to tell a window is done, one-way or two-way. The GUI has a profile dropdown with **New**, **Edit** and **Manage** (duplicate, rename, delete, import, export). A profile with no window chosen, or a title pattern that matches every window, is refused.
+- **First-run guide:** five short steps: what CPR does, pick the source window, pick the target window, let CPR find the message box and Copy buttons (read-only), save and run a Dry-run.
+- **Profile editor in plain language:** Source / Target / Checks tabs, basic fields first and advanced ones behind a switch, a live "matches 1 window" count under the window pattern, and **Test this profile** (read-only) to see what would be sent.
+- **Find parts automatically:** reads a window through UI Automation (read-only) and lists message boxes, Copy and Send/Stop buttons and message text. Select a row to outline it on screen, then use it.
+- **Halt report:** when CPR stops, the Relay tab says what happened, what it did and didn't do (took the text / pasted / pressed Enter) and what to do next, with buttons such as *Open the text*, *Allow this text once* and *Copy details*.
+- **Safety checks on every run:** no empty text, a size cap, never the same text twice in a row, a check for text that looks like a password, key or card number, target message box must be empty, target must not be busy, optional "must match" patterns per direction, max rounds, and Live waits while you are using the keyboard or mouse.
+- **Clipboard care:** the text you had on the clipboard is put back after each transfer, and relayed text is marked to stay out of Windows clipboard history and cloud clipboard.
+- **Keyboard and screen reader friendly:** every control is reachable with Tab, has a visible focus ring and an accessible name; Alt+letter shortcuts, Ctrl+Enter to start, F1 for help; status changes are announced. The window fits 1366×768 and scales with a text-size setting.
+- **Log:** the Log tab and `logs\relay.log` record every look, copy, paste and halt reason (titles and text hidden in the Log tab unless you show them); relayed texts can be saved under `logs\rounds\` and are deleted after 30 days by default.
 - **Look:** a navy and gold interface with a subtle glass finish and the CPR logo as the window, taskbar and exe icon.
 - **Local only:** no network calls, no telemetry, no account. See [docs/PRIVACY.md](docs/PRIVACY.md).
 
@@ -96,8 +100,13 @@ The code is split so that the decisions are separate from the Windows plumbing:
 
 | Module | Contents |
 |---|---|
-| `relay.py` | Entry point and CLI flags; the `Relay` loop (look, wait, guard, transfer, rehearse, watch); global F8 / F9 hotkeys; logging; project-folder lookup. |
-| `gui.py` | PySide6 window, theme widgets, profile dropdown, window picker, probe dialog with on-screen highlight, profile editor. Runs the relay in a worker thread. |
+| `relay.py` | Entry point and CLI flags; the `Relay` loop (locate and pin windows, look, wait, guard, transfer, Step confirm, rehearse, watch); logging; project-folder lookup. |
+| `gui.py` | PySide6 main window: Relay / Settings / Log tabs, control dock, halt report, profile management. Runs the relay in a worker thread. |
+| `dialogs.py` | Window picker, *Find parts* probe, profile editor, Target check, first-run guide, About. All read-only toward other apps. |
+| `hud.py` | The always-on-top run bar (mode, round, action, Pause / Stop, Step prompt, Live countdown). |
+| `theme.py` | Navy / gold theme and the custom widgets (focusable buttons, switches, number boxes, meters, state pills, on-screen outline). |
+| `hotkeys.py` | Global hotkeys with checked registration and status (`RegisterHotKey`). |
+| `guards.py`, `messages.py` | Text checks (secrets, previews, match-everything patterns) and the plain-language halt explanations. |
 | `uia.py` | UI Automation element snapshots and lookups (composer, Copy buttons, last text, Stop button, banner), clipboard helpers, foreground handling, paste and Enter with verification. |
 | `detect.py` | Window listing and matching, `PrintWindow` capture, blue send/stop button detection and glyph test, template match, Windows OCR for the banner strip. |
 | `profiles.py` | Profile defaults, normalisation, validation, load / save, and compiling a profile into the run configuration. |
@@ -108,7 +117,9 @@ More detail, the loop phases and the thread model are in [docs/ARCHITECTURE.md](
 
 ## Design decisions
 - **UI Automation first, pixels as a cross-check.** UIA gives exact names, buttons and text; the blue-button pixel test is a second opinion on "busy or done" for apps that draw their own controls.
-- **Dry-run is the default.** Every launch is read-only unless you ask for `--step` or `--live`. The Live desktop shortcut passes `--live` explicitly.
+- **Dry-run is the default.** Every launch is read-only unless you ask for `--step` or `--live`. Even a Live shortcut opens the Target check first and then counts down for 5 seconds with a Cancel button.
+- **Confirm the windows, then pin them.** CPR never guesses between two matching windows in Step or Live. The windows you confirm are remembered by handle; if one closes, changes title so it no longer matches, or belongs to another program, the run stops.
+- **Pause and confirm are different actions.** A Step prompt is answered only by Confirm (run bar, dock or the confirm key), never by the pause key.
 - **Verify, don't assume.** A copy must change the clipboard; a paste must show up in the target message box; Enter must clear it. If any check fails the relay halts with a reason instead of carrying on.
 - **Halt on doubt.** Missing window, empty or oversized text, a repeated message, a busy or non-empty target, a stop-text banner, a lost foreground window: all stop the loop. Nothing retries a failed send.
 - **Profiles are data, not code.** Adding a new pairing means editing JSON (or using the GUI), not changing Python. Missing keys fall back to documented defaults.
@@ -120,11 +131,11 @@ More detail, the loop phases and the thread model are in [docs/ARCHITECTURE.md](
 A short summary; details are in [SECURITY.md](SECURITY.md) and the STRIDE threat model in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 - **No network:** CPR makes no network calls and has no telemetry. Window text, clipboard contents and screenshots stay on the PC.
-- **Safe by default:** dry-run is the default mode; Step mode asks before every paste and Enter; Live is opt-in; max rounds defaults to 1 in `config.json`; **F9** stops from anywhere.
+- **Safe by default:** dry-run is the default mode; Step mode shows the target window and text before every paste and Enter; Live is opt-in and goes through the Target check; max rounds defaults to 1 in `config.json`; the stop key is verified and the run bar always has Stop.
 - **Right window, right box:** before pasting, CPR checks the target window is in front, the message box is empty and has keyboard focus, and the target is not busy; after pasting it verifies the text arrived. If a check fails it halts.
 - **Guards against runaway loops:** size cap (60,000 characters), no repeated text, optional must-match regex per direction, stop-text banner, max rounds.
 - **Untrusted input is validated:** profiles are parsed as JSON and normalised against defaults; `profiles.validate` rejects an unknown direction, copy mode or done-detection method, and any regex that does not compile, before a run starts.
-- **Privacy of logs:** `logs\relay.log` holds window titles and the first line of each relayed message; `logs\rounds\` holds full texts. Both are local and gitignored. See [docs/PRIVACY.md](docs/PRIVACY.md).
+- **Privacy of logs:** `logs\relay.log` holds window titles (and, only if you turn it on, the first line of each message); `logs\rounds\` holds full texts if saving is on, deleted after `keep_days`. Both are local and gitignored. The clipboard is restored and relayed text is kept out of clipboard history. See [docs/PRIVACY.md](docs/PRIVACY.md).
 - **Supply chain:** pinned `requirements.txt`, Dependabot for pip and Actions, all Actions pinned to commit SHAs, least-privilege workflow tokens, a gitleaks scan over the full git history, and CodeQL (`security-extended`).
 
 ## Screenshots
@@ -132,12 +143,16 @@ A short summary; details are in [SECURITY.md](SECURITY.md) and the STRIDE threat
 |---|---|
 | ![Relay tab](docs/screenshots/relay.png) | ![Settings tab](docs/screenshots/settings.png) |
 
+| Target check | Run bar (Step prompt) |
+|---|---|
+| ![Target check](docs/screenshots/target_check.png) | ![Run bar](docs/screenshots/run_bar.png) |
+
 <details><summary>Profile editor</summary>
 
 ![Profile editor](docs/screenshots/profile_editor.png)
 </details>
 
-The screenshots show only the CPR window with the shipped example profile; they contain no text from other apps.
+The screenshots show only CPR windows with the shipped example profile (the run bar shows its built-in example prompt); they contain no text from other apps.
 
 ## Requirements
 - Windows 10 or 11, **x64**
@@ -160,35 +175,36 @@ The exe is not code-signed, so Windows SmartScreen may warn about an unknown pub
 ## How to use
 The full guide, with every setting, is in [docs/USER_GUIDE.md](docs/USER_GUIDE.md). In short:
 
-**1. Open both apps.** Put the source and the target windows on screen (not minimised). Some browser windows are titled with the active tab only, so keep the right tab in front.
+**1. Open both apps.** Put the source and the target windows on screen (not minimised).
 
-**2. Pick or create a profile.** On the Relay tab, choose a profile in the dropdown. The shipped **Two-way relay (example)** uses placeholder titles, so use **Edit** (or **New**) to point it at your own windows:
-- **Pick window…** lists visible windows and fills in the title pattern and program filter.
-- **Probe…** lists the message boxes, Copy and Stop buttons and message text it finds; select one to outline it on screen, then *Use as composer*, *Use as Copy button*, *Use as Stop button*, *Read last message text* or *Done = text stable*.
-- Choose **Take text from** and **Done detection**, set the direction (one-way or two-way) and optional "must match" regexes, then **Save profile**.
+**2. Make a profile.** The first time CPR opens, the **setup guide** walks you through it: pick the source window, pick the target window, and CPR reads both (read-only) to find the message box and Copy buttons. You can also use **New…** or **Edit…** on the Relay tab:
+- **Pick window…** lists visible windows and fills in the title pattern and program. The line under it says how many windows match right now.
+- **Find parts automatically…** lists message boxes, Copy and Stop buttons and message text; select one to outline it on screen, then *Use as message box*, *Use as Copy button*, and so on.
+- **Test this profile** looks at both windows and shows the text that would be sent, without sending anything.
 
-**3. Dry-run first.** Mode **Dry-run** is selected when CPR opens. Press **Start**: CPR watches both windows and the log says what it *would* copy and paste. Nothing is clicked, copied, pasted or typed.
+**3. Dry-run first.** Press **Start Dry-run** (Ctrl+Enter). CPR watches both windows and shows a *Dry-run result* with the text it would take and which checks pass. Nothing is clicked, copied, pasted or typed.
 
-**4. Step next.** Switch to **Step**. CPR does the real actions, but each paste and each Enter waits for **Confirm** (or **F8**). Use *Max rounds* 1 for the first run.
+**4. Step next.** Switch to **Step** and press **Start Step run**. The **Target check** shows both windows and the next text; choose the window if more than one matches, then start. Before each paste and each Enter, the floating run bar shows the target window title and the text: **Confirm** (or **F7**), **Skip** or **Stop**. After a full Step round the profile is marked *Tested*.
 
-**5. Live when you trust it.** Switch to **Live** (the GUI asks once if you start it by hand). CPR then runs on its own until *Max rounds* is reached, a guard halts it, or you press **F9**.
+**5. Live when you trust it.** Switch to **Live**. After the Target check, CPR runs on its own until *Max rounds*, a check halts it, or you press **Stop** (run bar, dock, or **F9**). Live waits while you are typing or using the mouse.
 
-**6. Watch the loop.** The four steps are *Source finishes → Copy to target → Target works → Copy back to source*. The panels show each window's state (done, busy, not found), the send-button check, the Stop button, whether the message box is empty and whether a stop-text banner is present. The bottom bar shows round progress and the current wait.
+**6. When it stops.** The halt report on the Relay tab says what happened, whether the text was taken, pasted and sent, and what to do next. After a halt the mode goes back to Dry-run.
 
-**7. Hotkeys.** **F8** starts when idle, pauses and resumes when running, and confirms a pending Step action. **F9** stops.
+**7. Hotkeys.** While a run is active: **F9** stop, **F8** pause / resume, **F7** confirm a Step prompt. Nothing is registered while idle unless you set an optional start key. Change them in Settings › Hotkeys; *Test the stop key* checks that CPR receives it.
 
-**8. Settings.** The Settings tab holds the poll interval, timeouts, stable polls, the A → B "must match" regex and the pixel, click and SetValue fallbacks. **Save settings** writes `config.json` (and the regex into the selected profile). Settings are not saved automatically.
+**8. Settings.** Timing, safety checks for both directions, hotkeys, privacy (saving texts, retention, clipboard), advanced fallbacks and text size. Changes apply to the next Start; **Save as defaults** writes `config.json` (and the direction checks into the selected profile). A dot on the Settings tab shows unsaved changes.
 
-**9. Command line.** Flags preselect the GUI: `--dry-run | --step | --live`, `--profile NAME`, `--start-at source|target`, `--max-rounds N`, `--autostart`, `--seconds N`, `--config PATH`. `--cli` runs the text mode in a console.
+**9. Command line.** Flags preselect the GUI: `--dry-run | --step | --live`, `--profile NAME`, `--start-at source|target`, `--max-rounds N`, `--autostart` (Step/Live: opens the Target check, Live then counts down), `--seconds N`, `--config PATH`, `--version`. `--cli` runs the text mode in a console.
 
 ## Settings and log files
 | What | Where |
 |---|---|
-| General settings (written by **Save settings**) | `config.json` next to the exe (or in the project folder) |
+| General settings (written by **Save as defaults**) | `config.json` next to the exe (or in the project folder) |
 | Profiles | `profiles\<name>.json`; `default_two_way.json` is the shipped example, `my_relay.json` is your private working profile (gitignored) |
 | Button reference images (optional, for the pixel check) | `refs\*.png`; capture your own with `capture_refs.py` |
-| Log | `logs\relay.log` (appended; the Log tab's **Open logs** button opens the folder) |
-| Every relayed text | `logs\rounds\<timestamp>_r<round>_to_<target>.txt` |
+| Log | `logs\relay.log` (rotated at 2 MB, 3 old files kept; **⋯ › Open logs folder**) |
+| Relayed texts (if *Save each relayed text* is on) | `logs\rounds\<timestamp>_r<round>_to_<target>.txt`, deleted after `privacy.keep_days` (30) |
+| Deleted profiles | `profiles\.deleted\` (move one back to restore it) |
 | Same-text guard memory | `logs\state.json` (SHA-1 digests per profile and side, not the text) |
 
 To reset to defaults, close CPR and delete the files you want reset (`config.json` must exist; restore it from the release zip). Nothing is stored outside the project folder, and nothing is written to the registry.
@@ -205,33 +221,36 @@ py -3.12 -m venv .venv
 .venv\Scripts\python selftest.py                      # end-to-end test against fake windows (never a real app)
 .venv\Scripts\pyinstaller --noconfirm --clean CopyPasteRelay.spec   # dist\CopyPasteRelay.exe
 ```
-The self-test starts three fake windows, runs the real relay against them in live mode (it overwrites the clipboard while it runs) and checks two-way, one-way, text-stable, stop-text, same-text and must-match behaviour. CI compiles every Python file, runs pyflakes and the smoke tests, audits the pinned dependencies, builds the exe, checks the release zip and publishes it with `SHA256SUMS.txt` as a build artifact; it does not run the live self-test (that needs an interactive desktop). Contribution guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md). Releasing is described in [docs/RELEASING.md](docs/RELEASING.md).
+The self-test starts three fake windows, runs the real relay against them (it uses the clipboard while it runs) and checks two-way, one-way, text-stable, stop-text, same-text, must-match, clipboard restore, refusing an ambiguous window, and a Step run whose prompts must name the target window and preview the text. CI compiles every Python file, runs pyflakes, the smoke tests (including offscreen GUI checks for keyboard access) and a documentation link check, audits the pinned dependencies, builds the exe, checks the release zip and publishes it with `SHA256SUMS.txt` as a build artifact; it does not run the live self-test (that needs an interactive desktop). Contribution guidelines are in [CONTRIBUTING.md](CONTRIBUTING.md). Releasing is described in [docs/RELEASING.md](docs/RELEASING.md).
 
 ## FAQ / Troubleshooting
 **A window shows "not found".**
 Open the window and keep it on screen (not minimised). The title must match one of the profile's title patterns, and the program filter must match. Use **Pick window…** to fill them in. Some browser windows are titled with the active tab only, so the pattern matches only while that tab is in front.
 
-**The relay halts with "composer not found" or "not empty".**
-The message box name in the profile does not match, or the target already holds a draft. Use **Probe…** and *Use as composer*; CPR never overwrites a draft.
+**It stops with "Message box not found" or "Message box isn't empty".**
+The message box name in the profile doesn't match, or the target already holds a draft. Use **Find parts automatically…** and *Use as message box*; CPR never pastes over a draft.
 
-**It halts with "same text would be sent twice".**
-That is the repeat guard. Wait for a new reply or delete `logs\state.json` to clear it.
+**It stops with "More than one window matches".**
+Two open windows fit the profile's pattern. Choose the right one in the Target check, or make the pattern more specific (add the program, or more of the title).
 
-**It halts with "does not match /…/".**
-The A → B or B → A "must match" regex did not match the first 300 characters of the text. Fix the regex (Settings tab or profile editor) or leave it blank.
+**It stops with "Same text as last time".**
+That is the repeat guard. Wait for a new reply, or press **Allow this text once** in the halt report.
 
-**Done is never detected.**
-Switch the window's Done detection to **Text stable** and raise *Text stable for N polls*; add a Stop button regex such as `^Stop` if the app shows one while working.
+**It stops with "Looks like a secret".**
+The text matched the password / key / card-number check. Check the text (**Open the text**), then **Allow this text once** if it is fine, or turn the check off in Settings › Safety.
 
-**Paste could not be verified.**
-Check that the target window stays in front and its message box has keyboard focus. The *SetValue* fallback in Settings can help for boxes that ignore Ctrl+V.
+**"Finished" is never detected.**
+Set *How CPR knows it has finished* to **The text stops changing for a few checks** and raise *Quiet checks*; add a *Stop button name (pattern)* such as `^Stop` (advanced) if the app shows one while working.
+
+**The stop key isn't available.**
+Another program registered it. Pick another key in Settings › Hotkeys (for example `Ctrl+Alt+F9`) and use **Test the stop key**. The run bar's Stop button always works.
 
 More answers are in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Documentation
 | Document | What it covers |
 |---|---|
-| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Install, first run, profiles, window picker and probe, modes, hotkeys, safety guards, logs |
+| [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Install, setup guide, profiles, Target check, run bar, modes, hotkeys, keyboard use, safety checks, privacy, logs |
 | [docs/PROFILES.md](docs/PROFILES.md) | Profile JSON schema, every field and a full example |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Halt messages and what to do about each |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, loop phases, threading, detection |

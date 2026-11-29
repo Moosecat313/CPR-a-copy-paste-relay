@@ -2,9 +2,9 @@
 
 A **profile** is a JSON file in `profiles/`. The file name (without `.json`) is the profile id you pass to `--profile`, unless the file itself sets `"id"`. Missing keys are filled from the defaults below. The GUI New / Edit dialog writes a complete file.
 
-The shipped example is `default_two_way.json` (**Two-way relay (example)**). It uses placeholder window titles (`Source App`, `Target App`). A private `my_relay.json` in the same folder is gitignored and is used automatically when present.
+The shipped example is `default_two_way.json` (**Two-way relay (example)**). It uses placeholder window titles (`Source App`, `Target App`). A private `my_relay.json` in the same folder is gitignored; without `--profile`, CPR opens the profile you used last, else `my_relay`, else the example.
 
-Related code: `profiles.py` (`normalize`, `validate`, `load`, `save`, `compile_cfg`).
+Related code: `profiles.py` (`normalize`, `validate`, `load`, `save`, `duplicate`, `delete`, `fingerprint`, `mark_tested`, `compile_cfg`).
 
 ## Top-level fields
 
@@ -13,7 +13,8 @@ Related code: `profiles.py` (`normalize`, `validate`, `load`, `save`, `compile_c
 | `id` | string | slug of `name` | File stem, e.g. `default_two_way`. Must be unique. |
 | `name` | string | required | Label in the GUI dropdown, e.g. `Two-way relay (example)`. |
 | `description` | string | `""` | Short explanation shown under the dropdown. |
-| `tested` | bool | `false` | If false, the GUI shows an **untested** tag and reminds you to use Dry-run, then Step. |
+| `tested` | bool | computed | **Set by CPR, not by hand.** True only when `tested_info.fp` equals the profile's current fingerprint (see below). If false, the GUI shows an **untested** tag, and a Live run needs an extra acknowledgement in the Target check. |
+| `tested_info` | object | absent | Written after a Step run completes at least one full round: `{"at": "YYYY-MM-DD HH:MM", "rounds": N, "fp": "<fingerprint>"}`. The fingerprint is a hash of both sides' `window`, `composer`, `copy` and `busy` settings and the `direction`, so changing where or how text goes makes the profile untested again. |
 | `direction` | `"two_way"` or `"one_way"` | `"two_way"` | Two-way: A → B, then B → A, then the next round. One-way: A → B, then wait for new text in A. |
 | `a` | object | see endpoint | Source window. |
 | `b` | object | see endpoint | Target window. |
@@ -33,11 +34,11 @@ Related code: `profiles.py` (`normalize`, `validate`, `load`, `save`, `compile_c
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `title_regex` | string[] | `[".*"]` | The window title must match **any** of these regexes. |
+| `title_regex` | string[] | `[]` | The window title must match **any** of these regexes. Empty = no window chosen yet (the profile can't run). A pattern that matches every title (for example `.*` or `^`) is refused unless `require_exe_contains` is set. |
 | `require_exe_contains` | string | `""` | If set, the process path must contain this (useful when two apps share a title). |
 | `exclude_exe_contains` | string | `""` | If set, windows whose process path contains this are ignored. |
 
-The relay picks the largest visible, non-minimised match. Some browser windows use only the **active tab** as the title, so a pattern may not match unless that tab is in front. The picker fills a sensible regex for you (for titles of the form `page - app`, the page part plus the app name).
+In Dry-run the relay watches the largest visible, non-minimised match. In **Step and Live it never guesses**: if more than one window matches, the run stops (or the Target check asks you to choose). The confirmed windows are pinned by handle for the whole run; if a pinned window closes or no longer matches, the run stops. CPR's own windows are never matched. Program matching is case-insensitive. Some browser windows use only the **active tab** as the title, so a pattern may not match unless that tab is in front. The picker fills a sensible regex for you (for titles of the form `page - app`, the page part plus the app name).
 
 ### `composer`
 
@@ -91,6 +92,7 @@ Examples: `Message`, `Prompt`.
 | --- | --- | --- | --- |
 | `stop_text` | string | `""` | Regex. If this is the current banner (near the composer, or the last Text when there are no message buttons), the relay **halts**. Example: `usage\s+limit`. |
 | `ocr_banner` | bool | `false` | Also OCR the strip above the composer and apply the same regex. |
+| `message_item_regex` | string | `""` | Optional regex for extra button names that mark a conversation item (besides the Copy buttons). It helps decide whether a stop-text match is the **current** banner or old history. Editor: *Other buttons that mark a message* (advanced). |
 
 ## Defaults (applied to any missing key)
 
@@ -99,7 +101,7 @@ Examples: `Message`, `Prompt`.
   "name": "App",
   "subtitle": "",
   "window": {
-    "title_regex": [".*"],
+    "title_regex": [],
     "require_exe_contains": "",
     "exclude_exe_contains": ""
   },
@@ -120,7 +122,8 @@ Examples: `Message`, `Prompt`.
   },
   "pixel": { "enabled": false, "idle_ref": "", "busy_ref": "" },
   "stop_text": "",
-  "ocr_banner": false
+  "ocr_banner": false,
+  "message_item_regex": ""
 }
 ```
 
@@ -137,39 +140,96 @@ Examples: `Message`, `Prompt`.
     "name": "Source window",
     "subtitle": "Source window",
     "window": {
-      "title_regex": ["^Source App$"],
+      "title_regex": [
+        "^Source App$"
+      ],
       "require_exe_contains": "",
       "exclude_exe_contains": "TargetApp"
     },
-    "composer": { "edit_name": "Message" },
-    "copy": { "mode": "after_label", "label": "Writing", "button": "Copy", "user_msg_copy": "Copy message" },
-    "busy": { "method": "pixel", "stop_button_regex": "\\bstop\\b|cancel|interrupt" },
-    "pixel": { "enabled": true, "idle_ref": "refs/source_idle_button.png", "busy_ref": "refs/source_busy_button.png" },
+    "composer": {
+      "edit_name": "Message"
+    },
+    "copy": {
+      "mode": "after_label",
+      "label": "Writing",
+      "button": "Copy",
+      "user_msg_copy": "Copy message",
+      "require_after_last_user_msg": true,
+      "min_chars": 20,
+      "block_gap_px": 0
+    },
+    "busy": {
+      "method": "pixel",
+      "stop_button_regex": "\\bstop\\b|cancel|interrupt",
+      "text_stable_polls": 5
+    },
+    "pixel": {
+      "enabled": true,
+      "idle_ref": "refs/source_idle_button.png",
+      "busy_ref": ""
+    },
     "stop_text": "",
-    "ocr_banner": false
+    "ocr_banner": false,
+    "message_item_regex": ""
   },
   "b": {
     "name": "Target window",
     "subtitle": "Target window",
     "window": {
-      "title_regex": ["^Target App$"],
+      "title_regex": [
+        "^Target App$"
+      ],
       "require_exe_contains": "TargetApp",
       "exclude_exe_contains": ""
     },
-    "composer": { "edit_name": "Prompt" },
-    "copy": { "mode": "last_button", "button": "Copy", "user_msg_copy": "Copy message" },
-    "busy": { "method": "pixel", "stop_button_regex": "\\bstop\\b|cancel|interrupt" },
-    "pixel": { "enabled": true, "idle_ref": "refs/target_idle_button.png", "busy_ref": "refs/target_busy_button.png" },
+    "composer": {
+      "edit_name": "Prompt"
+    },
+    "copy": {
+      "mode": "last_button",
+      "label": "Writing",
+      "button": "Copy",
+      "user_msg_copy": "Copy message",
+      "require_after_last_user_msg": true,
+      "min_chars": 20,
+      "block_gap_px": 0
+    },
+    "busy": {
+      "method": "pixel",
+      "stop_button_regex": "\\bstop\\b|cancel|interrupt",
+      "text_stable_polls": 5
+    },
+    "pixel": {
+      "enabled": true,
+      "idle_ref": "refs/target_idle_button.png",
+      "busy_ref": ""
+    },
     "stop_text": "usage\\s+limit",
-    "ocr_banner": true
+    "ocr_banner": true,
+    "message_item_regex": ""
   },
-  "a_to_b": { "must_match": "" },
-  "b_to_a": { "must_match": "" }
+  "a_to_b": {
+    "must_match": ""
+  },
+  "b_to_a": {
+    "must_match": ""
+  }
 }
 ```
 
-Edit the `window` and `composer` fields (or use **Pick window…** / **Probe…**) so they match the two apps you actually want to relay.
+The titles `Source App` / `Target App` are placeholders, so both windows show *not found* until you edit them. Edit the `window` and `composer` fields (or use **Pick window…** / **Find parts automatically…**, or the setup guide) so they match the two apps you actually want to relay.
 
 ## Validation and safety that is not in the JSON
 
-`profiles.validate` rejects a `direction` other than `two_way` / `one_way`, a `copy.mode` or `busy.method` it does not know, and any regex that does not compile (title patterns, `stop_text`, `stop_button_regex`, `must_match`). Nothing else is checked up front, so test a new profile in Dry-run. The relay then applies the global guards in `config.json` (max rounds, max characters, poll interval, timeouts) and the runtime guards listed in the [user guide](USER_GUIDE.md#safety-guards): no empty text, never the same text twice (keyed `profile_id:role` in `logs/state.json`), composer must be empty, target must not be busy, **F9** always stops.
+`profiles.validate` rejects, before a run starts:
+- a side with **no window chosen** (`title_regex` empty);
+- a window pattern that **matches every title** without a program filter;
+- a `direction` other than `two_way` / `one_way`, or a `copy.mode` / `busy.method` it does not know;
+- any regex that does not compile (title patterns, `stop_text`, `stop_button_regex`, `message_item_regex`, `must_match`).
+
+The editor shows the same problems inline, plus a live *matches N windows* count under each window pattern. At run time CPR adds the global checks in `config.json` (max rounds, largest text, the secret check, the countdown before an auto-started Live run) and the runtime checks in the [user guide](USER_GUIDE.md#safety-checks): no empty text, never the same text twice (keyed `profile_id:role` in `logs/state.json`), exactly one matching window, message box empty, target not busy, and the stop key or the run bar's Stop.
+
+## Managing profiles
+- **Duplicate** copies a profile under a new id (the copy is untested).
+- **Delete** moves the file to `profiles/.deleted/`; move it back to restore it. The shipped example can't be deleted, and **Restore the example profile** rewrites it.
+- **Import…** copies a `.json` file into `profiles/` under a new id (it arrives untested and is checked when you select it); **Export…** saves the selected profile anywhere you choose. Exported profiles contain your window titles, so treat them as private.

@@ -1,6 +1,6 @@
 # Releasing
 
-1. Update `CHANGELOG.md`: move the *Unreleased* entries under a new `## [x.y.z] - YYYY-MM-DD` heading and add the compare links at the bottom. CI reads the version for the zip name from the first numbered heading, so there is no other place to bump.
+1. Update `CHANGELOG.md`: move the *Unreleased* entries under a new `## [x.y.z] - YYYY-MM-DD` heading and add the compare links at the bottom. CI reads the version for the zip name from the first numbered heading. Set the same version in `version.py` (shown in About and `--version`); the smoke tests fail if the two differ.
 2. Update the download links in `README.md` (the release tag and the `CopyPasteRelay-x.y.z.zip` name) and the supported version in `SECURITY.md`.
 3. Push to `main` and wait for **CI** and **CodeQL** to pass.
 4. Download the `CopyPasteRelay-win-x64` artifact from the CI run. It contains:
