@@ -1,35 +1,294 @@
-"""Navy / gold theme and the custom widgets used by the GUI. Every widget here is keyboard reachable,
-draws a visible focus ring and has an accessible name.
-Colours: bg (0,11,33), panel (4,18,48), card (8,24,58), gold (201,162,89), gold-hi (230,200,130), text (225,215,195),
-muted (150,158,175), border (40,70,110), input border #6F8FB8 (>= 3:1 on navy); Segoe UI / Georgia / Cascadia Mono."""
-import ctypes, os, re, sys
-from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QIcon, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFrame, QLabel,
-                               QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QWidget)
+"""CPR theme: design tokens (assets/tokens.json), Light / Dark / High contrast modes, and the custom widgets.
 
-BG, PANEL, CARD = QColor(0, 11, 33), QColor(4, 18, 48), QColor(8, 24, 58)
-GOLD, GOLD_HI, GOLD_LO = QColor(201, 162, 89), QColor(230, 200, 130), QColor(150, 116, 60)
-TEXT, MUTED, BORDER = QColor(225, 215, 195), QColor(150, 158, 175), QColor(40, 70, 110)
-INPUT_BORDER = QColor(111, 143, 184)
-GREEN, RED, BLUE_A, BLUE_B = QColor(120, 220, 140), QColor(240, 120, 110), QColor(70, 130, 200), QColor(120, 185, 245)
-DANGER, DANGER_HI = QColor(196, 62, 52), QColor(226, 88, 76)
-INK = QColor(20, 16, 8)
+How it works
+- tokens.json holds named colour roles per mode ("text", "card", "primary", "caution", ...). apply_theme() picks the
+  mode (System by default, or Light / Dark; High contrast whenever Windows is in high contrast), fills T with the
+  colours, builds the application style sheet from them and repaints every window. Nothing needs a restart.
+- Labels carry a "role" property (set_role) that the style sheet colours, so a theme switch recolours them.
+  Painted widgets read T when they paint.
+- Navy and gold are brand colours: the header mark, the one primary button per view and the run bar only.
+  Status colours are only for status and always come with an icon and words.
+Every widget here is keyboard reachable, draws a visible focus ring and has an accessible name."""
+import ctypes, json, os, re, sys
+from PySide6.QtCore import QEasingCurve, QObject, QPoint, QPointF, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetrics, QGuiApplication, QIcon, QPainter, QPainterPath, QPalette,
+                           QPen, QPixmap)
+from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QApplication, QBoxLayout, QCheckBox, QComboBox, QDialog,
+                               QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout, QWidget)
+
 SCALE = [1.0]          # text size (Settings > Display), applied at start-up
 HOME = [os.path.dirname(os.path.abspath(__file__))]
-
-
-def c(color, a=255):
-    q = QColor(color); q.setAlpha(a); return q
-
-
-def font(family="Segoe UI", pt=10.5, bold=False):
-    f = QFont(family, 1); f.setPointSizeF(pt * SCALE[0]); f.setBold(bold); return f
+WIN = sys.platform == "win32"
 
 
 def res(*parts):
     base = getattr(sys, "_MEIPASS", HOME[0])
     return os.path.join(base, *parts)
+
+
+# ------------------------------------------------------------------ tokens
+_TOK = {}
+
+
+def tokens():
+    """The parsed assets/tokens.json (cached)."""
+    if not _TOK:
+        for base in (getattr(sys, "_MEIPASS", None), HOME[0], os.path.dirname(os.path.abspath(__file__))):
+            p = os.path.join(base, "assets", "tokens.json") if base else ""
+            if p and os.path.exists(p):
+                with open(p, encoding="utf-8") as f:
+                    _TOK.update(json.load(f))
+                break
+    return _TOK
+
+
+T = {}                                     # current colours: role -> "#RRGGBB"
+RB = {}                                    # current run bar colours
+STATE = {"setting": "system", "mode": "light", "hc": False, "reduce_motion": False, "mica": True}
+
+
+class _Signals(QObject):
+    changed = Signal(str)                  # emitted after every theme change with the mode ("light", "dark", "hc")
+
+
+SIGNALS = None
+
+
+def signals():
+    global SIGNALS
+    if SIGNALS is None:
+        SIGNALS = _Signals()
+    return SIGNALS
+
+
+class Role:
+    """A named colour role. .q() / .name() give the colour of the current theme."""
+    __slots__ = ("key",)
+
+    def __init__(self, key): self.key = key
+    def q(self): return QColor(T.get(self.key) or tokens()["color"]["light"].get(self.key, "#FF00FF"))
+    def name(self): return self.q().name()
+    def __repr__(self): return f"Role({self.key})"
+
+
+TEXT, MUTED, SUBTLE = Role("text"), Role("text2"), Role("text3")
+CAUTION, SUCCESS, CRITICAL, INFO, NEUTRAL = Role("caution"), Role("success"), Role("critical"), Role("info"), Role("neutral")
+ACCENT, MARK, DISABLED = Role("accent"), Role("mark"), Role("disabled")
+TEXT_ROLES = ("text", "text2", "text3", "caution", "success", "critical", "info", "neutral", "accent", "mark", "disabled")
+STATUS_BG = {"success": "successBg", "caution": "cautionBg", "critical": "criticalBg", "info": "infoBg", "neutral": "neutralBg"}
+
+
+def qc(x, a=None):
+    """QColor from a Role, a token name, a hex string or a QColor (optionally with alpha 0..255)."""
+    if isinstance(x, Role): q = x.q()
+    elif isinstance(x, str) and not x.startswith("#"): q = QColor(T.get(x, "#FF00FF"))
+    else: q = QColor(x)
+    if a is not None: q.setAlpha(a)
+    return q
+
+
+def c(color, a=255):
+    return qc(color, a)
+
+
+def mix(a, b, t):
+    a, b = qc(a), qc(b)
+    return QColor(int(a.red() + (b.red() - a.red()) * t), int(a.green() + (b.green() - a.green()) * t),
+                  int(a.blue() + (b.blue() - a.blue()) * t), int(a.alpha() + (b.alpha() - a.alpha()) * t))
+
+
+def luminance(col):
+    q = qc(col)
+
+    def f(v):
+        v /= 255.0
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(q.red()) + 0.7152 * f(q.green()) + 0.0722 * f(q.blue())
+
+
+def contrast(a, b):
+    la, lb = sorted((luminance(a), luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+# ------------------------------------------------------------------ system settings (Windows; safe defaults elsewhere)
+def system_high_contrast():
+    if os.environ.get("CPR_FORCE_HC") == "1":
+        return True
+    if not WIN:
+        return False
+    try:
+        class HC(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("dwFlags", ctypes.c_uint), ("lpszDefaultScheme", ctypes.c_wchar_p)]
+        hc = HC(); hc.cbSize = ctypes.sizeof(HC)
+        if ctypes.windll.user32.SystemParametersInfoW(0x0042, hc.cbSize, ctypes.byref(hc), 0):   # SPI_GETHIGHCONTRAST
+            return bool(hc.dwFlags & 1)
+    except Exception:
+        pass
+    return False
+
+
+def _reg_dword(path, name, default):
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as k:
+            return int(winreg.QueryValueEx(k, name)[0])
+    except Exception:
+        return default
+
+
+def system_dark():
+    """True when the system / app colour scheme is dark."""
+    try:
+        hints = QGuiApplication.styleHints()
+        cs = hints.colorScheme()
+        if cs == Qt.ColorScheme.Dark: return True
+        if cs == Qt.ColorScheme.Light: return False
+    except Exception:
+        pass
+    if WIN:
+        return _reg_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) == 0
+    return False
+
+
+def system_animations():
+    """Windows 'Animation effects' setting (SPI_GETCLIENTAREAANIMATION)."""
+    if os.environ.get("CPR_REDUCE_MOTION") == "1": return False
+    if not WIN: return True
+    try:
+        v = ctypes.c_int(1)
+        if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(v), 0): return bool(v.value)
+    except Exception:
+        pass
+    return True
+
+
+def motion_on():
+    return system_animations() and not STATE["reduce_motion"]
+
+
+def motion_ms(kind="fast"):
+    return int(tokens()["motion"][kind]) if motion_on() else 0
+
+
+def system_colors():
+    """Windows system colours by name (used in high contrast)."""
+    prev = dict(tokens()["color"]["highContrastPreview"]); prev.pop("$comment", None)
+    if not WIN or not system_high_contrast() or os.environ.get("CPR_FORCE_HC") == "1":
+        return prev
+    idx = {"Window": 5, "WindowText": 8, "GrayText": 17, "Highlight": 13, "HighlightText": 14, "ButtonFace": 15, "ButtonText": 18, "HotTrack": 26}
+    out = {}
+    try:
+        for n, i in idx.items():
+            v = ctypes.windll.user32.GetSysColor(i); out[n] = "#%02X%02X%02X" % (v & 255, (v >> 8) & 255, (v >> 16) & 255)
+        return out
+    except Exception:
+        return prev
+
+
+def resolve_mode(setting=None):
+    setting = (setting or STATE["setting"] or "system").lower()
+    env = os.environ.get("CPR_THEME", "").lower()
+    if env in ("light", "dark", "hc", "system"): setting = env
+    if setting == "hc" or system_high_contrast(): return "hc"
+    if setting in ("light", "dark"): return setting
+    return "dark" if system_dark() else "light"
+
+
+def colors_for(mode):
+    """Role -> hex for 'light', 'dark' or 'hc'."""
+    tk = tokens()["color"]
+    if mode == "hc":
+        sc = system_colors()
+        return {k: sc.get(v, "#FFFFFF") for k, v in tk["highContrast"].items() if not k.startswith("$")}
+    return {k: v for k, v in tk[mode].items() if not k.startswith("$")}
+
+
+def runbar_colors(mode):
+    rb = {k: v for k, v in tokens()["runBar"].items() if not k.startswith("$")}
+    if mode == "hc":
+        h = colors_for("hc")
+        rb.update(bg=h["base"], bgAlpha=255, panel=h["base"], card=h["base"], preview=h["base"], previewBorder=h["text"], border=h["text"],
+                  text=h["text"], text2=h["text"], gold=h["text"], goldHi=h["text"], onGold=h["onPrimary"],
+                  # Stop in high contrast is a ButtonFace button with a ButtonText edge: model the edge as the "fill" for the checks
+                  stop=h["criticalStroke"], stopHover=h["criticalStroke"], onStop=h["base"], glassAlpha=0)
+    return rb
+
+
+# ------------------------------------------------------------------ fonts and icons
+def _families(kind):
+    fam = tokens()["font"]["family"]
+    return list(fam.get(kind, fam["ui"]))
+
+
+def type_font(kind="body"):
+    """A font from the type ramp: caption, body, bodyStrong, bodyLarge, subtitle, title, mono."""
+    ramp = tokens()["font"]["ramp"]; r = ramp.get(kind, ramp["body"])
+    f = QFont(); f.setFamilies(_families("mono" if kind == "mono" else "display" if r["size"] >= 20 else "ui"))
+    f.setPixelSize(max(9, round(r["size"] * SCALE[0])))
+    f.setWeight(QFont.DemiBold if r["weight"] >= 600 else QFont.Normal)
+    return f
+
+
+def font(family="Segoe UI", pt=10.5, bold=False):
+    """Legacy helper: a family hint and a point size -> the nearest house-style font (no Bold; Semibold instead)."""
+    mono = any(k in family.lower() for k in ("mono", "consolas", "courier"))
+    px = pt * 4 / 3
+    f = QFont(); f.setFamilies(_families("mono" if mono else "display" if px >= 20 else "ui"))
+    f.setPixelSize(max(9, round(px * SCALE[0])))
+    f.setWeight(QFont.DemiBold if (bold or "semibold" in family.lower()) else QFont.Normal)
+    return f
+
+
+# glyph name -> (icon font code point, plain-text fallback)
+GLYPHS = {"play": ("\ue768", "\u25b6"), "stop": ("\ue71a", "\u25a0"), "pause": ("\ue769", "\u275a\u275a"), "check": ("\ue73e", "\u2713"),
+          "cancel": ("\ue711", "\u2715"), "warning": ("\ue7ba", "\u26a0"), "error": ("\uea39", "\u2717"), "info": ("\ue946", "i"),
+          "done": ("\ue930", "\u2713"), "help": ("\ue897", "?"), "more": ("\ue712", "\u22ef"), "settings": ("\ue713", "\u2699"),
+          "delete": ("\ue74d", "\u2715"), "refresh": ("\ue72c", "\u21bb"), "folder": ("\ue8b7", "\u25a4"), "copy": ("\ue8c8", "\u29c9"),
+          "clock": ("\ue823", "\u25f7"), "sync": ("\ue895", "\u25cc"), "next": ("\ue893", "\u23ed"), "keyboard": ("\ue765", "\u2328"),
+          "shield": ("\uea18", "\u25c8"), "eye": ("\ue7b3", "\u25c9"), "color": ("\ue790", "\u25d0"), "font": ("\ue8d2", "A"),
+          "edit": ("\ue70f", "\u270e"), "add": ("\ue710", "+"), "window": ("\ue737", "\u25a1"), "lock": ("\ue72e", "\u25a3"),
+          "tools": ("\ue90f", "\u2692"), "down": ("\ue70d", "\u25be"), "dot": ("\ue91f", "\u25cf"), "reset": ("\ue777", "\u21ba"),
+          "motion": ("\ue916", "\u25b7"), "send": ("\ue724", "\u27a4"), "hand": ("\ue768", "\u270b")}
+_ICON_FAMILY = [None]
+
+
+def icon_family():
+    if _ICON_FAMILY[0] is None:
+        have = set(QFontDatabase.families()); _ICON_FAMILY[0] = ""
+        for f in _families("icons"):
+            if f in have: _ICON_FAMILY[0] = f; break
+    return _ICON_FAMILY[0]
+
+
+def icon_font(px=16):
+    f = QFont(icon_family() or "Segoe UI"); f.setPixelSize(max(8, round(px * SCALE[0]))); return f
+
+
+def glyph(name):
+    g = GLYPHS.get(name)
+    if not g: return ""
+    return g[0] if icon_family() else g[1]
+
+
+def draw_glyph(p, rect, name, color, px=16, align=Qt.AlignCenter):
+    g = glyph(name)
+    if not g: return
+    p.save(); p.setPen(qc(color)); p.setFont(icon_font(px) if icon_family() else font("Segoe UI", px * 0.75)); p.drawText(rect, align, g); p.restore()
+
+
+# leading text glyphs used in button labels -> icon names
+_LEAD = [("\u25b6", "play"), ("\u25a0", "stop"), ("\u275a\u275a", "pause"), ("\u2713", "check"), ("\u2715", "cancel"), ("\u22ef", "more"),
+         ("\u26a0", "warning"), ("\u21bb", "refresh")]
+
+
+def split_glyph(text):
+    t = text.lstrip()
+    for g, n in _LEAD:
+        if t.startswith(g):
+            return n, t[len(g):].strip()
+    return None, text
 
 
 def rounded(rect, r):
@@ -52,92 +311,165 @@ def announce(widget, text=None):
         pass
 
 
-def focus_ring(p, rect, radius=7):
-    p.setPen(QPen(GOLD_HI, 2)); p.setBrush(Qt.NoBrush); p.drawRoundedRect(QRectF(rect).adjusted(1, 1, -1, -1), radius, radius)
+def focus_ring(p, rect, radius=4, outer=None, inner=None):
+    """House focus ring: 2 px outer ring in the text colour + 1 px inner ring in the surface colour."""
+    r = QRectF(rect)
+    p.save(); p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(qc(outer or "focus"), 2)); p.drawRoundedRect(r.adjusted(1, 1, -1, -1), radius + 1, radius + 1)
+    p.setPen(QPen(qc(inner or "base"), 1)); p.drawRoundedRect(r.adjusted(2.5, 2.5, -2.5, -2.5), max(1, radius - 1), max(1, radius - 1))
+    p.restore()
 
 
-# ------------------------------------------------------------------ themed widgets
+# ------------------------------------------------------------------ widgets
 class Card(QFrame):
-    """Rounded navy card with a faint glass band along the top."""
-    def __init__(self, fill=CARD, radius=14, border=BORDER, glass=True):
-        super().__init__(); self.fill, self.radius, self.border, self.glass = fill, radius, border, glass
+    """In-page card: solid fill + 1 px stroke, 4 px corners. kind 'card' or 'layer'. border = a Role for a status edge."""
+    def __init__(self, kind="card", border=None, radius=4):
+        super().__init__(); self.kind, self.border, self.radius = kind, border, radius
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         path = rounded(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.radius)
-        p.fillPath(path, self.fill)
-        if self.glass:
-            p.setClipPath(path)
-            g = QLinearGradient(0, 0, 0, 70); g.setColorAt(0, QColor(255, 255, 255, 16)); g.setColorAt(1, QColor(255, 255, 255, 0))
-            p.fillRect(QRectF(0, 0, self.width(), 70), g); p.setClipping(False)
-        p.setPen(QPen(self.border, 1)); p.drawPath(path)
+        p.fillPath(path, qc(self.kind))
+        if self.border is not None:
+            p.setPen(QPen(qc(self.border), 1)); p.drawPath(path)
+            p.setPen(Qt.NoPen); p.setBrush(qc(self.border)); p.drawRoundedRect(QRectF(0, 0, 4, self.height()), 2, 2)   # status edge
+        else:
+            p.setPen(QPen(qc("stroke"), 1)); p.drawPath(path)
 
 
-class GoldButton(QPushButton):
-    """Gold button: filled (primary), outline, or danger (red filled). Focusable (Tab / Space / Enter) with a
-    gold focus ring; '&' in the text gives an Alt+letter shortcut."""
-    def __init__(self, text, filled=False, w=None, h=34, kind=None, tip=""):
-        super().__init__(text); self.kind = kind or ("filled" if filled else "outline"); self._hover = False
-        self.setCursor(Qt.PointingHandCursor); self.setMinimumHeight(int(h * min(SCALE[0], 1.4))); self.setFont(font("Segoe UI Semibold", 10.5, True))
+class Hover:
+    """Short hover fade (83 ms) that honours the Windows animation setting."""
+    def _hover_init(self):
+        self._hv = 0.0; self._anim = QVariantAnimation(self); self._anim.valueChanged.connect(self._hv_set)
+        self._anim.setEasingCurve(QEasingCurve(QEasingCurve.OutCubic))
+
+    def _hv_set(self, v): self._hv = float(v); self.update()
+
+    def _hv_to(self, target):
+        ms = motion_ms("fast")
+        if not ms:
+            self._hv = target; self.update(); return
+        self._anim.stop(); self._anim.setDuration(ms); self._anim.setStartValue(self._hv); self._anim.setEndValue(float(target)); self._anim.start()
+
+
+class GoldButton(QPushButton, Hover):
+    """Button kinds: 'primary' (brand fill: navy in Light, gold in Dark, Highlight in high contrast; one per view),
+    'secondary', 'danger' (critical fill; Stop only, or a destructive action that also asks to confirm), 'subtle'.
+    brand=True uses the run bar colours. A leading glyph in the text (▶ ■ ❚❚ ✓ ✕ ⋯) is drawn as an icon.
+    Focusable (Tab / Space / Enter) with the house focus ring; '&' in the text gives an Alt+letter shortcut."""
+    LEGACY = {"filled": "primary", "outline": "secondary"}
+
+    def __init__(self, text, filled=False, w=None, h=32, kind=None, tip="", brand=False):
+        super().__init__(); self._kind = "secondary"; self.kind = kind or ("primary" if filled else "secondary"); self.brand = brand
+        self._hover_init(); self.icon_name = None; self.label = ""
+        self.setCursor(Qt.PointingHandCursor); self.setMinimumHeight(int(max(h, 32) * min(SCALE[0], 1.4))); self.setFont(type_font("body"))
         if w: self.setMinimumWidth(int(w * SCALE[0]))
-        self.setFocusPolicy(Qt.StrongFocus); self.setAccessibleName(plain(text))
+        self.setFocusPolicy(Qt.StrongFocus); self.setText(text)
         if tip: self.setToolTip(tip)
 
     @property
-    def filled(self): return self.kind == "filled"
+    def kind(self): return self._kind
+
+    @kind.setter
+    def kind(self, v): self._kind = self.LEGACY.get(v, v)
+
+    @property
+    def filled(self): return self._kind == "primary"
 
     @filled.setter
-    def filled(self, v): self.kind = "filled" if v else "outline"
+    def filled(self, v): self._kind = "primary" if v else "secondary"
 
     def setText(self, t):
-        super().setText(t); self.setAccessibleName(plain(t)); self.updateGeometry()
+        self.icon_name, self.label = split_glyph(t)
+        super().setText(t); self.setAccessibleName(plain(t) or self.toolTip() or t); self.updateGeometry()
 
     def sizeHint(self):
-        fm = QFontMetrics(self.font())
-        return QSize(fm.horizontalAdvance(self.text().replace("&", "")) + 32, self.minimumHeight())
+        fm = QFontMetrics(self.font()); tw = fm.horizontalAdvance(self.label.replace("&", ""))
+        iw = int(16 * SCALE[0]) + (8 if self.label else 0) if self.icon_name else 0
+        return QSize(tw + iw + 28, self.minimumHeight())
 
-    def enterEvent(self, e): self._hover = True; self.update()
-    def leaveEvent(self, e): self._hover = False; self.update()
+    def minimumSizeHint(self): return QSize(min(self.sizeHint().width(), self.minimumWidth() or 10**6), self.minimumHeight())
+
+    def enterEvent(self, e): self._hv_to(1.0)
+    def leaveEvent(self, e): self._hv_to(0.0)
+
+    def colors(self):
+        """(fill, stroke, text, bottom-stroke) for the current state."""
+        en, down, hv = self.isEnabled(), self.isDown(), self._hv
+        hc = STATE["mode"] == "hc"; k = self._kind
+        if self.brand and not hc:
+            b = RB
+            if not en: return qc(b["card"]), qc(b["border"], 120), qc(b["text2"]), None
+            if k == "primary": return (qc(b["gold"]) if down else mix(b["gold"], b["goldHi"], hv)), None, qc(b["onGold"]), None
+            if k == "danger": return mix(b["stop"], b["stopHover"], hv), None, qc(b["onStop"]), None
+            return mix(b["card"], b["panel"], 1.0 if down else 0.0) if not hv else mix(b["card"], b["cardHover"], hv), mix(b["border"], b["goldHi"], hv), qc(b["text"]), None
+        if not en:
+            return qc("disabledFill"), qc("stroke"), qc("disabled"), None
+        if hc:
+            if k == "primary": return qc("primary"), qc("onPrimary") if (hv or down) else None, qc("onPrimary"), None
+            return qc("base"), qc("primary") if (hv or down) else qc("text"), qc("text"), None
+        if k == "primary":
+            if down: return qc("primaryPressed"), None, qc("onPrimary"), None
+            if STATE["mode"] == "light":
+                return qc("primary"), None, qc("onPrimary"), (qc("primaryHoverStroke", int(255 * hv)) if hv > 0.01 else None)
+            return mix("primary", "primaryHover", hv), None, qc("onPrimary"), None
+        if k == "danger":
+            if down: return mix("criticalFill", "#000000", 0.15), qc("criticalStroke"), qc("onCritical"), None
+            return mix("criticalFill", "criticalFillHover", hv), qc("criticalStroke"), qc("onCritical"), None
+        if k == "subtle":
+            return (qc("cardPressed") if down else qc("cardHover", int(255 * hv))), None, qc("text"), None
+        return (qc("cardPressed") if down else mix("card", "cardHover", hv)), qc("strokeStrong"), qc("text"), None
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(3.5, 3.5, self.width() - 7.5, self.height() - 7.5); path = rounded(r, 6)
-        en, down, hov = self.isEnabled(), self.isDown(), self._hover
-        if self.kind == "danger" and en:
-            top = DANGER if down else DANGER_HI if hov else QColor(214, 74, 62)
-            g = QLinearGradient(0, 0, 0, self.height()); g.setColorAt(0, top); g.setColorAt(1, DANGER); p.fillPath(path, g)
-            fg = QColor(255, 255, 255)
-        elif self.kind == "filled" and en:
-            top = GOLD if down else GOLD_HI if hov else QColor(214, 178, 108)
-            bot = QColor(170, 134, 70) if down else GOLD
-            g = QLinearGradient(0, 0, 0, self.height()); g.setColorAt(0, top); g.setColorAt(1, bot); p.fillPath(path, g)
-            fg = INK
-        else:
-            fill = c(GOLD, 40) if (en and down) else c(GOLD, 26) if (en and hov) else QColor(6, 20, 52)
-            p.fillPath(path, fill)
-            border = QColor(112, 104, 88) if not en else GOLD_HI if hov else c(GOLD, 200)   # disabled outline stays >= 3:1
-            p.setPen(QPen(border, 1, Qt.DashLine if not en else Qt.SolidLine)); p.drawPath(path)
-            fg = GOLD_HI if en else QColor(150, 142, 126)
-        if en:  # glass sheen
-            p.setClipPath(path)
-            solid = self.kind in ("filled", "danger")
-            a = (22 if down else 75 if hov else 55) if solid else (8 if down else 30 if hov else 20)
-            g = QLinearGradient(0, 0, 0, r.height() * 0.45); g.setColorAt(0, QColor(255, 255, 255, a)); g.setColorAt(1, QColor(255, 255, 255, 0))
-            p.fillRect(QRectF(r.x(), r.y(), r.width(), r.height() * 0.45), g); p.setClipping(False)
-        p.setPen(fg); p.setFont(self.font()); p.drawText(self.rect(), Qt.AlignCenter | Qt.TextShowMnemonic, self.text())
+        r = QRectF(3, 3, self.width() - 6, self.height() - 6); path = rounded(r.adjusted(0.5, 0.5, -0.5, -0.5), 4)
+        fill, stroke, fg, bottom = self.colors()
+        p.fillPath(path, fill)
+        if stroke is not None:
+            hc2 = STATE["mode"] == "hc" and (self._hv > 0.5 or self.isDown())
+            p.setPen(QPen(stroke, 2 if hc2 else 1)); p.drawPath(path)
+        if bottom is not None:
+            p.save(); p.setClipPath(path); p.fillRect(QRectF(r.x(), r.bottom() - 2, r.width(), 2), bottom); p.restore()
+        p.setPen(fg); p.setFont(self.font()); fm = QFontMetrics(self.font())
+        tw = fm.horizontalAdvance(self.label.replace("&", "")); isz = int(16 * SCALE[0]) if self.icon_name else 0
+        gap = 8 if (self.icon_name and self.label) else 0; total = tw + isz + gap; x = (self.width() - total) / 2
+        if self.icon_name:
+            draw_glyph(p, QRectF(x, 0, isz, self.height()), self.icon_name, fg, 14)
+        if self.label:
+            p.setPen(fg); p.drawText(QRectF(x + isz + gap, 0, tw + 2, self.height()), Qt.AlignVCenter | Qt.AlignLeft | Qt.TextShowMnemonic, self.label)
         if self.hasFocus():
-            focus_ring(p, self.rect(), 8)
+            if self.brand and STATE["mode"] != "hc": focus_ring(p, self.rect(), 4, RB["goldHi"], RB["bg"])
+            else: focus_ring(p, self.rect(), 4)
+
+
+Button = GoldButton
 
 
 class SegButton(GoldButton):
-    """Checkable outline button used as a segmented selector (gold fill when selected). Arrow keys move along."""
+    """Checkable option in a small group (like a radio group): the chosen one shows an accent bar and a check.
+    Arrow keys move along the group."""
     def __init__(self, text, w=110, tip=""):
-        super().__init__(text, False, w, 34, tip=tip); self.setCheckable(True)
+        super().__init__(text, False, w, 32, tip=tip); self.setCheckable(True)
+
+    def sizeHint(self):
+        s = super().sizeHint(); return QSize(s.width() + 4, s.height())
 
     def paintEvent(self, ev):
         if not self.isChecked():
             return super().paintEvent(ev)
-        k = self.kind; self.kind = "filled"; super().paintEvent(ev); self.kind = k
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(3, 3, self.width() - 6, self.height() - 6); path = rounded(r.adjusted(0.5, 0.5, -0.5, -0.5), 4)
+        en = self.isEnabled(); hc = STATE["mode"] == "hc"
+        if hc:
+            p.fillPath(path, qc("selection")); fg = qc("onSelection"); p.setPen(QPen(qc("text"), 2)); p.drawPath(path)
+        else:
+            p.fillPath(path, mix("card", "cardHover", self._hv)); p.setPen(QPen(qc("accent") if en else qc("stroke"), 1)); p.drawPath(path)
+            p.setPen(Qt.NoPen); p.setBrush(qc("accent") if en else qc("disabled"))
+            bw = min(24, r.width() / 3); p.drawRoundedRect(QRectF(r.center().x() - bw / 2, r.bottom() - 3, bw, 3), 1.5, 1.5)
+            fg = qc("text") if en else qc("disabled")
+        p.setPen(fg); f = QFont(self.font()); f.setWeight(QFont.DemiBold); p.setFont(f)
+        p.drawText(QRectF(r.x(), r.y(), r.width(), r.height() - 2), Qt.AlignCenter | Qt.TextShowMnemonic, self.label)
+        if self.hasFocus(): focus_ring(p, self.rect(), 4)
 
     def keyPressEvent(self, e):
         if e.key() in (Qt.Key_Left, Qt.Key_Right):
@@ -150,35 +482,54 @@ class SegButton(GoldButton):
         super().keyPressEvent(e)
 
 
-class Toggle(QCheckBox):
-    """Switch-style checkbox (Space toggles) with a focus ring."""
+class Toggle(QCheckBox, Hover):
+    """Toggle switch (Space toggles) with the house focus ring. Text is drawn to the right of the switch."""
     def __init__(self, text="", tip=""):
-        super().__init__(text); self.setCursor(Qt.PointingHandCursor); self.setFont(font("Segoe UI", 10.5)); self.setMinimumHeight(28)
-        self.setFocusPolicy(Qt.StrongFocus)
+        super().__init__(text); self._hover_init(); self.setCursor(Qt.PointingHandCursor); self.setFont(type_font("body"))
+        self.setMinimumHeight(int(32 * min(SCALE[0], 1.4))); self.setFocusPolicy(Qt.StrongFocus)
         if tip: self.setToolTip(tip)
+        if text: self.setAccessibleName(plain(text))
 
     def sizeHint(self):
-        return QSize(52 + QFontMetrics(self.font()).horizontalAdvance(self.text()), 28)
+        return QSize(56 + (QFontMetrics(self.font()).horizontalAdvance(self.text()) if self.text() else 0), self.minimumHeight())
 
-    def hitButton(self, pos):
-        return self.rect().contains(pos)
+    def hasHeightForWidth(self): return bool(self.text())
+
+    def heightForWidth(self, w):
+        if not self.text(): return self.minimumHeight()
+        fm = QFontMetrics(self.font()); br = fm.boundingRect(0, 0, max(40, w - 56), 10000, Qt.TextWordWrap, self.text())
+        return max(self.minimumHeight(), br.height() + 10)
+
+    def minimumSizeHint(self): return QSize(56 + (80 if self.text() else 0), self.minimumHeight())
+
+    def hitButton(self, pos): return self.rect().contains(pos)
+    def enterEvent(self, e): self._hv_to(1.0)
+    def leaveEvent(self, e): self._hv_to(0.0)
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        pill = QRectF(3, (self.height() - 18) / 2, 34, 18); on = self.isChecked(); en = self.isEnabled()
-        p.setBrush(GOLD if on else QColor(6, 20, 52)); p.setPen(QPen(GOLD if on else INPUT_BORDER, 1)); p.drawRoundedRect(pill, 9, 9)
-        kx = pill.right() - 16 if on else pill.x() + 2
-        p.setBrush(INK if on else QColor(170, 180, 198)); p.setPen(Qt.NoPen); p.drawEllipse(QRectF(kx, pill.y() + 2, 14, 14))
+        th = 20; pill = QRectF(4, (min(self.height(), self.minimumHeight()) - th) / 2, 40, th); on = self.isChecked(); en = self.isEnabled()
+        if not en:
+            p.setBrush(qc("disabledFill") if not on else qc("disabled")); p.setPen(QPen(qc("disabled"), 1))
+            knob = qc("disabled") if not on else qc("base")
+        elif on:
+            p.setBrush(mix("accent", "primaryHover", self._hv * 0.6) if STATE["mode"] != "hc" else qc("accent")); p.setPen(QPen(qc("accent"), 1)); knob = qc("onAccent")
+        else:
+            p.setBrush(mix("input", "cardHover", self._hv)); p.setPen(QPen(qc("strokeStrong"), 1)); knob = qc("text2")
+        p.drawRoundedRect(pill, th / 2, th / 2)
+        ks = 12 + (2 if self._hv > 0.5 and en else 0); kx = pill.right() - 4 - ks if on else pill.x() + 4
+        p.setBrush(knob); p.setPen(Qt.NoPen); p.drawEllipse(QRectF(kx, pill.center().y() - ks / 2, ks, ks))
         if self.hasFocus():
-            focus_ring(p, pill.adjusted(-3, -3, 3, 3), 12)
-        p.setPen(TEXT if en else MUTED); p.setFont(self.font()); p.drawText(QRectF(46, 0, self.width() - 46, self.height()), Qt.AlignVCenter | Qt.AlignLeft, self.text())
+            focus_ring(p, pill.adjusted(-3, -3, 3, 3), th / 2 + 2)
+        if self.text():
+            p.setPen(qc("text") if en else qc("disabled")); p.setFont(self.font())
+            p.drawText(QRectF(56, 0, self.width() - 56, self.height()), Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap, self.text())
 
 
 class Meter(QWidget):
-    """Meter bar: inset glass track + gradient fill + sheen. Accessible name carries the value."""
-    def __init__(self, a=BLUE_A, b=BLUE_B, name="Progress"):
-        super().__init__(); self.a, self.b, self.value, self.name = a, b, 0.0, name; self.setFixedHeight(12)
-        self.setAccessibleName(name)
+    """Thin progress bar (accent fill on a divider track). Accessible name carries the value."""
+    def __init__(self, a=None, b=None, name="Progress"):
+        super().__init__(); self.value, self.name = 0.0, name; self.setFixedHeight(8); self.setAccessibleName(name)
 
     def set_value(self, v, text=""):
         v = max(0.0, min(100.0, v))
@@ -187,43 +538,42 @@ class Meter(QWidget):
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(0, 0, self.width() - 1, self.height() - 1); rad = r.height() / 2
-        p.setBrush(QColor(2, 12, 29)); p.setPen(QPen(QColor(82, 112, 154, 140), 1)); p.drawRoundedRect(r, rad, rad)
-        w = (self.width() - 1) * self.value / 100
-        if w >= 2:
-            fr = QRectF(0, 0, max(w, r.height()), r.height()); path = rounded(fr, rad)
-            g = QLinearGradient(0, 0, self.width(), 0); g.setColorAt(0, self.a); g.setColorAt(1, self.b); p.fillPath(path, g)
-            p.setClipPath(path); s = QLinearGradient(0, 0, 0, r.height() / 2 + 2); s.setColorAt(0, QColor(255, 255, 255, 70)); s.setColorAt(1, QColor(255, 255, 255, 0))
-            p.fillRect(QRectF(0, 0, self.width(), r.height() / 2), s)
+        y = (self.height() - 4) / 2; r = QRectF(0, y, self.width(), 4)
+        p.setPen(Qt.NoPen); p.setBrush(qc("strokeStrong") if STATE["mode"] == "hc" else qc("divider")); p.drawRoundedRect(QRectF(0, y + 1.5, self.width(), 1), 0.5, 0.5)
+        w = self.width() * self.value / 100
+        if w >= 1:
+            p.setBrush(qc("accent")); p.drawRoundedRect(QRectF(0, r.y(), max(w, 4), 4), 2, 2)
 
 
 class Pill(QWidget):
-    """Window state pill: colour + icon + word, so state is never colour alone."""
-    COLORS = {"done": GREEN, "busy": GOLD_HI, "unknown": MUTED, "not_found": RED, "idle": MUTED, "error": RED}
-    LABELS = {"done": "\u2713 FINISHED", "busy": "\u25cc WORKING", "unknown": "? UNKNOWN", "not_found": "\u2717 NOT FOUND",
-              "idle": "\u2013 NOT WATCHING", "error": "\u2717 ERROR"}
+    """Window state pill: status colour + icon + word, so state is never colour alone."""
+    STATES = {"done": ("success", "done", "Finished"), "busy": ("caution", "sync", "Working"), "unknown": ("neutral", "help", "Unknown"),
+              "not_found": ("critical", "error", "Not found"), "idle": ("neutral", "dot", "Not watching"), "error": ("critical", "error", "Error")}
 
     def __init__(self, who="Window"):
-        super().__init__(); self.state, self.who = "idle", who; self.setFixedSize(int(150 * SCALE[0]), int(26 * SCALE[0]))
-        self.setAccessibleName(f"{who}: not watching")
+        super().__init__(); self.state, self.who = "idle", who
+        self.setFixedSize(int(132 * SCALE[0]), int(24 * SCALE[0])); self.setAccessibleName(f"{who}: not watching")
 
     def set_state(self, s):
         if s != self.state:
             self.state = s; self.update()
-            self.setAccessibleName(f"{self.who}: " + self.LABELS.get(s, s)[2:].lower())
+            self.setAccessibleName(f"{self.who}: " + self.STATES.get(s, ("", "", s))[2].lower())
 
     def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); col = self.COLORS.get(self.state, MUTED)
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        role, ic, word = self.STATES.get(self.state, ("neutral", "help", self.state))
         r = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
-        p.setBrush(c(col, 30)); p.setPen(QPen(c(col, 160), 1)); p.drawRoundedRect(r, 13, 13)
-        p.setPen(col); p.setFont(font("Segoe UI Semibold", 8.75, True))
-        p.drawText(r, Qt.AlignCenter, self.LABELS.get(self.state, self.state.upper()))
+        p.setBrush(qc(STATUS_BG[role])); p.setPen(QPen(qc(role) if STATE["mode"] == "hc" else qc(role, 90), 1)); p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        f = type_font("caption"); f.setWeight(QFont.DemiBold); fm = QFontMetrics(f); isz = int(12 * SCALE[0])
+        tw = fm.horizontalAdvance(word); x = (self.width() - tw - isz - 6) / 2
+        draw_glyph(p, QRectF(x, 0, isz, self.height()), ic, role, 11)
+        p.setPen(qc(role)); p.setFont(f); p.drawText(QRectF(x + isz + 6, 0, tw + 2, self.height()), Qt.AlignVCenter | Qt.AlignLeft, word)
 
 
 class Steps(QWidget):
-    """Loop progress: numbered chips joined by a line; the active one glows gold."""
+    """Loop progress: numbered chips joined by a line. Done = success + check, current = caution (busy), others neutral."""
     def __init__(self):
-        super().__init__(); self.active = -1; self.NAMES = ["A", "B"]; self.setFixedHeight(int(62 * SCALE[0]))
+        super().__init__(); self.active = -1; self.NAMES = ["A", "B"]; self.setFixedHeight(int(60 * SCALE[0]))
         self.setAccessibleName("Loop progress")
 
     def set_names(self, names):
@@ -237,22 +587,29 @@ class Steps(QWidget):
         self.setAccessibleDescription("idle" if self.active < 0 else f"step {self.active + 1} of {n}: {self.NAMES[self.active]}")
 
     def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); n = len(self.NAMES); w = self.width() / n
-        p.setPen(QPen(BORDER, 2))
-        p.drawLine(QPointF(w / 2, 18), QPointF(self.width() - w / 2, 18))
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); n = len(self.NAMES); w = self.width() / n; cy = 16 * SCALE[0]; rad = 12 * SCALE[0]
+        p.setPen(QPen(qc("strokeStrong") if STATE["mode"] == "hc" else qc("divider"), 2))
+        p.drawLine(QPointF(w / 2, cy), QPointF(self.width() - w / 2, cy))
+        cap = type_font("caption"); strong = type_font("caption"); strong.setWeight(QFont.DemiBold)
         for i, name in enumerate(self.NAMES):
             cx = w * i + w / 2; on = i == self.active; done = self.active > i
-            p.setPen(QPen(GOLD_HI if on else (c(GREEN, 160) if done else INPUT_BORDER), 1.5))
-            p.setBrush(GOLD if on else (c(GREEN, 40) if done else CARD))
-            p.drawEllipse(QPointF(cx, 18), 13, 13)
-            p.setPen(INK if on else (GREEN if done else MUTED)); p.setFont(font("Segoe UI Semibold", 9, True))
-            p.drawText(QRectF(cx - 13, 5, 26, 26), Qt.AlignCenter, "\u2713" if done else str(i + 1))
-            p.setPen(GOLD_HI if on else (TEXT if done else MUTED)); p.setFont(font("Segoe UI Semibold" if on else "Segoe UI", 9.5, on))
-            p.drawText(QRectF(cx - w / 2, 34, w, 24), Qt.AlignCenter, name)
+            role = "caution" if on else "success" if done else None
+            if role:
+                p.setPen(QPen(qc(role), 2 if on else 1)); p.setBrush(qc(STATUS_BG[role]))
+            else:
+                p.setPen(QPen(qc("strokeStrong"), 1)); p.setBrush(qc("card"))
+            p.drawEllipse(QPointF(cx, cy), rad, rad)
+            box = QRectF(cx - rad, cy - rad, 2 * rad, 2 * rad)
+            if done: draw_glyph(p, box, "check", role, 11)
+            elif on: draw_glyph(p, box, "sync", role, 11)
+            else:
+                p.setPen(qc("text2")); p.setFont(strong); p.drawText(box, Qt.AlignCenter, str(i + 1))
+            p.setPen(qc("text") if (on or done) else qc("text2")); p.setFont(strong if on else cap)
+            p.drawText(QRectF(cx - w / 2 + 2, cy + rad + 4, w - 4, 20 * SCALE[0]), Qt.AlignCenter, name)
 
 
 class NumberBox(QDoubleSpinBox):
-    """Typed numeric field with arrow-key / wheel steps (replaces the old -/+ stepper)."""
+    """Typed numeric field with arrow-key / wheel steps."""
     def __init__(self, lo, hi, val, step=1, decimals=0, suffix="", name=""):
         super().__init__(); self.setRange(lo, hi); self.setSingleStep(step); self.setDecimals(decimals)
         self.setSuffix(suffix); self.setValue(val); self.setMinimumWidth(int(120 * SCALE[0])); self.setKeyboardTracking(False)
@@ -265,14 +622,111 @@ class NumberBox(QDoubleSpinBox):
     def set(self, v): self.setValue(v)
 
 
+def set_role(w, role):
+    """Colour a label by role (re-applied automatically when the theme changes)."""
+    key = role.key if isinstance(role, Role) else str(role)
+    if w.property("role") != key:
+        w.setProperty("role", key); w.style().unpolish(w); w.style().polish(w); w.update()
+
+
+LAB_KINDS = {"h1": "subtitle", "title": "title", "h2": "bodyStrong", "body": "body", "strong": "bodyStrong", "small": "caption",
+             "caption": "caption", "mono": "mono", "large": "bodyLarge", "subtitle": "subtitle"}
+
+
 def lab(text, kind="body", color=TEXT, buddy=None, wrap=False):
     l = QLabel(text); l.setAttribute(Qt.WA_TranslucentBackground)
-    l.setFont({"h1": font("Segoe UI Semibold", 15, True), "h2": font("Segoe UI Semibold", 11, True), "body": font("Segoe UI", 10.5),
-               "small": font("Segoe UI", 9.75), "mono": font("Cascadia Mono", 10)}[kind])
-    l.setStyleSheet(f"color:{color.name()};background:transparent;")
+    l.setFont(type_font(LAB_KINDS.get(kind, "body"))); set_role(l, color)
     if buddy is not None: l.setBuddy(buddy)
     if wrap: l.setWordWrap(True)
     return l
+
+
+def preview_label(text=""):
+    """Boxed mono text (a text preview); colours come from the style sheet (box="preview")."""
+    l = lab(text, "mono", TEXT, wrap=True); l.setAttribute(Qt.WA_TranslucentBackground, False); l.setProperty("box", "preview")
+    l.setAlignment(Qt.AlignTop | Qt.AlignLeft); return l
+
+
+class IconLabel(QLabel):
+    """A glyph from the icon font, coloured by role."""
+    def __init__(self, name, role=MUTED, px=20):
+        super().__init__(); self.name, self.role, self.px = name, role, px
+        self.setFixedSize(int((px + 4) * SCALE[0]), int((px + 4) * SCALE[0])); self.setAccessibleName("")
+
+    def set_icon(self, name, role=None):
+        self.name = name; self.role = role or self.role; self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); draw_glyph(p, QRectF(self.rect()), self.name, self.role, self.px)
+
+
+class InfoBar(QFrame):
+    """Inline message bar: severity colour + icon + title + message (+ optional action buttons)."""
+    SEV = {"info": ("info", "info"), "success": ("success", "done"), "warning": ("caution", "warning"), "error": ("critical", "error")}
+
+    def __init__(self, severity="info", title="", message="", closable=False):
+        super().__init__(); self.sev = severity
+        h = QHBoxLayout(self); h.setContentsMargins(16, 10, 12, 10); h.setSpacing(12)
+        self.ic = IconLabel(self.SEV[severity][1], Role(self.SEV[severity][0]), 16); h.addWidget(self.ic, 0, Qt.AlignTop)
+        tv = QVBoxLayout(); tv.setSpacing(2)
+        self.l_title = lab(title, "strong", TEXT, wrap=True); self.l_msg = lab(message, "body", TEXT, wrap=True)
+        tv.addWidget(self.l_title); tv.addWidget(self.l_msg); self.l_title.setVisible(bool(title)); self.l_msg.setVisible(bool(message))
+        h.addLayout(tv, 1); self.actions = QHBoxLayout(); self.actions.setSpacing(8); h.addLayout(self.actions)
+        if closable:
+            x = GoldButton("\u2715", False, 32, 32, kind="subtle", tip="Close"); x.setAccessibleName("Close"); x.clicked.connect(self.hide); h.addWidget(x, 0, Qt.AlignTop)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+
+    def set(self, severity=None, title=None, message=None):
+        if severity: self.sev = severity; self.ic.set_icon(self.SEV[severity][1], Role(self.SEV[severity][0]))
+        if title is not None: self.l_title.setText(title); self.l_title.setVisible(bool(title))
+        if message is not None: self.l_msg.setText(message); self.l_msg.setVisible(bool(message))
+        self.setAccessibleName(((title or "") + " " + (message or "")).strip()); self.update()
+
+    def add_action(self, btn): self.actions.addWidget(btn); return btn
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); role = self.SEV[self.sev][0]
+        path = rounded(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4)
+        p.fillPath(path, qc(STATUS_BG[role])); p.setPen(QPen(qc(role) if STATE["mode"] == "hc" else qc("stroke"), 1)); p.drawPath(path)
+
+
+class SettingsCard(QFrame):
+    """Settings row: icon, title, description (secondary), control on the right. Below 560 px the control moves under the text."""
+    def __init__(self, icon, title, desc="", control=None, buddy=True):
+        super().__init__(); self.setObjectName("settingsCard")
+        self.box = QBoxLayout(QBoxLayout.LeftToRight, self); self.box.setContentsMargins(16, 12, 16, 12); self.box.setSpacing(12)
+        self.icon = IconLabel(icon, MUTED, 18); self.box.addWidget(self.icon, 0, Qt.AlignVCenter)
+        tv = QVBoxLayout(); tv.setSpacing(2)
+        self.l_title = lab(title, "body", TEXT, wrap=True); tv.addWidget(self.l_title)
+        self.l_desc = lab(desc, "small", MUTED, wrap=True); tv.addWidget(self.l_desc); self.l_desc.setVisible(bool(desc))
+        self.box.addLayout(tv, 1); self.text_box = tv
+        self.ctl = QHBoxLayout(); self.ctl.setSpacing(8); self.box.addLayout(self.ctl)
+        if control is not None:
+            self.add(control)
+            if buddy: self.l_title.setBuddy(control)
+            if not control.accessibleName(): control.setAccessibleName(plain(title))
+            if desc and not control.accessibleDescription(): control.setAccessibleDescription(desc)
+        self._narrow = None
+
+    def add(self, w, stretch=0):
+        if isinstance(w, QWidget): self.ctl.addWidget(w, stretch)
+        else: self.ctl.addLayout(w)
+        return w
+
+    def resizeEvent(self, e):
+        narrow = self.width() < int(560 * SCALE[0])
+        if narrow != self._narrow:
+            self._narrow = narrow; self.box.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
+            self.icon.setVisible(not narrow)
+        super().resizeEvent(e)
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        path = rounded(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4); p.fillPath(path, qc("card")); p.setPen(QPen(qc("stroke"), 1)); p.drawPath(path)
+
+
+def section_header(text):
+    l = lab(text, "h2", TEXT); l.setContentsMargins(0, 16, 0, 4); return l
 
 
 def combo(items, cur=0, name=""):
@@ -288,11 +742,11 @@ def edit_line(text="", ph="", name="", tip=""):
     return e
 
 
-def _arrow(kind, w=10, h=6, color="#C9A259"):
-    """Small gold triangle as a PNG for style-sheet arrows (CSS border triangles render as squares on Windows)."""
+def _arrow(kind, w=10, h=6, color="#1A1A1A"):
+    """Small chevron as a PNG for style-sheet arrows (CSS border triangles render as squares on Windows)."""
     import tempfile
-    from PySide6.QtGui import QPixmap, QPolygonF
-    path = os.path.join(tempfile.gettempdir(), f"cpr_arrow_{kind}_{w}x{h}.png")
+    from PySide6.QtGui import QPolygonF
+    path = os.path.join(tempfile.gettempdir(), f"cpr_arrow_{kind}_{w}x{h}_{color.lstrip('#')}.png")
     if not os.path.exists(path):
         pm = QPixmap(w * 2, h * 2); pm.fill(Qt.transparent)
         p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setPen(Qt.NoPen); p.setBrush(QColor(color))
@@ -304,58 +758,195 @@ def _arrow(kind, w=10, h=6, color="#C9A259"):
 
 
 def qss():
-    s = SCALE[0]
-    up, down = _arrow("up", 8, 5), _arrow("down", 8, 5)
-    cdown = _arrow("down", 10, 6)
+    """Application style sheet built from the current colours (T) and the run bar colours (RB)."""
+    if not T: T.update(colors_for(STATE["mode"])); RB.update(runbar_colors(STATE["mode"]))
+    s = SCALE[0]; t = T; hc = STATE["mode"] == "hc"
+    up, down = _arrow("up", 8, 5, t["text2"]), _arrow("down", 8, 5, t["text2"])
+    cdown = _arrow("down", 10, 6, t["text2"])
+    fs = round(14 * s)
+    roles = "\n".join(f'QLabel[role="{k}"]{{color:{t[k]};}}' for k in TEXT_ROLES if k in t)
+    rbmap = {"text": "text", "text2": "text2", "text3": "text2", "caution": "goldHi", "success": "goldHi", "critical": "goldHi", "info": "text",
+             "neutral": "text2", "accent": "gold", "mark": "goldHi", "disabled": "text2"}
+    rbroles = "\n".join(f'QWidget#cprRunBar QLabel[role="{k}"]{{color:{RB[v]};}}' for k, v in rbmap.items())
+    focus_w = 2
     return f"""
-QWidget{{background:transparent;color:#E1D7C3;}}
-QLineEdit,QAbstractSpinBox{{background:#061538;border:1px solid #6F8FB8;border-radius:6px;padding:5px 8px;color:#E1D7C3;selection-background-color:#C9A259;selection-color:#141008;min-height:{int(20 * s)}px;}}
-QLineEdit:focus,QAbstractSpinBox:focus,QPlainTextEdit:focus,QComboBox:focus{{border:2px solid #E6C882;}}
-QLineEdit:disabled,QAbstractSpinBox:disabled{{color:#8C94A5;border-style:dashed;}}
-QAbstractSpinBox::up-button,QAbstractSpinBox::down-button{{width:18px;border:none;background:#0b2350;}}
+QWidget{{background:transparent;color:{t['text']};font-size:{fs}px;}}
+{roles}
+QLabel[box="preview"]{{color:{t['text']};background:{t['input']};border:1px solid {t['strokeStrong']};border-radius:4px;padding:8px;}}
+QWidget#cprRunBar QLabel[box="preview"]{{color:{RB['text']};background:{RB['preview']};border:1px solid {RB['previewBorder']};border-radius:4px;padding:8px;}}
+{rbroles}
+QLineEdit,QAbstractSpinBox{{background:{t['input']};border:1px solid {t['strokeStrong']};border-radius:4px;padding:5px 10px;color:{t['text']};selection-background-color:{t['selection']};selection-color:{t['onSelection']};min-height:{int(20 * s)}px;}}
+QLineEdit:hover,QAbstractSpinBox:hover,QComboBox:hover,QPlainTextEdit:hover{{background:{t['cardHover'] if not hc else t['input']};}}
+QLineEdit:focus,QAbstractSpinBox:focus,QPlainTextEdit:focus,QComboBox:focus{{border:{focus_w}px solid {t['focus']};padding:4px 9px;}}
+QPlainTextEdit:focus{{padding:7px;}}
+QLineEdit:disabled,QAbstractSpinBox:disabled,QComboBox:disabled,QPlainTextEdit:disabled{{color:{t['disabled']};border:1px solid {t['disabled'] if hc else t['stroke']};background:{t['disabledFill']};}}
+QAbstractSpinBox::up-button,QAbstractSpinBox::down-button{{width:20px;border:none;background:transparent;}}
+QAbstractSpinBox::up-button:hover,QAbstractSpinBox::down-button:hover{{background:{t['cardHover'] if not hc else t['selection']};}}
 QAbstractSpinBox::up-arrow{{image:url("{up}");width:8px;height:5px;}}
 QAbstractSpinBox::down-arrow{{image:url("{down}");width:8px;height:5px;}}
-QPlainTextEdit{{background:#061538;border:1px solid #6F8FB8;border-radius:6px;color:#E1D7C3;padding:6px;}}
+QPlainTextEdit{{background:{t['input']};border:1px solid {t['strokeStrong']};border-radius:4px;color:{t['text']};padding:8px;selection-background-color:{t['selection']};selection-color:{t['onSelection']};}}
 QScrollBar:vertical{{background:transparent;width:12px;margin:2px;}}
-QScrollBar::handle:vertical{{background:#3A5F92;border-radius:4px;min-height:30px;}}
-QScrollBar::handle:vertical:hover{{background:#C9A259;}}
+QScrollBar::handle:vertical{{background:{t['scroll']};border-radius:3px;min-height:30px;margin:0 3px;}}
+QScrollBar::handle:vertical:hover{{background:{t['text2']};margin:0 1px;}}
 QScrollBar:horizontal{{background:transparent;height:12px;margin:2px;}}
-QScrollBar::handle:horizontal{{background:#3A5F92;border-radius:4px;min-width:30px;}}
+QScrollBar::handle:horizontal{{background:{t['scroll']};border-radius:3px;min-width:30px;margin:3px 0;}}
 QScrollBar::add-line,QScrollBar::sub-line{{height:0;width:0;}}
-QDialog{{background:#041230;}}
-QComboBox{{background:#061538;border:1px solid #6F8FB8;border-radius:6px;padding:4px 10px;color:#E1D7C3;min-height:{int(22 * s)}px;}}
-QComboBox:hover{{border-color:#C9A259;}}
-QComboBox::drop-down{{border:none;width:24px;}}
-QComboBox::down-arrow{{image:url("{cdown}");width:10px;height:6px;margin-right:8px;}}
-QComboBox QAbstractItemView{{background:#081A3A;color:#E1D7C3;border:1px solid #C9A259;selection-background-color:#C9A259;selection-color:#141008;outline:0;}}
-QTableWidget{{background:#061538;border:1px solid #28466E;border-radius:6px;gridline-color:#0e2552;color:#E1D7C3;selection-background-color:#1c3866;selection-color:#E6C882;alternate-background-color:#071a42;}}
-QTableWidget:focus{{border:2px solid #E6C882;}}
-QHeaderView::section{{background:#08183A;color:#C9A259;border:none;border-bottom:1px solid #28466E;padding:6px;font-weight:600;}}
+QScrollBar::add-page,QScrollBar::sub-page{{background:transparent;}}
+QDialog{{background:{t['base']};}}
+QComboBox{{background:{t['input']};border:1px solid {t['strokeStrong']};border-radius:4px;padding:4px 10px;color:{t['text']};min-height:{int(22 * s)}px;}}
+QComboBox::drop-down{{border:none;width:28px;}}
+QComboBox::down-arrow{{image:url("{cdown}");width:10px;height:6px;margin-right:10px;}}
+QComboBox QAbstractItemView{{background:{t['overlay']};color:{t['text']};border:1px solid {t['strokeStrong'] if hc else t['stroke']};selection-background-color:{t['selection']};selection-color:{t['onSelection']};outline:0;padding:4px;}}
+QTableWidget{{background:{t['card']};border:1px solid {t['stroke'] if not hc else t['text']};border-radius:4px;gridline-color:{t['divider']};color:{t['text']};selection-background-color:{t['selection']};selection-color:{t['onSelection']};alternate-background-color:{t['layer']};}}
+QTableWidget:focus{{border:2px solid {t['focus']};}}
+QHeaderView::section{{background:{t['layer']};color:{t['text2']};border:none;border-bottom:1px solid {t['divider']};padding:6px 8px;font-weight:600;}}
 QScrollArea{{border:none;background:transparent;}}
-QToolTip{{background:#081A3A;color:#E1D7C3;border:1px solid #C9A259;padding:4px;}}
-QMessageBox{{background:#041230;}} QMessageBox QLabel{{color:#E1D7C3;}}
-QMessageBox QPushButton,QInputDialog QPushButton,QFileDialog QPushButton{{background:#0b2350;border:1px solid #C9A259;border-radius:6px;padding:6px 16px;color:#E6C882;min-width:70px;}}
-QMessageBox QPushButton:focus,QInputDialog QPushButton:focus{{border:2px solid #E6C882;}}
+QScrollArea > QWidget > QWidget{{background:transparent;}}
+QToolTip{{background:{t['overlay']};color:{t['text']};border:1px solid {t['strokeStrong'] if hc else t['stroke']};padding:6px 8px;border-radius:4px;}}
+QMessageBox{{background:{t['base']};}} QMessageBox QLabel{{color:{t['text']};}}
+QMessageBox QPushButton,QInputDialog QPushButton,QFileDialog QPushButton{{background:{t['card']};border:1px solid {t['strokeStrong']};border-radius:4px;padding:6px 16px;color:{t['text']};min-width:80px;min-height:{int(20 * s)}px;}}
+QMessageBox QPushButton:hover,QInputDialog QPushButton:hover{{background:{t['cardHover']};}}
+QMessageBox QPushButton:default,QInputDialog QPushButton:default{{background:{t['primary']};color:{t['onPrimary']};border:1px solid {t['primary']};}}
+QMessageBox QPushButton:focus,QInputDialog QPushButton:focus{{border:2px solid {t['focus']};}}
 QTabWidget::pane{{border:none;}}
 QTabBar{{qproperty-drawBase:0;}}
-QTabBar::tab{{background:transparent;color:#969EAF;padding:8px 16px;margin-right:6px;border:none;border-bottom:3px solid transparent;font-weight:600;}}
-QTabBar::tab:hover{{color:#E6C882;}}
-QTabBar::tab:selected{{color:#E1D7C3;border-bottom:3px solid #E6C882;}}
-QTabBar::tab:focus{{color:#E6C882;}}
-QMenu{{background:#081A3A;color:#E1D7C3;border:1px solid #C9A259;padding:4px;}}
-QMenu::item{{padding:6px 22px;}} QMenu::item:selected{{background:#C9A259;color:#141008;}}
-QMenu::separator{{height:1px;background:#28466E;margin:4px 8px;}}
+QTabBar::tab{{background:transparent;color:{t['text2']};padding:8px 12px;margin-right:4px;border:none;border-bottom:3px solid transparent;font-weight:400;}}
+QTabBar::tab:hover{{color:{t['text']};background:{t['cardHover'] if not hc else t['base']};border-radius:4px;}}
+QTabBar::tab:selected{{color:{t['text']};border-bottom:3px solid {t['accent']};font-weight:600;}}
+QTabBar::tab:focus{{color:{t['text']};border:2px solid {t['focus']};border-radius:4px;}}
+QMenu{{background:{t['overlay']};color:{t['text']};border:1px solid {t['strokeStrong'] if hc else t['stroke']};padding:4px;border-radius:8px;}}
+QMenu::item{{padding:6px 24px 6px 12px;border-radius:4px;}} QMenu::item:selected{{background:{t['selection'] if hc else t['cardHover']};color:{t['onSelection'] if hc else t['text']};}}
+QMenu::separator{{height:1px;background:{t['divider']};margin:4px 8px;}}
 QCheckBox:focus{{outline:none;}}
 """
 
 
-def dark_title_bar(win):
+# ------------------------------------------------------------------ apply / switch
+_STYLE_SET = [False]
+_POLL = [None]
+
+
+def set_palette(app):
+    t = T; pal = QPalette()
+    for grp in (QPalette.Active, QPalette.Inactive):
+        pal.setColor(grp, QPalette.Window, QColor(t["base"])); pal.setColor(grp, QPalette.WindowText, QColor(t["text"]))
+        pal.setColor(grp, QPalette.Base, QColor(t["input"])); pal.setColor(grp, QPalette.AlternateBase, QColor(t["layer"]))
+        pal.setColor(grp, QPalette.Text, QColor(t["text"])); pal.setColor(grp, QPalette.Button, QColor(t["card"]))
+        pal.setColor(grp, QPalette.ButtonText, QColor(t["text"])); pal.setColor(grp, QPalette.Highlight, QColor(t["selection"]))
+        pal.setColor(grp, QPalette.HighlightedText, QColor(t["onSelection"])); pal.setColor(grp, QPalette.ToolTipBase, QColor(t["overlay"]))
+        pal.setColor(grp, QPalette.ToolTipText, QColor(t["text"])); pal.setColor(grp, QPalette.PlaceholderText, QColor(t["text3"]))
+        pal.setColor(grp, QPalette.Link, QColor(t["link"])); pal.setColor(grp, QPalette.Accent, QColor(t["accent"]))
+    for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
+        pal.setColor(QPalette.Disabled, role, QColor(t["disabled"]))
+    pal.setColor(QPalette.Disabled, QPalette.Window, QColor(t["base"])); pal.setColor(QPalette.Disabled, QPalette.Base, QColor(t["disabledFill"]))
+    app.setPalette(pal)
+
+
+def apply_theme(app=None, setting=None, reduce_motion=None, mica=None):
+    """Switch the theme live. setting: 'system' (default), 'light' or 'dark'. High contrast follows Windows."""
+    app = app or QApplication.instance()
+    if setting is not None: STATE["setting"] = setting
+    if reduce_motion is not None: STATE["reduce_motion"] = bool(reduce_motion)
+    if mica is not None: STATE["mica"] = bool(mica)
+    mode = resolve_mode(); STATE["mode"] = mode; STATE["hc"] = mode == "hc"
+    T.clear(); T.update(colors_for(mode)); RB.clear(); RB.update(runbar_colors(mode))
+    if app is None: return mode
+    if not _STYLE_SET[0]:
+        _STYLE_SET[0] = True
+        from PySide6.QtWidgets import QStyleFactory
+        keys = [k.lower() for k in QStyleFactory.keys()]
+        for name in ("windows11", "fusion"):
+            if name in keys and not os.environ.get("CPR_STYLE"):
+                app.setStyle(name); break
+        if os.environ.get("CPR_STYLE"): app.setStyle(os.environ["CPR_STYLE"])
+        try: app.styleHints().colorSchemeChanged.connect(lambda *_: STATE["setting"] == "system" and apply_theme(app))
+        except Exception: pass
+        _POLL[0] = QTimer(app); _POLL[0].timeout.connect(lambda: _poll(app)); _POLL[0].start(2500)
+        _POLL.append(system_high_contrast())
+    try:
+        hints = app.styleHints()
+        if STATE["setting"] == "light": hints.setColorScheme(Qt.ColorScheme.Light)
+        elif STATE["setting"] == "dark": hints.setColorScheme(Qt.ColorScheme.Dark)
+        else: hints.unsetColorScheme()
+    except Exception:
+        pass
+    set_palette(app); app.setStyleSheet(qss())
+    for w in app.topLevelWidgets():
+        if w.isWindow() and w.isVisible():
+            window_chrome(w)
+        w.update()
+        for ch in w.findChildren(QWidget): ch.update()
+    signals().changed.emit(mode)
+    return mode
+
+
+def _poll(app):
+    """High contrast and the system scheme can change while CPR runs; follow them."""
+    hc = system_high_contrast()
+    if hc != _POLL[1]:
+        _POLL[1] = hc; apply_theme(app); return
+    if STATE["setting"] == "system" and not hc and resolve_mode() != STATE["mode"]:
+        apply_theme(app)
+
+
+# ------------------------------------------------------------------ window chrome (title bar colours, rounded corners, Mica)
+def _build():
+    try: return sys.getwindowsversion().build
+    except Exception: return 0
+
+
+def mica_available():
+    return WIN and _build() >= 22621 and _reg_dword(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1) == 1
+
+
+def uses_mica(win):
+    return bool(getattr(win, "_mica", False))
+
+
+def window_chrome(win, mica=False):
+    """Title bar follows the theme; 8 px rounded corners; Mica backdrop on Windows 11 22H2+ for the main window
+    (solid base colour everywhere else, in high contrast, or when transparency effects are off)."""
+    if not WIN: return
     try:
         hwnd = int(win.winId()); dwm = ctypes.windll.dwmapi
+
         def setattr_(a, v):
-            val = ctypes.c_int(v); dwm.DwmSetWindowAttribute(hwnd, a, ctypes.byref(val), 4)
-        setattr_(20, 1); setattr_(35, 48 | (18 << 8) | (4 << 16)); setattr_(36, 225 | (215 << 8) | (195 << 16)); setattr_(33, 2)
-    except Exception: pass
+            val = ctypes.c_uint(v & 0xFFFFFFFF); return dwm.DwmSetWindowAttribute(hwnd, a, ctypes.byref(val), 4)
+        mode = STATE["mode"]
+        setattr_(20, 1 if mode == "dark" or (mode == "hc" and luminance(T["base"]) < 0.2) else 0)   # DWMWA_USE_IMMERSIVE_DARK_MODE
+        setattr_(33, 2)                                                                              # DWMWA_WINDOW_CORNER_PREFERENCE = round
+        want = (mica or getattr(win, "_mica_wanted", False)) and STATE["mica"] and mode != "hc" and mica_available()
+        win._mica_wanted = mica or getattr(win, "_mica_wanted", False)
+        if want and setattr_(38, 2) == 0:                                                            # DWMWA_SYSTEMBACKDROP_TYPE = main window
+            win._mica = True
+            setattr_(35, 0xFFFFFFFF); setattr_(36, 0xFFFFFFFF)                                       # DWMWA_COLOR_DEFAULT caption / text
+        else:
+            if _build() >= 22000: setattr_(38, 1)                                                    # no backdrop
+            win._mica = False
+            q = QColor(T["base"]); setattr_(35, q.red() | (q.green() << 8) | (q.blue() << 16))        # DWMWA_CAPTION_COLOR
+            q = QColor(T["text"]); setattr_(36, q.red() | (q.green() << 8) | (q.blue() << 16))        # DWMWA_TEXT_COLOR
+        if win._mica:
+            class MARGINS(ctypes.Structure):
+                _fields_ = [("l", ctypes.c_int), ("r", ctypes.c_int), ("t", ctypes.c_int), ("b", ctypes.c_int)]
+            dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(MARGINS(-1, -1, -1, -1)))
+        win.update()
+    except Exception:
+        pass
+
+
+def dark_title_bar(win):
+    """Kept for callers from older versions: applies the themed window chrome."""
+    window_chrome(win)
+
+
+def paint_window_bg(widget, p=None):
+    """Fill a top-level window with the base colour (or leave it clear for the Mica backdrop)."""
+    p = p or QPainter(widget)
+    if uses_mica(widget):
+        p.setCompositionMode(QPainter.CompositionMode_Source); p.fillRect(widget.rect(), Qt.transparent)
+        p.setCompositionMode(QPainter.CompositionMode_SourceOver); p.fillRect(widget.rect(), qc("base", 60))
+    else:
+        p.fillRect(widget.rect(), qc("base"))
 
 
 def clamp_to_screen(w, width, height, min_w=640, min_h=480):
@@ -366,7 +957,7 @@ def clamp_to_screen(w, width, height, min_w=640, min_h=480):
 
 
 class Dlg(QDialog):
-    """Themed dialog base: navy background, dark title bar, resizable, clamped to the screen; Esc closes."""
+    """Themed dialog base: base background, themed title bar and 8 px corners, resizable, clamped to the screen; Esc closes."""
     def __init__(self, parent, title, w, h):
         super().__init__(parent); self.setWindowTitle(title); self.setSizeGripEnabled(True)
         clamp_to_screen(self, int(w * SCALE[0]), int(h * SCALE[0]))
@@ -374,10 +965,20 @@ class Dlg(QDialog):
         if os.path.exists(ico): self.setWindowIcon(QIcon(ico))
 
     def showEvent(self, e):
-        super().showEvent(e); dark_title_bar(self)
+        super().showEvent(e); window_chrome(self)
 
     def paintEvent(self, _):
-        QPainter(self).fillRect(self.rect(), QColor(4, 18, 48))
+        paint_window_bg(self)
+
+
+def button_row(*widgets, stretch_at=None):
+    """Bottom button row (8 px between buttons)."""
+    h = QHBoxLayout(); h.setSpacing(8)
+    for i, w in enumerate(widgets):
+        if stretch_at == i: h.addStretch()
+        if w is None: h.addStretch()
+        else: h.addWidget(w)
+    return h
 
 
 def screen_for_native(l, t):
@@ -391,8 +992,8 @@ def screen_for_native(l, t):
 
 
 class Overlay(QWidget):
-    """Gold rectangle drawn over the screen to show where a window or element is (click-through).
-    Stays until hidden (selection change, Esc, dialog close) unless ms is given."""
+    """Rectangle drawn over the screen to show where a window or element is (click-through): gold with a dark edge
+    so it shows on light and dark apps; the Highlight colour in high contrast. Stays until hidden unless ms is given."""
     def __init__(self):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput)
         self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_ShowWithoutActivating)
@@ -402,14 +1003,17 @@ class Overlay(QWidget):
         l, t, r, b = rect
         if r - l < 2 or b - t < 2: return
         _, dpr = screen_for_native(l, t)
-        self.setGeometry(int(l / dpr) - 3, int(t / dpr) - 3, int((r - l) / dpr) + 6, int((b - t) / dpr) + 6)
+        self.setGeometry(int(l / dpr) - 4, int(t / dpr) - 4, int((r - l) / dpr) + 8, int((b - t) / dpr) + 8)
         self.show(); self.raise_()
         if ms: self.t.start(ms)
         else: self.t.stop()
 
     def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(GOLD_HI, 3)); p.setBrush(c(GOLD, 40)); p.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 4, 4)
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect())
+        hc = STATE["mode"] == "hc"
+        p.setPen(QPen(QColor("#000000") if not hc else qc("base"), 5)); p.setBrush(Qt.NoBrush); p.drawRoundedRect(r.adjusted(3, 3, -3, -3), 4, 4)
+        p.setPen(QPen(qc(RB["goldHi"]) if not hc else qc("accent"), 3)); p.setBrush(qc(RB["gold"], 36) if not hc else Qt.NoBrush)
+        p.drawRoundedRect(r.adjusted(3, 3, -3, -3), 4, 4)
 
 
 def table(cols, widths, name=""):
@@ -417,7 +1021,8 @@ def table(cols, widths, name=""):
     t.setSelectionBehavior(QAbstractItemView.SelectRows); t.setSelectionMode(QAbstractItemView.SingleSelection)
     t.setEditTriggers(QAbstractItemView.NoEditTriggers); t.setAlternatingRowColors(True); t.setShowGrid(False)
     t.setFocusPolicy(Qt.StrongFocus); t.setTabKeyNavigation(False)
-    t.horizontalHeader().setStretchLastSection(True); t.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter); t.setFont(font("Segoe UI", 10))
+    t.horizontalHeader().setStretchLastSection(True); t.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter); t.setFont(type_font("body"))
+    t.verticalHeader().setDefaultSectionSize(int(32 * SCALE[0]))
     for i, w in enumerate(widths): t.setColumnWidth(i, int(w * SCALE[0]))
     if name: t.setAccessibleName(name)
     return t

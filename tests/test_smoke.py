@@ -209,9 +209,48 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
     check("minimum size fits small screens", w.minimumWidth() <= 800 and w.minimumHeight() <= 600)
     check("run bar never takes focus", bool(w.hud.windowFlags() & Qt.WindowDoesNotAcceptFocus) and all(b.focusPolicy() == Qt.NoFocus for b in w.hud.findChildren(QAbstractButton)))
     check("Start says what it starts", "Dry-run" in w.b_start.text())
-    w.set_mode("live"); check("Live start button is the danger style", w.b_start.kind == "danger" and "Live" in w.b_start.text())
+    w.set_mode("live"); check("Live start is the primary button (red is for Stop only)", w.b_start.kind == "primary" and "Live" in w.b_start.text())
     w.fields["poll"].setValue(3.0); check("an edited setting is marked unsaved", w._dirty and "\u25cf" in w.tabs.tabText(1))
     check("unsaved settings apply to the next Start", w.build_run_cfg()["poll_interval_s"] == 3.0)
+    # ---- theme: tokens, contrast, live switching, persistence
+    from PySide6.QtGui import QPalette  # noqa: E402
+    tk = theme.tokens()
+    check("tokens.json loads with light, dark and high contrast colours", all(m in tk["color"] for m in ("light", "dark", "highContrast")))
+    bad = []
+    for m in ("light", "dark", "hc"):
+        cols = theme.colors_for(m)
+        for grp in ("text", "ui"):
+            for fg, bg, mn in tk["pairs"][grp]:
+                if theme.contrast(cols[fg], cols[bg]) < mn: bad.append((m, fg, bg, round(theme.contrast(cols[fg], cols[bg]), 2)))
+        rb = theme.runbar_colors(m)
+        for fg, bg, mn in tk["pairs"]["runBar"]:
+            if theme.contrast(rb[fg], rb[bg]) < mn: bad.append((m, "runbar", fg, bg))
+    check("every text pair is at least 4.5:1 and every control edge 3:1 (light, dark, high contrast, run bar)", not bad)
+    if bad: print("   ", bad[:8])
+    hcv = set(v.upper() for v in theme.colors_for("hc").values()); brand = {tk["brand"]["navy"].upper(), tk["brand"]["gold"].upper(), tk["brand"]["goldHi"].upper()}
+    check("high contrast uses system colours only (no navy or gold)", not (hcv & brand))
+    probe = theme.lab("probe", "body", theme.TEXT); probe.ensurePolished()
+    theme.apply_theme(app, "light"); probe.ensurePolished()
+    lt = probe.palette().color(QPalette.WindowText).name().upper()
+    pl = w.b_start.colors()[0].name().upper()
+    theme.apply_theme(app, "dark"); probe.ensurePolished()
+    dt = probe.palette().color(QPalette.WindowText).name().upper(); pd = w.b_start.colors()[0].name().upper()
+    check("theme switches live: label text follows the theme", lt == tk["color"]["light"]["text"].upper() and dt == tk["color"]["dark"]["text"].upper())
+    check("primary button: navy in Light, gold in Dark", pl == tk["brand"]["navy"].upper() and pd == tk["brand"]["gold"].upper())
+    check("primary text: white on navy, dark ink on gold", w.b_start.colors()[2].name().upper() == "#141008")
+    theme.apply_theme(app, "hc")
+    check("high contrast primary uses Highlight", w.b_start.colors()[0].name().upper() == tk["color"]["highContrastPreview"]["Highlight"].upper())
+    check("run bar Stop is visible and the largest run bar button in high contrast", w.hud.b_stop.minimumHeight() >= max(b.minimumHeight() for b in w.hud.findChildren(theme.GoldButton)))
+    theme.apply_theme(app, "system")
+    w.cb_theme.setCurrentIndex(2)
+    check("theme choice is saved in config.json", json.load(open(args.config, encoding="utf-8"))["ui"].get("theme") == "dark" and theme.STATE["mode"] == "dark")
+    w.cb_theme.setCurrentIndex(0)
+    check("theme choice System is saved", json.load(open(args.config, encoding="utf-8"))["ui"].get("theme") == "system")
+    w.show(); w.resize(640, 480); app.processEvents()
+    vis = all(w.rect().contains(b.mapTo(w, b.rect().bottomRight())) and b.isVisible() for b in (w.b_start, w.b_stop))
+    check("Start and Stop stay visible at the minimum size 640 x 480", w.minimumWidth() == 640 and w.minimumHeight() == 480 and vis)
+    hexes = {f: re.findall(r"#[0-9A-Fa-f]{6}\b", open(os.path.join(ROOT, f), encoding="utf-8").read()) for f in ("gui.py", "dialogs.py", "hud.py")}
+    check("no hard-coded colours in gui.py, dialogs.py or hud.py (theme tokens only)", not any(hexes.values()))
     w.hk.unregister_all(); w.hud.close(); w.close()
     import logging  # noqa: E402
     for h in list(logging.getLogger("relay").handlers):  # release relay.log so the temp folder can be removed on Windows

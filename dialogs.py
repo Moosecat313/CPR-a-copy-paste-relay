@@ -7,8 +7,8 @@ from PySide6.QtWidgets import (QComboBox, QFileIconProvider, QGridLayout, QHBoxL
                                QStackedWidget, QTabWidget, QVBoxLayout, QWidget)
 import detect, guards, hotkeys, profiles, uia
 import relay as R
-from theme import (BORDER, GOLD, GOLD_HI, GREEN, MUTED, PANEL, RED, TEXT, Card, Dlg, GoldButton, NumberBox, Overlay,
-                   SegButton, Toggle, combo, edit_line, lab, set_row, table)
+from theme import (CAUTION, CRITICAL, MUTED, SUCCESS, TEXT, Card, Dlg, GoldButton, NumberBox, Overlay, SegButton, Toggle, combo,
+                   edit_line, lab, preview_label, set_role, set_row, table)
 from version import APP_LONG, APP_NAME, APP_TITLE, __version__
 
 SIDE = {"a": "Source window (A)", "b": "Target window (B)"}
@@ -128,7 +128,7 @@ class ProbeDialog(Dlg):
         fr = QHBoxLayout(); l = lab("&Show", "body", MUTED); fr.addWidget(l); self.flt = QComboBox(); l.setBuddy(self.flt)
         self.flt.addItems(["Message boxes", "Copy buttons", "Send / stop buttons", "Message text", "Everything"]); self.flt.setAccessibleName("Show")
         self.flt.currentIndexChanged.connect(self.fill); fr.addWidget(self.flt); fr.addStretch()
-        self.l_status = lab("Reading the window\u2026 (this can take a few seconds)", "small", GOLD); fr.addWidget(self.l_status); v.addLayout(fr)
+        self.l_status = lab("Reading the window\u2026 (this can take a few seconds)", "small", MUTED); fr.addWidget(self.l_status); v.addLayout(fr)
         self.tbl = table(["Kind", "Type", "Name / text", "Position"], [130, 90, 550, 170], "Parts found"); v.addWidget(self.tbl, 1)
         self.tbl.itemSelectionChanged.connect(self.highlight)
         self.preview = lab("", "small", MUTED, wrap=True); v.addWidget(self.preview)
@@ -190,14 +190,13 @@ class ProbeDialog(Dlg):
 class SideView(Card):
     """One side of a read-only check: window, matches, message box, state, text preview and checks."""
     def __init__(self, role, name):
-        super().__init__(PANEL, 10, BORDER, glass=False); self.role = role
-        v = QVBoxLayout(self); v.setContentsMargins(14, 10, 14, 10); v.setSpacing(4)
-        self.head = lab(f"{SIDE[role]} \u2014 {name}", "h2", GOLD_HI); v.addWidget(self.head)
-        self.l_win = lab("", "small", TEXT, wrap=True); self.l_win.setTextInteractionFlags(Qt.TextSelectableByMouse); v.addWidget(self.l_win)
+        super().__init__(); self.role = role
+        v = QVBoxLayout(self); v.setContentsMargins(16, 12, 16, 12); v.setSpacing(4)
+        self.head = lab(f"{SIDE[role]} \u2014 {name}", "h2", TEXT); v.addWidget(self.head)
+        self.l_win = lab("", "mono", TEXT, wrap=True); self.l_win.setTextInteractionFlags(Qt.TextSelectableByMouse); v.addWidget(self.l_win)
         self.l_box = lab("", "small", MUTED, wrap=True); v.addWidget(self.l_box)
         self.l_prev_h = lab("Next text it would take", "small", MUTED); v.addWidget(self.l_prev_h)
-        self.l_prev = lab("", "mono", TEXT, wrap=True); self.l_prev.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.l_prev.setAttribute(Qt.WA_TranslucentBackground, False); self.l_prev.setStyleSheet("color:#E1D7C3;background:#061538;border:1px solid #3A5F92;border-radius:6px;padding:6px;"); v.addWidget(self.l_prev)
+        self.l_prev = preview_label(""); self.l_prev.setTextInteractionFlags(Qt.TextSelectableByMouse); v.addWidget(self.l_prev)
         self.l_checks = lab("", "small", TEXT, wrap=True); v.addWidget(self.l_checks)
 
     def show_data(self, d, hits=None):
@@ -207,7 +206,7 @@ class SideView(Card):
         n = d.get("n", 1)
         self.l_win.setText(f"Window: \u201c{d['title']}\u201d  \u00b7  {os.path.basename(d.get('exe') or '') or 'program unknown'}"
                            + ("" if n <= 1 else f"\n\u26a0 {n} windows match \u2014 Step and Live need you to choose one"))
-        self.l_win.setStyleSheet(f"color:{(GOLD_HI if n > 1 else TEXT).name()};background:transparent;")
+        set_role(self.l_win, (CAUTION if n > 1 else TEXT))
         box = ("\u2713 Message box found" + (f" (\u201c{d['composer']}\u201d)" if d["composer"] and d["composer"] != "(unnamed)" else "")
                + (" and empty" if d["composer_empty"] else " \u2014 \u26a0 it has text in it now")) if d["composer"] else "\u2717 Message box not found"
         st = {"done": "finished", "busy": "working", "unknown": "unknown"}.get(d["state"], d["state"])
@@ -255,9 +254,9 @@ class EndpointForm(QWidget):
         self.name = edit_line(ep["name"], "e.g. Writer", "Display name"); grid_row(g, r, "Display &name", self.name); r += 1
         self.sub = edit_line(ep["subtitle"], "short description, e.g. 'desktop app'", "Short description"); grid_row(g, r, "Description", self.sub); r += 1
         v.addLayout(g)
-        v.addWidget(lab("Which window", "h2", GOLD_HI))
+        v.addWidget(lab("Which window", "h2", TEXT))
         wr = QHBoxLayout()
-        pk = GoldButton("&Pick window\u2026", True, 140, 34, tip="Choose from the open windows"); pk.clicked.connect(self.pick); wr.addWidget(pk)
+        pk = GoldButton("&Pick window\u2026", False, 140, 34, tip="Choose from the open windows"); pk.clicked.connect(self.pick); wr.addWidget(pk)
         pb = GoldButton("&Find parts automatically\u2026", False, 200, 34, tip="Read the window's parts (read-only) and choose the message box and Copy button"); pb.clicked.connect(self.probe); wr.addWidget(pb)
         wr.addStretch(); v.addLayout(wr)
         g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(6); g.setColumnStretch(1, 1); r = 0
@@ -270,7 +269,7 @@ class EndpointForm(QWidget):
         self.exe_x = edit_line(ep["window"]["exclude_exe_contains"], "program must NOT contain", "Exclude program")
         self.adv.append(grid_row(g, r, "Not this program", self.exe_x)); self.adv.append(self.exe_x); r += 1
         v.addLayout(g)
-        v.addWidget(lab("Reading and pasting", "h2", GOLD_HI))
+        v.addWidget(lab("Reading and pasting", "h2", TEXT))
         g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(6); g.setColumnStretch(1, 1); r = 0
         self.edit = edit_line(ep["composer"]["edit_name"], "leave blank to use the last one", "Message box name")
         grid_row(g, r, "&Message box", self.edit, "The name the app gives its message box. Blank = the last text box in the window. Prefix re: for a pattern."); r += 1
@@ -321,24 +320,24 @@ class EndpointForm(QWidget):
         spec = self.value()["window"]
         pats = [p for p in spec["title_regex"] if p.strip()]
         if not pats:
-            self.l_match.setText("\u2717 No window chosen yet \u2014 press Pick window."); self.l_match.setStyleSheet(f"color:{RED.name()};background:transparent;"); return
+            self.l_match.setText("\u2717 No window chosen yet \u2014 press Pick window."); set_role(self.l_match, CRITICAL); return
         try:
             for p in pats: re.compile(p)
             hits = detect.find_windows(spec)
         except re.error as e:
-            self.l_match.setText(f"\u2717 Pattern error: {e}"); self.l_match.setStyleSheet(f"color:{RED.name()};background:transparent;"); return
+            self.l_match.setText(f"\u2717 Pattern error: {e}"); set_role(self.l_match, CRITICAL); return
         except Exception:
             hits = []
         wild = any(guards.is_wildcard(p) for p in pats) and not spec["require_exe_contains"].strip()
         if wild:
-            t, col = "\u2717 This pattern matches every window. Pick the window again or add a program.", RED
+            t, col = "\u2717 This pattern matches every window. Pick the window again or add a program.", CRITICAL
         elif not hits:
             t, col = "\u25cb Matches no open window right now (that's fine if it isn't open).", MUTED
         elif len(hits) == 1:
-            t, col = f"\u2713 Matches 1 window: \u201c{hits[0]['title'][:70]}\u201d", GREEN
+            t, col = f"\u2713 Matches 1 window: \u201c{hits[0]['title'][:70]}\u201d", SUCCESS
         else:
-            t, col = f"\u26a0 Matches {len(hits)} windows \u2014 CPR will ask which one, or make the pattern more specific: " + "; ".join(f"\u201c{h['title'][:30]}\u201d" for h in hits[:3]), GOLD_HI
-        self.l_match.setText(t); self.l_match.setStyleSheet(f"color:{col.name()};background:transparent;")
+            t, col = f"\u26a0 Matches {len(hits)} windows \u2014 CPR will ask which one, or make the pattern more specific: " + "; ".join(f"\u201c{h['title'][:30]}\u201d" for h in hits[:3]), CAUTION
+        self.l_match.setText(t); set_role(self.l_match, col)
 
     def pick(self):
         d = WindowPicker(self.dlg, "Pick the window for " + SIDE[self.role])
@@ -402,7 +401,7 @@ class ProfileEditor(Dlg):
         top.addWidget(lab("Direction", "body", MUTED)); top.addWidget(self.d2); top.addWidget(self.d1); v.addLayout(top)
         r2 = QHBoxLayout(); self.desc = edit_line(self.p["description"], "what this relay is for", "Profile description"); r2.addWidget(self.desc, 1)
         self.t_adv = Toggle("Show advanced options"); r2.addWidget(self.t_adv); v.addLayout(r2)
-        self.l_tested = lab(profiles.tested_text(self.p), "small", GREEN if self.p["tested"] else GOLD); v.addWidget(self.l_tested)
+        self.l_tested = lab(("\u2713 " if self.p["tested"] else "\u25cb ") + profiles.tested_text(self.p), "small", SUCCESS if self.p["tested"] else CAUTION); v.addWidget(self.l_tested)
         self.tabs = QTabWidget(); self.tabs.setDocumentMode(True)
         self.fa, self.fb = EndpointForm(self, "a", self.p["a"], home), EndpointForm(self, "b", self.p["b"], home)
         for f, t in ((self.fa, "Source window (A)"), (self.fb, "Target window (B)")):
@@ -416,7 +415,7 @@ class ProfileEditor(Dlg):
                          "a check for things that look like secrets, and Stop on the run bar.", "small", MUTED, wrap=True)); cv.addStretch()
         self.tabs.addTab(chk, "Checks"); v.addWidget(self.tabs, 1)
         self.result = RehearsalView({"a": self.p["a"]["name"], "b": self.p["b"]["name"]}); self.result.hide(); v.addWidget(self.result)
-        self.msg = lab("", "small", RED, wrap=True); v.addWidget(self.msg)
+        self.msg = lab("", "small", CRITICAL, wrap=True); v.addWidget(self.msg)
         b = QHBoxLayout()
         self.b_test = GoldButton("&Test this profile", False, 160, 36, tip="Look at both windows now (read-only) and show what would be sent")
         self.b_test.clicked.connect(self.test); b.addWidget(self.b_test); b.addStretch()
@@ -437,12 +436,12 @@ class ProfileEditor(Dlg):
 
     def test(self):
         if not self.cfg_path: return
-        p = self.build(); self.msg.setStyleSheet(f"color:{GOLD.name()};background:transparent;"); self.msg.setText("Looking at both windows (read-only)\u2026")
+        p = self.build(); set_role(self.msg, CAUTION); self.msg.setText("Looking at both windows (read-only)\u2026")
         self.b_test.setEnabled(False)
         self._w = Worker(lambda: read_only_check(self.cfg_path, self.home, p), self); self._w.done.connect(self.tested); self._w.start()
 
     def tested(self, d, err):
-        self.b_test.setEnabled(True); self.msg.setStyleSheet(f"color:{RED.name()};background:transparent;")
+        self.b_test.setEnabled(True); set_role(self.msg, CRITICAL)
         if d is None:
             self.msg.setText("Couldn't check: " + err); return
         self.msg.setText(""); self.result.set_names(d["names"]); self.result.show_data(d["rehearsal"]); self.result.show()
@@ -450,7 +449,7 @@ class ProfileEditor(Dlg):
     def save(self):
         p = self.build(); errs = profiles.validate(p)
         if errs:
-            self.msg.setStyleSheet(f"color:{RED.name()};background:transparent;"); self.msg.setText("Can't save yet: " + "; ".join(errs)); return
+            set_role(self.msg, CRITICAL); self.msg.setText("Can't save yet: " + "; ".join(errs)); return
         profiles.save(self.home, p); self.saved.emit(p["id"]); self.accept()
 
 
@@ -496,10 +495,10 @@ class TargetCheck(Dlg):
             cb_.toggled.connect(self.validate); hv.addWidget(cb_)
         self.ack_untested.setVisible(mode == "live" and not profiles.is_tested(profile)); self.ack_stop.setVisible(not stop_status[0])
         hv.addStretch(); sc.setWidget(host); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); v.addWidget(sc, 1)
-        self.msg = lab("Looking at both windows (read-only)\u2026", "small", GOLD, wrap=True); v.addWidget(self.msg)
+        self.msg = lab("Looking at both windows (read-only)\u2026", "small", MUTED, wrap=True); v.addWidget(self.msg)
         b = QHBoxLayout(); rb = GoldButton("Check &again", False, 130, 36); rb.clicked.connect(self.refresh); b.addWidget(rb); b.addStretch()
         cb = GoldButton("Cancel", False, 100, 36); cb.clicked.connect(self.reject); cb.setDefault(True); cb.setAutoDefault(True)
-        self.ok = GoldButton(verb, False, 160, 36, kind="danger" if mode == "live" else "filled"); self.ok.clicked.connect(self.go); self.ok.setAutoDefault(False)
+        self.ok = GoldButton(verb, True, 160, 36); self.ok.clicked.connect(self.go); self.ok.setAutoDefault(False)
         b.addWidget(cb); b.addWidget(self.ok); v.addLayout(b); self.ok.setEnabled(False); cb.setFocus()
         self.refresh()
 
@@ -532,7 +531,7 @@ class TargetCheck(Dlg):
         if self.ack_untested.isVisible() and not self.ack_untested.isChecked(): probs.append("turn on the untested-profile switch")
         if self.ack_stop.isVisible() and not self.ack_stop.isChecked(): probs.append("turn on the Stop button switch")
         self.ok.setEnabled(not probs)
-        self.msg.setStyleSheet(f"color:{(GOLD if probs else GREEN).name()};background:transparent;")
+        set_role(self.msg, (CAUTION if probs else SUCCESS))
         self.msg.setText(("To start: " + "; ".join(probs) + ".") if probs else "Ready. Nothing is sent until you press the start button.")
 
     def outline(self, r):
@@ -577,7 +576,7 @@ class FirstRunGuide(Dlg):
         super().__init__(parent, f"Welcome to {APP_NAME}", 900, 640); self.home, self.cfg_path, self.made, self.win = home, cfg_path, None, {}
         self.eps = {"a": {}, "b": {}}
         v = QVBoxLayout(self); v.setContentsMargins(24, 18, 24, 16); v.setSpacing(10)
-        self.l_step = lab("", "small", GOLD); v.addWidget(self.l_step)
+        self.l_step = lab("", "small", MUTED); v.addWidget(self.l_step)
         self.stack = QStackedWidget(); v.addWidget(self.stack, 1)
         # 1 welcome
         w = QWidget(); wv = QVBoxLayout(w); wv.setSpacing(10)
@@ -590,7 +589,7 @@ class FirstRunGuide(Dlg):
         keys = hotkeys.keys_from_cfg(json.load(open(cfg_path, encoding="utf-8"))) if cfg_path and os.path.exists(cfg_path) else {"stop": "F9"}
         wv.addWidget(lab((f"\u2713 Stop key {hotkeys.label(keys['stop'])} is available. It works only while a run is active, in any app."
                           if stop_status[0] else f"\u26a0 Stop key {hotkeys.label(keys['stop'])} isn't available ({stop_status[1]}). "
-                          "You can change it in Settings; the floating run bar always has a Stop button."), "body", GREEN if stop_status[0] else GOLD_HI, wrap=True))
+                          "You can change it in Settings; the floating run bar always has a Stop button."), "body", SUCCESS if stop_status[0] else CAUTION, wrap=True))
         wv.addStretch(); self.stack.addWidget(w)
         # 2/3 pick windows
         self.tables = {}
@@ -616,7 +615,7 @@ class FirstRunGuide(Dlg):
         self.e_name = edit_line("My relay", "Profile name", "Profile name"); wv.addWidget(self.e_name)
         wv.addWidget(lab("Next, CPR runs a Dry-run: it watches both windows and shows the text it would send, without sending anything. "
                          "When that looks right, switch to Step mode and confirm one round. After a good Step round the profile is marked Tested.", "body", TEXT, wrap=True))
-        self.l_err = lab("", "small", RED, wrap=True); wv.addWidget(self.l_err); wv.addStretch(); self.stack.addWidget(w)
+        self.l_err = lab("", "small", CRITICAL, wrap=True); wv.addWidget(self.l_err); wv.addStretch(); self.stack.addWidget(w)
         b = QHBoxLayout(); self.b_skip = GoldButton("Skip for now", False, 130, 36); self.b_skip.clicked.connect(self.reject); b.addWidget(self.b_skip); b.addStretch()
         self.b_back = GoldButton("Back", False, 90, 36); self.b_next = GoldButton("Next", True, 140, 36); self.b_next.setDefault(True)
         self.b_back.clicked.connect(self.back); self.b_next.clicked.connect(self.next); b.addWidget(self.b_back); b.addWidget(self.b_next); v.addLayout(b)
@@ -681,19 +680,19 @@ class AboutDialog(Dlg):
     def __init__(self, parent, home, key_status):
         super().__init__(parent, f"About {APP_NAME}", 700, 600)
         v = QVBoxLayout(self); v.setContentsMargins(24, 18, 24, 16); v.setSpacing(8)
-        v.addWidget(lab(APP_TITLE, "h1", GOLD_HI)); v.addWidget(lab(f"Version {__version__}  \u00b7  Copyright \u00a9 2026 Chris Monoxide. All rights reserved.", "small", MUTED))
+        v.addWidget(lab(APP_TITLE, "h1", TEXT)); v.addWidget(lab(f"Version {__version__}  \u00b7  Copyright \u00a9 2026 Chris Monoxide. All rights reserved.", "small", MUTED))
         v.addWidget(lab(f"{APP_LONG} watches two windows and relays the finished text between them. Everything stays on this PC.", "body", TEXT, wrap=True))
-        v.addWidget(lab("Keyboard", "h2", GOLD_HI))
+        v.addWidget(lab("Keyboard", "h2", TEXT))
         rows = [("F1", "this window"), ("Ctrl+Tab / Ctrl+1\u20133", "switch tabs"), ("Alt + underlined letter", "press that button"),
                 ("Ctrl+Enter", "Start (opens the Target check for Step and Live)"), ("Esc", "close a dialog / cancel")]
         rows += [(hotkeys.label(st.get("spec", "")) or "-", f"{name} key: " + ("ready" if st.get("ok") else st.get("error", "off")))
                  for name, st in key_status.items() if not name.startswith("_")]
         g = QGridLayout(); g.setColumnStretch(1, 1)
         for i, (k, t) in enumerate(rows):
-            g.addWidget(lab(k, "mono", GOLD), i, 0); g.addWidget(lab(t, "small", TEXT), i, 1)
+            g.addWidget(lab(k, "mono", TEXT), i, 0); g.addWidget(lab(t, "small", TEXT), i, 1)
         v.addLayout(g)
-        v.addWidget(lab("Files", "h2", GOLD_HI))
-        v.addWidget(lab(f"Data folder: {home}\nProfiles: {os.path.join(home, 'profiles')}\nLogs and saved texts: {os.path.join(home, 'logs')}", "small", TEXT, wrap=True))
+        v.addWidget(lab("Files", "h2", TEXT))
+        v.addWidget(lab(f"Data folder: {home}\nProfiles: {os.path.join(home, 'profiles')}\nLogs and saved texts: {os.path.join(home, 'logs')}", "mono", TEXT, wrap=True))
         docs = os.path.join(home, "docs")
         v.addWidget(lab("Guides: README.md and docs\\USER_GUIDE.md, docs\\TROUBLESHOOTING.md" + ("" if os.path.isdir(docs) else " (in the project repository)"), "small", MUTED, wrap=True))
         v.addStretch()
