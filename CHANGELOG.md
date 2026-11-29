@@ -6,7 +6,59 @@ All notable changes to CPR — Copy-Paste Relay are documented here. Only the la
 
 ## [0.6.0] - not yet released
 
-House-style refresh (work in progress).
+A look-and-feel release: CPR now follows the house style for small Windows utilities. It looks like a native Windows 11 app, follows the Windows light / dark mode and high contrast, and works in a 640 × 480 window. The relay engine is unchanged.
+
+### Added
+- **Themes:** *System* (default, follows Windows), *Light* and *Dark* in **Settings › Display › App theme**. Switching applies instantly, with no restart, and is saved in `config.json` (`ui.theme`).
+- **High contrast:** when Windows high contrast is on, every surface, text, button, focus ring and the run bar uses your Windows system colours only. CPR switches as soon as you turn it on or off.
+- **Design tokens** in `assets/tokens.json`: colour roles per mode, the type ramp, spacing, corner radii, sizes and motion. The theme is built from this file.
+- **Mica backdrop** and rounded corners on Windows 11 22H2 or later. Title bars follow the theme. A solid background is used in high contrast, on older Windows or when transparency effects are off.
+- **Reduce animations** (Settings › Display). CPR's short fades (83 ms hover, 167 ms run bar) are also off when *Animation effects* is off in Windows.
+- **Settings cards:** each setting has an icon, a name, a one-line description and its control on the right. Each section has **Reset to defaults…**, which asks first. **Save as defaults** and **Revert…** stay visible below the list.
+- Smoke tests for the theme:
+  - every text pair is at least 4.5:1 and every control edge 3:1, in Light, Dark, high contrast and the run bar
+  - high contrast uses no brand colours
+  - a live Light → Dark switch recolours labels and the primary button
+  - the theme choice persists
+  - Start and Stop stay visible at 640 × 480
+  - no colour values in `gui.py`, `dialogs.py` or `hud.py`
+
+### Changed
+- **Neutral surfaces with brand accents.** Navy and gold now mark only:
+  - the CPR mark in the header
+  - the one primary button per view: navy with white text in Light, gold with dark text in Dark, the Highlight colour in high contrast
+  - the floating run bar, which keeps its gold-on-navy glass
+- **Status colours are used only for status, and always with an icon and a word.**
+  - green: finished
+  - amber: working or warning (the active loop step is amber instead of gold)
+  - red: errors and Stop
+  - grey: idle
+- **The Start buttons:**
+  - **Start Live** is the primary button, no longer red.
+  - **Start** comes first in the control dock.
+  - **Save as defaults** is a normal button, because Start is the one primary button in the main window.
+- **Type:** Segoe UI Variable (Segoe UI on Windows 10) on a fixed ramp: caption 12, body 14, subtitle 20 and title 28 px.
+  - Semibold is used only for titles and section headers; there is no bold.
+  - Text is in sentence case: *Finished*, *Working*, *Not found*, *Dry-run*.
+  - Cascadia Mono is used for the log, file paths, patterns and window titles.
+  - The header no longer uses a serif font.
+- **Icons:** glyphs from the Windows icon font (Segoe Fluent Icons, or Segoe MDL2 Assets on Windows 10), drawn in the text colour, with plain-text fallbacks. No icon files are bundled.
+- **Focus ring:** a 2-pixel ring in the text colour with a 1-pixel inner ring in the surface colour, on every control.
+- **Spacing and shape:** a 4 px grid, 4 px corners on controls and cards, and 8 px corners on windows, menus and the run bar.
+- **Small windows:**
+  - The minimum window size is now 640 × 480 (was 760 × 560).
+  - Below about 600 px, the window panels, the run options and the Target check sides stack.
+  - The control dock and the dialog buttons stay visible, also at 150 % display scaling.
+- **Run bar:**
+  - **Stop** is the largest button and is shown in every theme.
+  - The bar fades in unless animations are off.
+  - The mode badge reads *Live* / *Step* / *Dry-run* with an icon.
+- Previews of the text to send (Target check, profile editor test, run bar) are boxed mono text in theme colours.
+- The stop-key warning is now an inline warning bar.
+
+### Removed
+- Hard-coded colours in the GUI code, and the glass sheen on buttons and in-page cards.
+
 
 ## [0.5.0] - 2026-11-28
 

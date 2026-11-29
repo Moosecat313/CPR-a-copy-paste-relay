@@ -102,4 +102,4 @@ flowchart LR
 - **Clipboard restore covers text only.** If you had an image or files on the clipboard, CPR empties it instead of restoring them.
 - **Secret check is a heuristic.** It catches common shapes of keys, tokens and card numbers, not every secret.
 - **Same-text memory is a hash.** `logs\state.json` stores SHA-1 digests for the repeat guard only; SHA-1 is adequate here (no adversary model) but not collision-resistant.
-- **Follow-ups:** optional code signing; a light / high-contrast theme; storing settings and logs under the user profile instead of the app folder.
+- **Follow-ups:** optional code signing; storing settings and logs under the user profile instead of the app folder.

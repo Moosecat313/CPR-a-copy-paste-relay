@@ -60,9 +60,9 @@ before any Step or Live run it shows a **Target check**: exactly which two windo
 - **Halt report:** when CPR stops, the Relay tab says what happened, what it did and didn't do (took the text / pasted / pressed Enter) and what to do next, with buttons such as *Open the text*, *Allow this text once* and *Copy details*.
 - **Safety checks on every run:** no empty text, a size cap, never the same text twice in a row, a check for text that looks like a password, key or card number, target message box must be empty, target must not be busy, optional "must match" patterns per direction, max rounds, and Live waits while you are using the keyboard or mouse.
 - **Clipboard care:** the text you had on the clipboard is put back after each transfer, and relayed text is marked to stay out of Windows clipboard history and cloud clipboard.
-- **Keyboard and screen reader friendly:** every control is reachable with Tab, has a visible focus ring and an accessible name; Alt+letter shortcuts, Ctrl+Enter to start, F1 for help; status changes are announced. The window fits 1366×768 and scales with a text-size setting.
+- **Keyboard and screen reader friendly:** every control is reachable with Tab, has a visible focus ring and an accessible name; Alt+letter shortcuts, Ctrl+Enter to start, F1 for help; status changes are announced. The window works down to 640×480 (also at 150 % display scaling) and has a text-size setting; Windows high contrast is followed automatically.
 - **Log:** the Log tab and `logs\relay.log` record every look, copy, paste and halt reason (titles and text hidden in the Log tab unless you show them); relayed texts can be saved under `logs\rounds\` and are deleted after 30 days by default.
-- **Look:** a navy and gold interface with a subtle glass finish and the CPR logo as the window, taskbar and exe icon.
+- **Look:** a native Windows 11 style with **System**, **Light** and **Dark** themes (System follows Windows, switching is instant) and full **high contrast** support using your Windows colours. Neutral surfaces with the Mica backdrop on Windows 11; the navy and gold brand colours mark the CPR logo, the main button and the floating run bar.
 - **Local only:** no network calls, no telemetry, no account. See [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Architecture
@@ -104,7 +104,7 @@ The code is split so that the decisions are separate from the Windows plumbing:
 | `gui.py` | PySide6 main window: Relay / Settings / Log tabs, control dock, halt report, profile management. Runs the relay in a worker thread. |
 | `dialogs.py` | Window picker, *Find parts* probe, profile editor, Target check, first-run guide, About. All read-only toward other apps. |
 | `hud.py` | The always-on-top run bar (mode, round, action, Pause / Stop, Step prompt, Live countdown). |
-| `theme.py` | Navy / gold theme and the custom widgets (focusable buttons, switches, number boxes, meters, state pills, on-screen outline). |
+| `theme.py` | Design tokens (`assets/tokens.json`), the Light / Dark / high-contrast themes with live switching, window chrome (Mica, rounded corners) and the custom widgets (focusable buttons, switches, settings cards, info bars, number boxes, meters, state pills, on-screen outline). |
 | `hotkeys.py` | Global hotkeys with checked registration and status (`RegisterHotKey`). |
 | `guards.py`, `messages.py` | Text checks (secrets, previews, match-everything patterns) and the plain-language halt explanations. |
 | `uia.py` | UI Automation element snapshots and lookups (composer, Copy buttons, last text, Stop button, banner), clipboard helpers, foreground handling, paste and Enter with verification. |

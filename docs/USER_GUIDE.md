@@ -60,13 +60,13 @@ The first time CPR opens (and whenever you choose **⋯ › Setup guide**), a fi
 You can skip the guide and use **New…** on the Relay tab instead. The shipped **Two-way relay (example)** profile uses placeholder window titles (`Source App`, `Target App`), so both panels show *not found* until you edit it.
 
 ## The main window
-- **Header:** the CPR logo, the mode badge (DRY-RUN / STEP / LIVE), **Help** (F1) and the **⋯** menu (setup guide, open logs folder, open profiles folder, About). If the stop key isn't available a gold warning appears here.
+- **Header:** the CPR logo, the mode badge (*Dry-run* / *Step* / *Live*, each with an icon), **Help** (F1) and the **⋯** menu (setup guide, open logs folder, open profiles folder, About). If the stop key isn't available a warning bar appears here.
 - **Relay tab:** the profile row (**New…**, **Edit…**, **Manage ▾**), the profile's *Tested* tag, the halt report (when CPR has stopped), one panel per window (state, the window title, whether its message box is empty, and the time it was last looked at), the Dry-run result, the loop steps, and the run options (mode, start with, max rounds, the checks in force, the last text sent).
 - **Settings tab:** see [Settings](#settings). A dot on the tab means there are unsaved changes.
 - **Log tab:** everything CPR did. Window titles and text are hidden unless you switch on *Show window titles and text*; **Copy log for sharing** always copies the hidden version.
-- **Control dock (always visible):** **Stop**, **Start …** (the label names the mode, for example *Start Step run*), **Pause** and **Confirm**, with a status line and the current keys.
+- **Control dock (always visible):** **Start …** (the label names the mode, for example *Start Step run*), **Stop**, **Pause** and **Confirm**, with a status line and the current keys. Start is the highlighted button while CPR is idle; while a run is active, Stop is the red one.
 
-The window remembers its size and position and the last profile you used. It fits a 1366×768 screen; the tabs scroll when there isn't room.
+The window remembers its size and position and the last profile you used. It works down to 640×480 (also at 150 % display scaling): the panels stack, the tabs scroll, and the control dock and the dialog buttons stay visible.
 
 ## Profiles
 A profile describes one pairing: which window is the source and which the target, how to read each reply, how to tell each window has finished, the direction (one-way or two-way) and the optional checks per direction. Profiles are JSON files in `profiles\` (format: [PROFILES.md](PROFILES.md)).
@@ -135,10 +135,12 @@ When you press Stop, the report says whether anything was pasted or sent before 
 Keys are registered only while they are needed, so they don't steal F7–F9 from other programs the rest of the time. CPR checks that Windows really gave it each key. If another program already uses the stop key, CPR shows a warning, the Target check asks you to acknowledge it, and the run bar's Stop button is your stop. Change keys in **Settings › Hotkeys** (for example `Ctrl+Alt+F9`; a single letter is not allowed) and press **Test the stop key**.
 
 ## Keyboard and accessibility
-- Every button, switch and field is reachable with **Tab** and shows a gold focus ring. Mode buttons move with the arrow keys.
+- Every button, switch and field is reachable with **Tab** and shows a focus ring (a 2-pixel ring in the text colour with a thin inner ring). Mode buttons move with the arrow keys.
 - **Alt + underlined letter** activates a control (for example Alt+P for the profile list); **Ctrl+Enter** starts; **Esc** cancels a dialog; **F1** opens help.
 - Controls have names and descriptions for screen readers, and status changes (stopped, waiting for you, finished) are announced.
 - **Settings › Display › Text size** makes all text larger (100–150%). Dialogs can be resized and always fit on the screen.
+- **High contrast:** when Windows high contrast is on, CPR uses your Windows high-contrast colours everywhere, including the run bar, and switches as soon as you turn it on or off. States are always shown with an icon and a word, never by colour alone.
+- **Reduce animations** (Settings › Display) turns off CPR's short fades; they are also off when *Animation effects* is off in Windows.
 
 ## Safety checks
 Every run checks, before taking or pasting text:
@@ -158,7 +160,7 @@ Every run checks, before taking or pasting text:
 | You're using the PC | Live waits until you've left the keyboard and mouse alone for a moment |
 
 ## Settings
-Changes apply to the next Start. **Save as defaults** writes them to `config.json` (and the direction checks to the selected profile); **Revert** undoes unsaved changes.
+Each setting is a card with a short description. Changes apply to the next Start. **Save as defaults** writes them to `config.json` (and the direction checks to the selected profile); **Revert…** undoes unsaved changes. Each section has **Reset to defaults…** (asks first; nothing is saved until you press Save as defaults). The Display settings *App theme* and *Reduce animations* apply and save right away.
 
 | Section | Settings |
 |---|---|
@@ -167,7 +169,7 @@ Changes apply to the next Start. **Save as defaults** writes them to `config.jso
 | Hotkeys | Stop, pause, confirm and optional start key, with live status; **Test the stop key** |
 | Privacy | Save each relayed text, delete saved texts after N days, write the first line of each text to the log, put the clipboard back, keep relayed text out of clipboard history; **Delete saved texts now** |
 | Advanced | The round send/stop button pixel check, click Copy with the mouse as a fallback, fill the message box directly as a fallback |
-| Display | Text size |
+| Display | App theme (System, Light or Dark; high contrast follows Windows), reduce animations, text size (next start) |
 
 ## Command line
 ```text
