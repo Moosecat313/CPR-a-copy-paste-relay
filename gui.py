@@ -420,7 +420,7 @@ class Window(QWidget):
 
     def _log_page(self):
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(4, 8, 12, 4); v.setSpacing(8)
-        h = QHBoxLayout(); h.setSpacing(8); pl = lab(os.path.join(self.home, "logs", "relay.log"), "mono", MUTED); pl.setToolTip("The log is saved here")
+        h = QHBoxLayout(); h.setSpacing(8); pl = theme.ElideLabel(os.path.join(self.home, "logs", "relay.log"), "mono", MUTED)   # cut with … in narrow windows
         pl.setMinimumWidth(40); h.addWidget(lab("Saved to", "small", MUTED)); h.addWidget(pl, 1)
         self.t_showtext = Toggle("Show window titles and text"); self.t_showtext.setChecked(False); h.addWidget(self.t_showtext)
         cp = GoldButton("Copy log for sharing", False, 160, 32, tip="Copies the log with titles and message text hidden"); cp.clicked.connect(self.copy_log); h.addWidget(cp)
