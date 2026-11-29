@@ -4,6 +4,10 @@ All notable changes to CPR — Copy-Paste Relay are documented here. Only the la
 
 ## [Unreleased]
 
+## [0.6.0] - not yet released
+
+House-style refresh (work in progress).
+
 ## [0.5.0] - 2026-11-28
 
 A usability and safety release, based on a full UX review. The headline: CPR now shows you exactly which windows will get text, and what the text is, before it types anything.
