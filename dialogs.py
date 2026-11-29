@@ -491,11 +491,12 @@ class TargetCheck(Dlg):
         self.l_sum = lab("\n".join("\u2022 " + x for x in summary), "small", TEXT, wrap=True); hv.addWidget(self.l_sum)
         self.ack_untested = Toggle("This profile hasn't passed a Step test yet. I want to run Live anyway.")
         self.ack_stop = Toggle("I'll use the Stop button on the run bar to stop.")
-        for cb_ in (self.ack_untested, self.ack_stop):
-            cb_.toggled.connect(self.validate); hv.addWidget(cb_)
-        self.ack_untested.setVisible(mode == "live" and not profiles.is_tested(profile)); self.ack_stop.setVisible(not stop_status[0])
         hv.addStretch(); sc.setWidget(host); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); v.addWidget(sc, 1)
+        # pinned above the buttons: the "To start: ..." line and the switches it asks for, so they're never below the fold
         self.msg = lab("Looking at both windows (read-only)\u2026", "small", MUTED, wrap=True); v.addWidget(self.msg)
+        for cb_ in (self.ack_untested, self.ack_stop):
+            cb_.toggled.connect(self.validate); v.addWidget(cb_)
+        self.ack_untested.setVisible(mode == "live" and not profiles.is_tested(profile)); self.ack_stop.setVisible(not stop_status[0])
         b = QHBoxLayout(); rb = GoldButton("Check &again", False, 130, 36); rb.clicked.connect(self.refresh); b.addWidget(rb); b.addStretch()
         cb = GoldButton("Cancel", False, 100, 36); cb.clicked.connect(self.reject); cb.setDefault(True); cb.setAutoDefault(True)
         self.ok = GoldButton(verb, True, 160, 36); self.ok.clicked.connect(self.go); self.ok.setAutoDefault(False)
@@ -528,8 +529,8 @@ class TargetCheck(Dlg):
         a, b = self.choosers["a"].currentData(), self.choosers["b"].currentData()
         if a and b and a["hwnd"] == b["hwnd"]:
             probs.append("source and target are the same window")
-        if self.ack_untested.isVisible() and not self.ack_untested.isChecked(): probs.append("turn on the untested-profile switch")
-        if self.ack_stop.isVisible() and not self.ack_stop.isChecked(): probs.append("turn on the Stop button switch")
+        if not self.ack_untested.isHidden() and not self.ack_untested.isChecked(): probs.append("turn on the untested-profile switch")
+        if not self.ack_stop.isHidden() and not self.ack_stop.isChecked(): probs.append("turn on the Stop button switch")
         self.ok.setEnabled(not probs)
         set_role(self.msg, (CAUTION if probs else SUCCESS))
         self.msg.setText(("To start: " + "; ".join(probs) + ".") if probs else "Ready. Nothing is sent until you press the start button.")

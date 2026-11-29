@@ -139,8 +139,12 @@ def _reg_dword(path, name, default):
         return default
 
 
+_SIM_DARK = [None]      # dev aid (CPR_DEMO=sysswitch): stands in for a Windows light/dark change
+
+
 def system_dark():
     """True when the system / app colour scheme is dark."""
+    if _SIM_DARK[0] is not None: return _SIM_DARK[0]
     try:
         hints = QGuiApplication.styleHints()
         cs = hints.colorScheme()
@@ -175,7 +179,8 @@ def motion_ms(kind="fast"):
 
 def system_colors():
     """Windows system colours by name (used in high contrast)."""
-    prev = dict(tokens()["color"]["highContrastPreview"]); prev.pop("$comment", None)
+    key = "highContrastWhitePreview" if os.environ.get("CPR_HC_PREVIEW", "").lower() == "white" else "highContrastPreview"
+    prev = dict(tokens()["color"][key]); prev.pop("$comment", None)
     if not WIN or not system_high_contrast() or os.environ.get("CPR_FORCE_HC") == "1":
         return prev
     idx = {"Window": 5, "WindowText": 8, "GrayText": 17, "Highlight": 13, "HighlightText": 14, "ButtonFace": 15, "ButtonText": 18, "HotTrack": 26}
@@ -405,9 +410,11 @@ class GoldButton(QPushButton, Hover):
             if k == "danger": return mix(b["stop"], b["stopHover"], hv), None, qc(b["onStop"]), None
             return mix(b["card"], b["panel"], 1.0 if down else 0.0) if not hv else mix(b["card"], b["cardHover"], hv), mix(b["border"], b["goldHi"], hv), qc(b["text"]), None
         if not en:
+            if hc: return qc("base"), qc("disabled"), qc("disabled"), None          # GrayText on Window with a dashed edge (see paintEvent)
             return qc("disabledFill"), qc("stroke"), qc("disabled"), None
         if hc:
             if k == "primary": return qc("primary"), qc("onPrimary") if (hv or down) else None, qc("onPrimary"), None
+            if k == "danger": return qc("primary"), qc("text"), qc("onPrimary"), None      # Stop: Highlight fill + a WindowText edge
             return qc("base"), qc("primary") if (hv or down) else qc("text"), qc("text"), None
         if k == "primary":
             if down: return qc("primaryPressed"), None, qc("onPrimary"), None
@@ -427,8 +434,10 @@ class GoldButton(QPushButton, Hover):
         fill, stroke, fg, bottom = self.colors()
         p.fillPath(path, fill)
         if stroke is not None:
-            hc2 = STATE["mode"] == "hc" and (self._hv > 0.5 or self.isDown())
-            p.setPen(QPen(stroke, 2 if hc2 else 1)); p.drawPath(path)
+            hc = STATE["mode"] == "hc"; hc2 = hc and (self._hv > 0.5 or self.isDown() or (self._kind == "danger" and self.isEnabled()))
+            pen = QPen(stroke, 2 if hc2 else 1)
+            if hc and not self.isEnabled(): pen.setStyle(Qt.DashLine)           # high contrast: disabled buttons get a dashed edge
+            p.setPen(pen); p.drawPath(path)
         if bottom is not None:
             p.save(); p.setClipPath(path); p.fillRect(QRectF(r.x(), r.bottom() - 2, r.width(), 2), bottom); p.restore()
         p.setPen(fg); p.setFont(self.font()); fm = QFontMetrics(self.font())
@@ -453,7 +462,7 @@ class SegButton(GoldButton):
         super().__init__(text, False, w, 32, tip=tip); self.setCheckable(True)
 
     def sizeHint(self):
-        s = super().sizeHint(); return QSize(s.width() + 4, s.height())
+        s = super().sizeHint(); return QSize(s.width() + 4 + int(18 * SCALE[0]), s.height())     # room for the check when selected
 
     def paintEvent(self, ev):
         if not self.isChecked():
@@ -461,15 +470,20 @@ class SegButton(GoldButton):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(3, 3, self.width() - 6, self.height() - 6); path = rounded(r.adjusted(0.5, 0.5, -0.5, -0.5), 4)
         en = self.isEnabled(); hc = STATE["mode"] == "hc"
-        if hc:
-            p.fillPath(path, qc("selection")); fg = qc("onSelection"); p.setPen(QPen(qc("text"), 2)); p.drawPath(path)
-        else:
-            p.fillPath(path, mix("card", "cardHover", self._hv)); p.setPen(QPen(qc("accent") if en else qc("stroke"), 1)); p.drawPath(path)
-            p.setPen(Qt.NoPen); p.setBrush(qc("accent") if en else qc("disabled"))
-            bw = min(24, r.width() / 3); p.drawRoundedRect(QRectF(r.center().x() - bw / 2, r.bottom() - 3, bw, 3), 1.5, 1.5)
-            fg = qc("text") if en else qc("disabled")
-        p.setPen(fg); f = QFont(self.font()); f.setWeight(QFont.DemiBold); p.setFont(f)
-        p.drawText(QRectF(r.x(), r.y(), r.width(), r.height() - 2), Qt.AlignCenter | Qt.TextShowMnemonic, self.label)
+        # selected = a quiet outline in the accent, an accent bar and a check; never the filled primary (Start is the one primary)
+        acc = qc("selection" if hc else "accent") if en else qc("disabled")
+        p.fillPath(path, qc("base") if hc else mix("card", "cardHover", self._hv))
+        pen = QPen(acc, 2 if hc else 1)
+        if hc and not en: pen.setStyle(Qt.DashLine)
+        p.setPen(pen); p.drawPath(path)
+        p.setPen(Qt.NoPen); p.setBrush(acc)
+        bw = min(24, r.width() / 3); p.drawRoundedRect(QRectF(r.center().x() - bw / 2, r.bottom() - 3, bw, 3), 1.5, 1.5)
+        fg = qc("text") if en else qc("disabled")
+        f = QFont(self.font()); f.setWeight(QFont.DemiBold); fm = QFontMetrics(f)
+        isz = int(12 * SCALE[0]); tw = fm.horizontalAdvance(self.label.replace("&", "")); x = r.x() + (r.width() - tw - isz - 6) / 2
+        draw_glyph(p, QRectF(x, r.y(), isz, r.height() - 2), "check", acc if en else fg, 11)
+        p.setPen(fg); p.setFont(f)
+        p.drawText(QRectF(x + isz + 6, r.y(), tw + 2, r.height() - 2), Qt.AlignVCenter | Qt.AlignLeft | Qt.TextShowMnemonic, self.label)
         if self.hasFocus(): focus_ring(p, self.rect(), 4)
 
     def keyPressEvent(self, e):
@@ -484,24 +498,34 @@ class SegButton(GoldButton):
 
 
 class Toggle(QCheckBox, Hover):
-    """Toggle switch (Space toggles) with the house focus ring. Text is drawn to the right of the switch."""
-    def __init__(self, text="", tip=""):
+    """Toggle switch (Space toggles) with the house focus ring and Windows-style On / Off text beside the switch.
+    Optional text (the description) is drawn to the right of the On / Off word."""
+    def __init__(self, text="", tip="", on_text="On", off_text="Off"):
         super().__init__(text); self._hover_init(); self.setCursor(Qt.PointingHandCursor); self.setFont(type_font("body"))
+        self.on_text, self.off_text = on_text, off_text
         self.setMinimumHeight(int(32 * min(SCALE[0], 1.4))); self.setFocusPolicy(Qt.StrongFocus)
         if tip: self.setToolTip(tip)
         if text: self.setAccessibleName(plain(text))
 
+    def _state_w(self):
+        fm = QFontMetrics(self.font()); return max(fm.horizontalAdvance(self.on_text), fm.horizontalAdvance(self.off_text))
+
+    def _tx(self):
+        """x where the description starts (after the switch and the On / Off word)."""
+        return 52 + self._state_w() + 16
+
     def sizeHint(self):
-        return QSize(56 + (QFontMetrics(self.font()).horizontalAdvance(self.text()) if self.text() else 0), self.minimumHeight())
+        if not self.text(): return QSize(52 + self._state_w() + 4, self.minimumHeight())
+        return QSize(self._tx() + QFontMetrics(self.font()).horizontalAdvance(self.text()), self.minimumHeight())
 
     def hasHeightForWidth(self): return bool(self.text())
 
     def heightForWidth(self, w):
         if not self.text(): return self.minimumHeight()
-        fm = QFontMetrics(self.font()); br = fm.boundingRect(0, 0, max(40, w - 56), 10000, Qt.TextWordWrap, self.text())
+        fm = QFontMetrics(self.font()); br = fm.boundingRect(0, 0, max(40, w - self._tx()), 10000, Qt.TextWordWrap, self.text())
         return max(self.minimumHeight(), br.height() + 10)
 
-    def minimumSizeHint(self): return QSize(56 + (80 if self.text() else 0), self.minimumHeight())
+    def minimumSizeHint(self): return QSize((self._tx() + 80) if self.text() else (52 + self._state_w() + 4), self.minimumHeight())
 
     def hitButton(self, pos): return self.rect().contains(pos)
     def enterEvent(self, e): self._hv_to(1.0)
@@ -522,9 +546,12 @@ class Toggle(QCheckBox, Hover):
         p.setBrush(knob); p.setPen(Qt.NoPen); p.drawEllipse(QRectF(kx, pill.center().y() - ks / 2, ks, ks))
         if self.hasFocus():
             focus_ring(p, pill.adjusted(-3, -3, 3, 3), th / 2 + 2)
+        p.setPen(qc("text") if en else qc("disabled")); p.setFont(self.font())
+        p.drawText(QRectF(52, 0, self._state_w() + 4, min(self.height(), self.minimumHeight())), Qt.AlignVCenter | Qt.AlignLeft,
+                   self.on_text if on else self.off_text)
         if self.text():
-            p.setPen(qc("text") if en else qc("disabled")); p.setFont(self.font())
-            p.drawText(QRectF(56, 0, self.width() - 56, self.height()), Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap, self.text())
+            p.setPen(qc("text") if en else qc("disabled"))
+            p.drawText(QRectF(self._tx(), 0, self.width() - self._tx(), self.height()), Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap, self.text())
 
 
 class Meter(QWidget):
@@ -640,6 +667,36 @@ def lab(text, kind="body", color=TEXT, buddy=None, wrap=False):
     if buddy is not None: l.setBuddy(buddy)
     if wrap: l.setWordWrap(True)
     return l
+
+
+class ElideLabel(QLabel):
+    """One-line label that never clips mid-word: it cuts with … to its width and puts the full text in the tooltip."""
+    def __init__(self, text="", kind="body", color=TEXT):
+        super().__init__(); self._full = ""; self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setFont(type_font(LAB_KINDS.get(kind, "body"))); set_role(self, color)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred); self.setText(text)
+
+    def setText(self, t):
+        self._full = t or ""; self.setAccessibleDescription(self._full); self._elide()
+
+    def full_text(self): return self._full
+
+    def _elide(self):
+        el = QFontMetrics(self.font()).elidedText(self._full, Qt.ElideRight, max(10, self.width()))
+        QLabel.setText(self, el); self.setToolTip(self._full if el != self._full else "")
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._elide()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == e.Type.FontChange: self._elide()
+
+    def sizeHint(self):
+        return QSize(QFontMetrics(self.font()).horizontalAdvance(self._full) + 4, super().sizeHint().height())
+
+    def minimumSizeHint(self):
+        return QSize(int(60 * SCALE[0]), super().minimumSizeHint().height())
 
 
 def preview_label(text=""):

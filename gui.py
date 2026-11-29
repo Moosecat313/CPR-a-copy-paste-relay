@@ -218,7 +218,8 @@ class Window(QWidget):
         self.b_confirm = GoldButton("\u2713  &Confirm", False, 112, 36, tip="Step mode: do the action shown on the run bar")
         for b in (self.b_start, self.b_stop, self.b_pause, self.b_confirm): br.addWidget(b)
         br.addStretch(); self.l_time = lab("", "small", MUTED); br.addWidget(self.l_time); dl.addLayout(br)
-        sr = QHBoxLayout(); self.l_status = lab("Ready.", "strong", SUCCESS); self.l_status.setAccessibleName("Status"); self.l_status.setWordWrap(True)
+        sr = QHBoxLayout(); sr.setSpacing(6); self.ic_status = theme.IconLabel("done", SUCCESS, 14); sr.addWidget(self.ic_status, 0, Qt.AlignTop)
+        self.l_status = lab("Ready.", "strong", SUCCESS); self.l_status.setAccessibleName("Status"); self.l_status.setWordWrap(True)
         sr.addWidget(self.l_status, 1); self.l_keys = lab("", "small", MUTED); sr.addWidget(self.l_keys); dl.addLayout(sr)
         root.addWidget(dock)
         self.b_start.clicked.connect(self.request_start); self.b_stop.clicked.connect(self.stop)
@@ -256,8 +257,6 @@ class Window(QWidget):
         rl.addWidget(lab("Dry-run result: what the next transfer would take (nothing was sent)", "h2", TEXT))
         self.reh_lines = lab("", "small", TEXT, wrap=True); self.reh_lines.setTextInteractionFlags(Qt.TextSelectableByMouse); rl.addWidget(self.reh_lines)
         self.reh_card.hide(); v.addWidget(self.reh_card)
-        v.addWidget(section_header("Loop")); self.steps = Steps(); v.addWidget(self.steps)
-        self.l_phase = lab("Idle", "body", TEXT, wrap=True); self.l_phase.setAccessibleName("Current step"); v.addWidget(self.l_phase)
         v.addWidget(section_header("Run"))
         mr = QHBoxLayout(); mr.setSpacing(8); mr.addWidget(lab("Mode", "body", MUTED)); sr_ = QHBoxLayout(); sr_.setSpacing(8)
         self.mode_btns = {}
@@ -274,6 +273,9 @@ class Window(QWidget):
         rr = QHBoxLayout(); self.s_rounds = NumberBox(1, 500, self.args.max_rounds or self.cfg["safety"]["max_rounds"], 1, 0, "", "Max rounds")
         rr.addWidget(lab("Max &rounds", "body", MUTED, buddy=self.s_rounds)); rr.addWidget(self.s_rounds); rr.addSpacing(16)
         self.l_starthint = lab("", "small", MUTED, wrap=True); rr.addWidget(self.l_starthint, 1); v.addLayout(rr)
+        # the run settings sit right under the windows so they're above the fold at the default size; Loop (status) follows
+        v.addWidget(section_header("Loop")); self.steps = Steps(); v.addWidget(self.steps)
+        self.l_phase = lab("Idle", "body", TEXT, wrap=True); self.l_phase.setAccessibleName("Current step"); v.addWidget(self.l_phase)
         self.l_guards = lab("", "small", MUTED, wrap=True); v.addWidget(self.l_guards)
         lr = QHBoxLayout(); lr.setSpacing(8); lr.addWidget(lab("Last text sent", "body", MUTED)); self.l_last = lab("-", "small", TEXT); self.l_last.setWordWrap(True); lr.addWidget(self.l_last, 1)
         self.b_open_last = GoldButton("Open", False, 72, 32, tip="Open the saved text")
@@ -299,8 +301,10 @@ class Window(QWidget):
         v.addWidget(lab("Changes apply to the next Start. Save as defaults to keep them for next time. Display settings apply right away.", "small", MUTED, wrap=True))
         self.fields, self.field_labels, self.dirty_widgets = {}, {}, []
 
+        self.section_hdrs = {}
+
         def section(title, key):
-            hr = QHBoxLayout(); hr.setContentsMargins(0, 0, 0, 0); hr.addWidget(section_header(title), 1)
+            hr = QHBoxLayout(); hr.setContentsMargins(0, 0, 0, 0); sh = section_header(title); hr.addWidget(sh, 1); self.section_hdrs[title.lower()] = sh
             if key:
                 rb = GoldButton("Reset to defaults\u2026", False, 0, 32, kind="subtle", tip=f"Reset the {title.lower()} settings to their defaults")
                 rb.setAccessibleName(f"Reset {title.lower()} settings to defaults"); rb.clicked.connect(lambda _=False, k=key, t=title: self.reset_section(k, t))
@@ -712,8 +716,12 @@ class Window(QWidget):
                 except OSError: pass
             self.flash("Saved texts deleted.", SUCCESS)
 
+    STATUS_ICON = {"success": "done", "caution": "warning", "critical": "error"}
+
     def flash(self, text, color):
+        """Status line: colour + icon + words (the icon follows the colour: done, warning, error, or info)."""
         self.l_status.setText(text); set_role(self.l_status, color)
+        self.ic_status.set_icon(self.STATUS_ICON.get(getattr(color, "key", str(color)), "info"), color)
         if color in (CRITICAL, CAUTION): announce(self.l_status, text)
 
     # ---- run control
@@ -995,6 +1003,21 @@ def run(args, mode, home):
     if tab: win.tabs.setCurrentIndex(tab)
     size = os.environ.get("CPR_SIZE", "")
     if "x" in size: win.resize(*[int(x) for x in size.split("x")])
+    scroll_to = os.environ.get("CPR_SCROLL", "")
+    if scroll_to:   # dev aid: scroll Settings to a section (privacy, display, ...)
+        def do_scroll():
+            h = win.section_hdrs.get(scroll_to)
+            if h is not None: win.settings_scroll.verticalScrollBar().setValue(h.mapTo(win.settings_scroll.widget(), h.rect().topLeft()).y() - 8)
+        QTimer.singleShot(600, do_scroll)
+    if os.environ.get("CPR_DEMO") == "sysswitch" and args.screenshot:
+        # dev aid: theme stays "System"; capture, then stand in for a Windows light/dark change and let the normal poll pick it up
+        def grab(path):
+            g, scr = win.frameGeometry(), (win.screen() or app.primaryScreen()); o = scr.geometry().topLeft()
+            (scr.grabWindow(0, g.x() - o.x(), g.y() - o.y(), g.width(), g.height()) if theme.uses_mica(win) else win.grab()).save(path)
+        def flip():
+            grab(args.screenshot.replace(".png", "_before.png")); theme._SIM_DARK[0] = theme.STATE["mode"] != "dark"; theme._poll(app)
+            win.log.info("demo: system scheme changed to %s; CPR now %s", "dark" if theme._SIM_DARK[0] else "light", theme.STATE["mode"])
+        QTimer.singleShot(int((args.seconds or 6) * 500), flip)
     if os.environ.get("CPR_DEMO") == "halt":
         win.halt.show_halt(messages.explain("composer_not_empty", "destination composer is not empty (would clobber a draft)", {"a": win.nA(), "b": win.nB()},
                                             {"src": "a", "dest": "b", "copied": True, "saved": "x"}))
@@ -1008,6 +1031,9 @@ def run(args, mode, home):
             elif dlg == "target":
                 cfg = win.build_run_cfg()
                 d = TargetCheck(win, args.config, home, cfg["profile"], os.environ.get("CPR_MODE", "live"), cfg["safety"]["max_rounds"], win.stop_status, cfg)
+                if os.environ.get("CPR_ACK") == "1":       # dev aid: show the switches turned on (for the enabled-start screenshot)
+                    for t in (d.ack_untested, d.ack_stop):
+                        if not t.isHidden(): t.setChecked(True)
             elif dlg == "hud":
                 d = win.hud; d.running(); d.set_run("step", "Round 1 / 3", "Taking the source's text and pasting it into the target")
                 d.set_prompt(dict(action="paste", dest=win.nB(), title="Example target window", chars=1234, composer="Message",

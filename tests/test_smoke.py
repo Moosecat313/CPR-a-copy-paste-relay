@@ -188,7 +188,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 # ---- GUI (offscreen): every button is keyboard reachable and named; the run bar never takes focus
 from PySide6.QtCore import Qt  # noqa: E402
-from PySide6.QtWidgets import QApplication, QAbstractButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QAbstractButton, QScrollArea  # noqa: E402
 import argparse, shutil  # noqa: E402
 import gui, theme  # noqa: E402
 app = QApplication.instance() or QApplication([])
@@ -217,7 +217,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
     tk = theme.tokens()
     check("tokens.json loads with light, dark and high contrast colours", all(m in tk["color"] for m in ("light", "dark", "highContrast")))
     bad = []
-    for m in ("light", "dark", "hc"):
+    for m in ("light", "dark", "hc", "hc-white"):
+        if m == "hc-white": os.environ["CPR_HC_PREVIEW"] = "white"; m = "hc"
         cols = theme.colors_for(m)
         for grp in ("text", "ui"):
             for fg, bg, mn in tk["pairs"][grp]:
@@ -225,7 +226,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
         rb = theme.runbar_colors(m)
         for fg, bg, mn in tk["pairs"]["runBar"]:
             if theme.contrast(rb[fg], rb[bg]) < mn: bad.append((m, "runbar", fg, bg))
-    check("every text pair is at least 4.5:1 and every control edge 3:1 (light, dark, high contrast, run bar)", not bad)
+    os.environ.pop("CPR_HC_PREVIEW", None)
+    check("every text pair is at least 4.5:1 and every control edge 3:1 (light, dark, high contrast black and white, run bar)", not bad)
     if bad: print("   ", bad[:8])
     hcv = set(v.upper() for v in theme.colors_for("hc").values()); brand = {tk["brand"]["navy"].upper(), tk["brand"]["gold"].upper(), tk["brand"]["goldHi"].upper()}
     check("high contrast uses system colours only (no navy or gold)", not (hcv & brand))
@@ -241,6 +243,31 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
     theme.apply_theme(app, "hc")
     check("high contrast primary uses Highlight", w.b_start.colors()[0].name().upper() == tk["color"]["highContrastPreview"]["Highlight"].upper())
     check("run bar Stop is visible and the largest run bar button in high contrast", w.hud.b_stop.minimumHeight() >= max(b.minimumHeight() for b in w.hud.findChildren(theme.GoldButton)))
+    hl = tk["color"]["highContrastPreview"]["Highlight"].upper()
+    check("high contrast: Stop has the Highlight fill, unlike Pause and Details (N4)",
+          w.hud.b_stop.colors()[0].name().upper() == hl and w.hud.b_pause.colors()[0].name().upper() != hl and w.hud.b_show.colors()[0].name().upper() != hl)
+    w.b_pause.setEnabled(False)
+    check("high contrast: a disabled button has no fill and a GrayText edge (drawn dashed) (N6)",
+          w.b_pause.colors()[0].name().upper() == theme.T["base"].upper() and w.b_pause.colors()[1].name().upper() == theme.T["disabled"].upper())
+    sel = w.mode_btns["live"]; sel.resize(120, 40); img = sel.grab().toImage()
+    check("selected Mode chip is an outline with a check, not the filled primary (N5)",
+          sel.isChecked() and img.pixelColor(30, 20).name().upper() != hl and img.pixelColor(30, 20).name().upper() == theme.T["base"].upper())
+    for m in ("light", "dark"):
+        theme.apply_theme(app, m); img = sel.grab().toImage()
+        check(f"{m}: selected chip is not filled with the primary colour (N5)", img.pixelColor(30, 20).name().upper() != theme.T["primary"].upper())
+    theme.apply_theme(app, "hc")
+    tg = theme.Toggle("Example"); tg.setChecked(False); tg.resize(tg.sizeHint())
+    fm_ = theme.QFontMetrics(tg.font())
+    check("toggles show On / Off beside the switch (N8)", tg.on_text == "On" and tg.off_text == "Off" and tg._tx() >= 52 + fm_.horizontalAdvance("Off")
+          and theme.Toggle().sizeHint().width() >= 52 + fm_.horizontalAdvance("Off"))
+    long = "Taking the source's text and pasting it into the target window, then waiting for it to finish"
+    w.hud.l_action.resize(160, 24); w.hud.l_action.setText(long)
+    check("run bar status is cut with an ellipsis and the full text is in the tooltip (N2)",
+          w.hud.l_action.text().endswith("\u2026") and w.hud.l_action.toolTip() == long and w.hud.l_action.full_text() == long)
+    w.flash("Ready.", theme.SUCCESS); ok_ic = w.ic_status.name; w.flash("Stopping", theme.CAUTION); warn_ic = w.ic_status.name
+    w.flash("Couldn't", theme.CRITICAL); err_ic = w.ic_status.name; w.flash("Ready.", theme.SUCCESS)
+    check("the status line has an icon that follows the status (N7)", (ok_ic, warn_ic, err_ic) == ("done", "warning", "error"))
+    w.b_pause.setEnabled(True)
     # ---- themed logo (assets/logo_*.png made from relay_logo.jpg by tools/make_logo_variants.py)
     check("logo variants exist for light, dark and high contrast", all(os.path.exists(os.path.join(ROOT, "assets", f)) for f in theme.LOGO_FILES.values()))
     hc_px = theme.logo_pixmap(64, "hc").toImage(); opaque = [hc_px.pixelColor(x, y) for x in range(0, 64, 3) for y in range(0, 64, 3)]
@@ -260,7 +287,16 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
     check("theme choice is saved in config.json", json.load(open(args.config, encoding="utf-8"))["ui"].get("theme") == "dark" and theme.STATE["mode"] == "dark")
     w.cb_theme.setCurrentIndex(0)
     check("theme choice System is saved", json.load(open(args.config, encoding="utf-8"))["ui"].get("theme") == "system")
-    w.show(); w.resize(640, 480); app.processEvents()
+    w.show(); w.resize(900, 811); w.tabs.setCurrentIndex(0); app.processEvents()
+    sa = w.tabs.widget(0); vp = sa.viewport(); rb_ = w.s_rounds.mapTo(vp, w.s_rounds.rect().bottomLeft())
+    check("Max rounds is above the fold at the default 900 x 811 size (N1)", 0 <= rb_.y() <= vp.height())
+    import dialogs  # noqa: E402
+    tc = dialogs.TargetCheck(w, args.config, home, w.profile, "live", 3, (True, ""), w.build_run_cfg())
+    tc.resize(640, 480); tc.show(); app.processEvents()
+    ins = [p_ for p_ in tc.findChildren(QScrollArea) if p_.isAncestorOf(tc.ack_untested)]
+    check("Target check: the untested-profile switch is pinned with the warning, not inside the scroll area (N3)",
+          not ins and not tc.ack_untested.isHidden() and tc.rect().contains(tc.ack_untested.mapTo(tc, tc.ack_untested.rect().bottomRight())))
+    tc.reject(); w.resize(640, 480); app.processEvents()
     vis = all(w.rect().contains(b.mapTo(w, b.rect().bottomRight())) and b.isVisible() for b in (w.b_start, w.b_stop))
     check("Start and Stop stay visible at the minimum size 640 x 480", w.minimumWidth() == 640 and w.minimumHeight() == 480 and vis)
     hexes = {f: re.findall(r"#[0-9A-Fa-f]{6}\b", open(os.path.join(ROOT, f), encoding="utf-8").read()) for f in ("gui.py", "dialogs.py", "hud.py")}

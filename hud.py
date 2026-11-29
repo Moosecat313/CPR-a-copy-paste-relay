@@ -62,7 +62,7 @@ class RunHud(QWidget):
         self.logo.setAccessibleName("Show the CPR window"); self.logo.clicked.connect(self.show_main.emit); top.addWidget(self.logo, 0, Qt.AlignVCenter)
         self.badge = Badge(brand=True); top.addWidget(self.badge)
         self.l_round = lab("", "small", MUTED); top.addWidget(self.l_round)
-        self.l_action = lab("", "body", TEXT); self.l_action.setMinimumWidth(160); top.addWidget(self.l_action, 1)
+        self.l_action = theme.ElideLabel("", "body", TEXT); top.addWidget(self.l_action, 1)     # cut with … (full text in the tooltip)
         self.b_pause = GoldButton("\u275a\u275a  Pause", False, 96, 36, brand=True)
         self.b_stop = GoldButton("\u25a0  Stop", False, 128, 44, kind="danger", brand=True)       # the largest target on the bar, in every theme
         self.b_show = GoldButton("Details", False, 80, 36, brand=True); self.b_close = GoldButton("\u2715", False, 36, 36, tip="Hide the run bar", brand=True)
@@ -90,7 +90,7 @@ class RunHud(QWidget):
     # ---- state
     def set_run(self, mode, round_text, action, paused=False, running=True):
         self._mode = mode; self.badge.set_mode(mode); self.l_round.setText(round_text)
-        fm = self.l_action.fontMetrics(); self.l_action.setText(fm.elidedText(action, Qt.ElideRight, max(self.l_action.width(), 180))); self.l_action.setToolTip(action)
+        self.l_action.setText(action)
         self.b_pause.setText("\u25b6  Resume" if paused else "\u275a\u275a  Pause")
         self.b_pause.setVisible(running); self.b_stop.setVisible(running); self.b_close.setVisible(not running)
 
