@@ -1,0 +1,4 @@
+# Fake key used as a test fixture for the secrets check (tests/test_smoke.py); not a real secret.
+fde2280571a854cce4e8cfac8835820ff7ad431d:tests/test_smoke.py:generic-api-key:178
+fde2280571a854cce4e8cfac8835820ff7ad431d:tests/test_smoke.py:generic-api-key:181
+fde2280571a854cce4e8cfac8835820ff7ad431d:tests/test_smoke.py:generic-api-key:186
