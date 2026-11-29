@@ -11,7 +11,7 @@ from theme import (CAUTION, MUTED, RB, STATE, STATUS_BG, TEXT, GoldButton, annou
 import hotkeys
 
 # mode -> (status role in the main window, icon, word). The run bar draws the same badge in gold on navy.
-BADGE = {"live": ("caution", "dot", "Live"), "step": ("info", "hand", "Step"), "dry-run": ("neutral", "eye", "Dry-run")}
+BADGE = {"live": ("caution", "dot", "Live"), "step": ("info", "step", "Step"), "dry-run": ("neutral", "eye", "Dry-run")}
 
 
 class Badge(QWidget):
@@ -62,7 +62,7 @@ class RunHud(QWidget):
         self.l_round = lab("", "small", MUTED); top.addWidget(self.l_round)
         self.l_action = lab("", "body", TEXT); self.l_action.setMinimumWidth(160); top.addWidget(self.l_action, 1)
         self.b_pause = GoldButton("\u275a\u275a  Pause", False, 96, 36, brand=True)
-        self.b_stop = GoldButton("\u25a0  Stop", False, 112, 40, kind="danger", brand=True)       # the largest target on the bar, in every theme
+        self.b_stop = GoldButton("\u25a0  Stop", False, 128, 44, kind="danger", brand=True)       # the largest target on the bar, in every theme
         self.b_show = GoldButton("Details", False, 80, 36, brand=True); self.b_close = GoldButton("\u2715", False, 36, 36, tip="Hide the run bar", brand=True)
         self.b_close.setAccessibleName("Hide the run bar")
         for b in (self.b_pause, self.b_stop, self.b_show, self.b_close):

@@ -218,11 +218,11 @@ class SideView(Card):
             self.l_prev.setText(f"(nothing to take right now: {d['how']})"); self.l_prev_h.setText("Next text it would take"); self.l_checks.setText("")
 
 
-class RehearsalView(QWidget):
+class RehearsalView(theme.Responsive):
+    """Both sides of a read-only check, side by side (one under the other in a narrow window)."""
     def __init__(self, names):
-        super().__init__(); h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(12)
-        self.sides = {r: SideView(r, names.get(r, r)) for r in ("a", "b")}
-        for r in ("a", "b"): h.addWidget(self.sides[r], 1)
+        sides = {r: SideView(r, names.get(r, r)) for r in ("a", "b")}
+        super().__init__([(sides["a"], 1), (sides["b"], 1)], 560, 8); self.sides = sides
 
     def show_data(self, reh):
         for r in ("a", "b"): self.sides[r].show_data((reh or {}).get(r))
@@ -472,7 +472,7 @@ class TargetCheck(Dlg):
         self.choosers = {}
         for r in ("a", "b"):
             row = QHBoxLayout(); l = lab(f"{profile[r]['name']} ({r.upper()}):", "small", MUTED); row.addWidget(l)
-            cbx = QComboBox(); cbx.setAccessibleName(f"{SIDE[r]} window"); cbx.setMinimumWidth(240); cbx.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); cbx.setMinimumContentsLength(20); l.setBuddy(cbx); row.addWidget(cbx, 1)
+            cbx = QComboBox(); cbx.setAccessibleName(f"{SIDE[r]} window"); cbx.setMinimumWidth(int(160 * theme.SCALE[0])); cbx.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); cbx.setMinimumContentsLength(20); l.setBuddy(cbx); row.addWidget(cbx, 1)
             sb = GoldButton("Show on screen", False, 140, 32, tip="Outline this window on screen"); sb.clicked.connect(lambda _=False, rr=r: self.outline(rr)); row.addWidget(sb)
             hv.addLayout(row); self.choosers[r] = cbx; cbx.currentIndexChanged.connect(self.validate)
         self.view = RehearsalView({"a": profile["a"]["name"], "b": profile["b"]["name"]}); hv.addWidget(self.view)

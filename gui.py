@@ -53,9 +53,10 @@ class Panel(Card):
     def show_look(self, d, has_stop_text=False, running=False):
         set_role(self.l3, MUTED)
         if not d:
-            self.pill.set_state("idle"); self.title.setText("Not watching. Start a Dry-run to look at this window."); self.l1.setText(""); self.l2.setText("")
+            self.pill.set_state("idle"); self.title.setFont(type_font("caption")); self.title.setText("Not watching. Start a Dry-run to look at this window."); self.l1.setText(""); self.l2.setText("")
             self.l3.setText(""); self.asof.setText(""); return
         st = d["state"]; self.pill.set_state(st)
+        self.title.setFont(type_font("mono" if d.get("title") else "caption"))
         elide(self.title, d.get("title") or d.get("error") or "window not found", self.width() - 40)
         n = d.get("n", 1)
         self.l1.setText("" if st == "not_found" else (f"\u26a0 {n} windows match \u2014 you'll be asked which one" if n > 1 else "1 matching window"))
@@ -234,7 +235,7 @@ class Window(QWidget):
     def _relay_page(self, mode):
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(4, 6, 10, 6); v.setSpacing(8)
         pr = QHBoxLayout(); pr.setSpacing(8)
-        self.cb_profile = QComboBox(); self.cb_profile.setMinimumWidth(220); self.cb_profile.setAccessibleName("Profile")
+        self.cb_profile = QComboBox(); self.cb_profile.setMinimumWidth(int(120 * theme.SCALE[0])); self.cb_profile.setAccessibleName("Profile")
         pr.addWidget(lab("P&rofile", "h2", TEXT, buddy=self.cb_profile)); pr.addWidget(self.cb_profile, 1)
         self.b_new, self.b_edit = GoldButton("&New\u2026", False, 72, 32), GoldButton("&Edit\u2026", False, 72, 32)
         self.b_manage = GoldButton("Manage \u25be", False, 96, 32); self.b_manage.setAccessibleName("Manage profiles")
@@ -252,9 +253,8 @@ class Window(QWidget):
         self.b_new.clicked.connect(self.new_profile); self.b_edit.clicked.connect(self.edit_profile)
         self.l_desc = lab("", "small", MUTED, wrap=True); v.addWidget(self.l_desc)
         self.halt = HaltCard(); self.halt.hide(); self.halt.action.connect(self.halt_action); v.addWidget(self.halt)
-        row = QHBoxLayout(); row.setSpacing(8)
         self.p_a, self.p_b = Panel("a"), Panel("b")
-        row.addWidget(self.p_a); row.addWidget(self.p_b); v.addLayout(row)
+        v.addWidget(theme.Responsive([(self.p_a, 1), (self.p_b, 1)], 600))
         self.reh_card = Card(); rl = QVBoxLayout(self.reh_card); rl.setContentsMargins(16, 12, 16, 12); rl.setSpacing(4)
         rl.addWidget(lab("Dry-run result: what the next transfer would take (nothing was sent)", "h2", TEXT))
         self.reh_lines = lab("", "small", TEXT, wrap=True); self.reh_lines.setTextInteractionFlags(Qt.TextSelectableByMouse); rl.addWidget(self.reh_lines)
@@ -262,17 +262,17 @@ class Window(QWidget):
         v.addWidget(section_header("Loop")); self.steps = Steps(); v.addWidget(self.steps)
         self.l_phase = lab("Idle", "body", TEXT, wrap=True); self.l_phase.setAccessibleName("Current step"); v.addWidget(self.l_phase)
         v.addWidget(section_header("Run"))
-        mr = QHBoxLayout(); mr.setSpacing(8); mr.addWidget(lab("Mode", "body", MUTED))
+        mr = QHBoxLayout(); mr.setSpacing(8); mr.addWidget(lab("Mode", "body", MUTED)); sr_ = QHBoxLayout(); sr_.setSpacing(8)
         self.mode_btns = {}
         for key, txt, tip in (("dry-run", "Dry-run", "Read-only: nothing is clicked, copied, pasted or typed"),
                               ("step", "Step", "Real actions; you confirm every paste and every Enter"),
                               ("live", "Live", "Fully automatic until the round limit or Stop")):
             b = SegButton(txt, 96, tip); b.group = "mode"; b.setChecked(key == mode); b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.mode_btns[key] = b; mr.addWidget(b)
-        mr.addSpacing(16); mr.addWidget(lab("Start with", "body", MUTED))
+        sr_.addWidget(lab("Start with", "body", MUTED))
         self.start_btns = {}
         for key, tip in (("a", "Begin by waiting for the source to finish"), ("b", "Begin by waiting for the target (its reply goes back to the source first)")):
-            b = SegButton("-", 100, tip); b.group = "start"; b.clicked.connect(lambda _=False, k=key: self.set_start(k)); self.start_btns[key] = b; mr.addWidget(b)
-        mr.addStretch(); v.addLayout(mr)
+            b = SegButton("-", 100, tip); b.group = "start"; b.clicked.connect(lambda _=False, k=key: self.set_start(k)); self.start_btns[key] = b; sr_.addWidget(b)
+        mr.addStretch(); sr_.addStretch(); v.addWidget(theme.Responsive([(mr, 0), (sr_, 1)], 640, 16))
         self.l_modehint = lab("", "small", MUTED, wrap=True); v.addWidget(self.l_modehint)
         rr = QHBoxLayout(); self.s_rounds = NumberBox(1, 500, self.args.max_rounds or self.cfg["safety"]["max_rounds"], 1, 0, "", "Max rounds")
         rr.addWidget(lab("Max &rounds", "body", MUTED, buddy=self.s_rounds)); rr.addWidget(self.s_rounds); rr.addSpacing(16)
@@ -990,7 +990,12 @@ def run(args, mode, home):
     if os.path.exists(ico): app.setWindowIcon(QIcon(ico))
     if not args.screenshot and not single_instance(home):
         return 0
-    win = Window(args, mode, home); win.show(); theme.window_chrome(win, mica=win.testAttribute(Qt.WA_TranslucentBackground))
+    win = Window(args, mode, home)
+    if args.screenshot:     # dev aid: keep the window on top (and away from the screen edge) so a screen capture shows only CPR
+        win.setWindowFlag(Qt.WindowStaysOnTopHint, True); win.move(160, 80)
+    win.show(); theme.window_chrome(win, mica=win.testAttribute(Qt.WA_TranslucentBackground))
+    win.log.info("theme: %s (setting %s), window backdrop: %s, animations: %s", theme.STATE["mode"], theme.STATE["setting"],
+                 "Mica" if theme.uses_mica(win) else "solid", "on" if theme.motion_on() else "off")
     tab = int(os.environ.get("CPR_TAB", "0"))  # dev aids for screenshots
     if tab: win.tabs.setCurrentIndex(tab)
     size = os.environ.get("CPR_SIZE", "")
@@ -1015,6 +1020,8 @@ def run(args, mode, home):
             else:
                 ro = os.environ.get("CPR_ROLE", "b"); f = detect.find_window(win.profile[ro]["window"])
                 d = ProbeDialog(win, f[0], f[1], win.profile[ro])
+            ds = os.environ.get("CPR_DLG_SIZE", "")
+            if "x" in ds: d.setMinimumSize(0, 0); d.resize(*[int(x) for x in ds.split("x")])
             d.show()
             QTimer.singleShot(int(float(os.environ.get("CPR_DIALOG_WAIT", "4")) * 1000), lambda: (d.grab().save(args.screenshot.replace(".png", f"_{dlg}.png")), d.close()))
         QTimer.singleShot(300, open_dlg)

@@ -250,7 +250,7 @@ GLYPHS = {"play": ("\ue768", "\u25b6"), "stop": ("\ue71a", "\u25a0"), "pause": (
           "shield": ("\uea18", "\u25c8"), "eye": ("\ue7b3", "\u25c9"), "color": ("\ue790", "\u25d0"), "font": ("\ue8d2", "A"),
           "edit": ("\ue70f", "\u270e"), "add": ("\ue710", "+"), "window": ("\ue737", "\u25a1"), "lock": ("\ue72e", "\u25a3"),
           "tools": ("\ue90f", "\u2692"), "down": ("\ue70d", "\u25be"), "dot": ("\ue91f", "\u25cf"), "reset": ("\ue777", "\u21ba"),
-          "motion": ("\ue916", "\u25b7"), "send": ("\ue724", "\u27a4"), "hand": ("\ue768", "\u270b")}
+          "motion": ("\ue916", "\u25b7"), "send": ("\ue724", "\u27a4"), "step": ("\ue72a", "\u00bb")}
 _ICON_FAMILY = [None]
 
 
@@ -723,6 +723,26 @@ class SettingsCard(QFrame):
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         path = rounded(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 4); p.fillPath(path, qc("card")); p.setPen(QPen(qc("stroke"), 1)); p.drawPath(path)
+
+
+class Responsive(QWidget):
+    """Lays its parts out side by side, or one under the other when narrower than `below` px (keeps 640 px windows usable)."""
+    def __init__(self, parts, below=600, spacing=8):
+        super().__init__(); self.below = below
+        self.box = QBoxLayout(QBoxLayout.LeftToRight, self); self.box.setContentsMargins(0, 0, 0, 0); self.box.setSpacing(spacing)
+        for p_, st in parts:
+            if isinstance(p_, QWidget): self.box.addWidget(p_, st)
+            else: self.box.addLayout(p_, st)
+        self._narrow = None
+
+    def resizeEvent(self, e):
+        narrow = self.width() < int(self.below * SCALE[0])
+        if narrow != self._narrow:
+            self._narrow = narrow; self.box.setDirection(QBoxLayout.TopToBottom if narrow else QBoxLayout.LeftToRight)
+        super().resizeEvent(e)
+
+    def minimumSizeHint(self):
+        s = super().minimumSizeHint(); return QSize(min(s.width(), 200), s.height())
 
 
 def section_header(text):
