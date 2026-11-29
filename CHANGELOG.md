@@ -1,10 +1,10 @@
 # Changelog
 
-All notable changes to CPR — Copy-Paste Relay are documented here. Only the latest release (0.5.0) is published; older entries are kept as history. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to CPR — Copy-Paste Relay are documented here. Only the latest release (0.6.0) is published; older entries are kept as history. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.6.0] - not yet released
+## [0.6.0] - 2026-11-28
 
 A look-and-feel release: CPR now follows the house style for small Windows utilities. It looks like a native Windows 11 app, follows the Windows light / dark mode and high contrast, and works in a 640 × 480 window. The relay engine is unchanged.
 
@@ -184,6 +184,7 @@ A usability and safety release, based on a full UX review. The headline: CPR now
 - Windows OCR on the banner strip above the button.
 - Config file, F8 / F9 hotkeys and a timestamped log at `logs/relay.log`.
 
-[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.5.0
 [0.4.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.4.1
