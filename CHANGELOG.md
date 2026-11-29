@@ -28,6 +28,7 @@ A look-and-feel release: CPR now follows the house style for small Windows utili
   - the theme choice persists
   - Start and Stop stay visible at 640 × 480
   - no colour values in `gui.py`, `dialogs.py` or `hud.py`
+  - the review polish: Max rounds above the fold at 900 × 811, the run-bar status ellipsis, the pinned Target check switch, the high contrast Stop and disabled buttons, outline chips, the status icon and On / Off text; high contrast White passes the contrast pairs too
   - the logo: one text-coloured colour in high contrast, transparent corners, the right variant per mode and on the run bar, a live swap in the header
 
 ### Changed
@@ -62,6 +63,15 @@ A look-and-feel release: CPR now follows the house style for small Windows utili
   - The mode badge reads *Live* / *Step* / *Dry-run* with an icon.
 - Previews of the text to send (Target check, profile editor test, run bar) are boxed mono text in theme colours.
 - The stop-key warning is now an inline warning bar.
+- **Polish from the UX review:**
+  - The Run settings (Mode, Start with, Max rounds) now come right after the two window cards, so they are above the fold at the default window size; Loop follows.
+  - The run bar's status line is cut with "…" instead of mid-word, with the full sentence in its tooltip.
+  - In the Target check, the untested-profile and Stop button switches sit just above the buttons, next to the *To start: …* line, so they are visible at 640 × 480.
+  - High contrast: **Stop** has the Highlight fill and a thicker edge, so it differs from Pause and Details; disabled buttons have no fill and a dashed GrayText edge.
+  - The chosen Mode and Start with options are an outline with a check and an accent bar, not a filled button; Start is the only filled button.
+  - The status line under Start has an icon (done, warning, error or info) as well as colour and words.
+  - Switches show **On** / **Off** beside them, like Windows settings.
+  - The title bar and Mica tint follow a live theme switch straight away.
 
 ### Removed
 - Hard-coded colours in the GUI code, and the glass sheen on buttons and in-page cards.

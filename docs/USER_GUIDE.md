@@ -99,9 +99,9 @@ Before every Step or Live run (also from a shortcut with `--autostart`), the Tar
 - the message box it will use, and whether it is empty;
 - a **preview of the next text** and the checks that apply to it;
 - the mode, rounds, saving and clipboard settings, the stop key, and whether Live waits for you;
-- switches you must turn on to start a Live run with an untested profile, or when the stop key isn't available.
+- switches you must turn on to start a Live run with an untested profile, or when the stop key isn't available. They sit just above the buttons, next to the *To start: …* line that asks for them, so they are visible even in a small window.
 
-**Cancel** is the default button. The start button names the action: **Start Step run** or **Start Live** (red). CPR then sticks to the windows you confirmed: if one closes, its title stops matching, or it belongs to another program, the run stops with *The window changed* or *The window was closed*.
+**Cancel** is the default button. The start button names the action: **Start Step run** or **Start Live**. CPR then sticks to the windows you confirmed: if one closes, its title stops matching, or it belongs to another program, the run stops with *The window changed* or *The window was closed*.
 
 A Live run started from a shortcut counts down for 5 seconds (Settings › Safety) on the run bar with a **Cancel** button before the first action.
 
@@ -135,11 +135,12 @@ When you press Stop, the report says whether anything was pasted or sent before 
 Keys are registered only while they are needed, so they don't steal F7–F9 from other programs the rest of the time. CPR checks that Windows really gave it each key. If another program already uses the stop key, CPR shows a warning, the Target check asks you to acknowledge it, and the run bar's Stop button is your stop. Change keys in **Settings › Hotkeys** (for example `Ctrl+Alt+F9`; a single letter is not allowed) and press **Test the stop key**.
 
 ## Keyboard and accessibility
+- Switches show **On** or **Off** beside them, like Windows settings.
 - Every button, switch and field is reachable with **Tab** and shows a focus ring (a 2-pixel ring in the text colour with a thin inner ring). Mode buttons move with the arrow keys.
 - **Alt + underlined letter** activates a control (for example Alt+P for the profile list); **Ctrl+Enter** starts; **Esc** cancels a dialog; **F1** opens help.
 - Controls have names and descriptions for screen readers, and status changes (stopped, waiting for you, finished) are announced.
 - **Settings › Display › Text size** makes all text larger (100–150%). Dialogs can be resized and always fit on the screen.
-- **High contrast:** when Windows high contrast is on, CPR uses your Windows high-contrast colours everywhere, including the run bar, and switches as soon as you turn it on or off. States are always shown with an icon and a word, never by colour alone.
+- **High contrast:** when Windows high contrast is on, CPR uses your Windows high-contrast colours everywhere, including the run bar, and switches as soon as you turn it on or off. States are always shown with an icon and a word, never by colour alone. **Stop** has the Highlight fill so it stands out from Pause and Details, and unavailable buttons have a dashed edge so they don't look clickable.
 - **Reduce animations** (Settings › Display) turns off CPR's short fades; they are also off when *Animation effects* is off in Windows.
 
 ## Safety checks
