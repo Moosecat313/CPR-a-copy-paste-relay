@@ -1093,6 +1093,8 @@ def window_chrome(win, mica=False):
             class MARGINS(ctypes.Structure):
                 _fields_ = [("l", ctypes.c_int), ("r", ctypes.c_int), ("t", ctypes.c_int), ("b", ctypes.c_int)]
             dwm.DwmExtendFrameIntoClientArea(hwnd, ctypes.byref(MARGINS(-1, -1, -1, -1)))
+        if win.isVisible():     # redraw the frame now, so a live theme switch also recolours the title bar and the Mica tint
+            ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020)   # NOSIZE|NOMOVE|NOZORDER|NOACTIVATE|FRAMECHANGED
         win.update()
     except Exception:
         pass
