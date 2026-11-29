@@ -1,6 +1,6 @@
 # CPR threat model
 
-Method: STRIDE per element, for v0.4.x. Reviewed 2026-11.
+Method: STRIDE per element, for v0.6.x. Reviewed 2026-11 (0.6.0 changed only the look: themes, high contrast and the themed logo; no new inputs, outputs or permissions).
 
 ## 1. System overview
 CPR is a single-user Windows desktop app. It reads two chosen windows through UI Automation, and when the source window is finished it copies the source's last reply and pastes it into the target window's message box, pressing Enter (and, in a two-way profile, does the same in the other direction). It has no server component and makes no network connections. It runs with the signed-in user's normal rights.
@@ -62,7 +62,7 @@ flowchart LR
 ### Information disclosure
 | Threat | Mitigation |
 |---|---|
-| Relayed text or window titles leak through logs, round files, profiles or screenshots | Everything stays local; `logs\`, round files, `state.json`, `*.log`, private `my_*.json` profiles and the exe are git-ignored; issue templates, SECURITY.md and the docs say never to post them; repository screenshots show only the CPR window with the example profile; CI runs a gitleaks scan over the full history. |
+| Relayed text or window titles leak through logs, round files, profiles or screenshots | Everything stays local; `logs\`, round files, `state.json`, `*.log`, private `my_*.json` profiles and the exe are git-ignored; issue templates, SECURITY.md and the docs say never to post them; repository screenshots show only CPR windows with the example profile and empty example windows; CI runs a gitleaks scan over the full history. |
 | Sending text to the wrong app | See Spoofing; the Target check, window pinning and the ambiguity halt; the must-match patterns and the stop-text hard stop. |
 | Secrets in the relayed text are forwarded | The secret check stops text that looks like a private key, password or token assignment, access key or card number; *Allow this text once* is a deliberate per-text exception. |
 | The clipboard retains or syncs the last relayed text | The user's clipboard text is remembered and **restored** after each transfer (otherwise the clipboard is emptied); relayed text carries the formats that exclude it from clipboard history, cloud clipboard and clipboard monitors. Images and files on the clipboard are not restored (residual risks). |

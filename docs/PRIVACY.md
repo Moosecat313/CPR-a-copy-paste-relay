@@ -20,12 +20,13 @@
 - **Screen pixels of the two chosen windows** (`PrintWindow`, in memory only) when the profile uses the blue-button check or OCR. Images are not saved, except the reference crops that you deliberately capture with `capture_refs.py` into `refs\`.
 - **Text recognition:** if enabled, the Windows OCR engine on this PC reads a strip of the window image. It runs locally.
 - **The clipboard:** before a transfer CPR remembers the text on the clipboard. After pressing a Copy button it reads the clipboard to get the text; when pasting, it writes the relay text to the clipboard together with the Windows formats that exclude it from **clipboard history**, **cloud clipboard** sync and **clipboard monitors** (`hide_from_clipboard_history`). When the transfer ends, successfully or not, your earlier text is put back (`restore_clipboard`); if the clipboard held no text (nothing, or an image or files, which CPR can't put back) it is emptied so the relayed text doesn't linger. The remembered text stays in memory only.
+- **Windows appearance settings:** whether Windows uses light or dark mode for apps and for the taskbar, high contrast and its colours, and the animation setting, so CPR can follow your theme. These are only read, never changed.
 - **Keyboard and mouse idle time:** in Live mode CPR asks Windows how long ago you last used the keyboard or mouse (`GetLastInputInfo`), only to wait until you're done. Nothing about your input is recorded.
 
 ## What CPR writes (all under the folder that holds `config.json`)
 | File | Content | Sensitive? |
 |---|---|---|
-| `config.json` | General settings only | No |
+| `config.json` | General settings, the app theme, the window position and the last profile used | No |
 | `profiles\*.json` | Window title patterns, program names, message-box names, regexes | Possibly: titles can name documents or conversations |
 | `logs\relay.log` (+ up to 3 rotated files) | Timestamped actions, window titles, state changes, character counts; **the first line (up to 100 characters) of each relayed message only if `log_text_preview` is on** (off by default) | Yes (titles) |
 | `logs\rounds\*.txt` | The **full text** of each relayed message, if `save_full_text` is on (default on, so you can check what was sent) | Yes |
@@ -47,7 +48,7 @@
 Only what CPR types and pastes into the **target window you chose**: the relayed text. What that app then does with it (including sending it over a network) is governed by that app, not CPR. Choose your pairing accordingly.
 
 ## Repository and releases
-The repository ignores `logs\`, round files, `state.json`, `*.log`, `my_*.json` profiles, screenshots folders and the built exe, and CI scans the full git history for secrets. The screenshots in `docs\screenshots\` show only the CPR window with the example profile. If you contribute, never commit logs, round texts, private profiles or screenshots of real conversations.
+The repository ignores `logs\`, round files, `state.json`, `*.log`, `my_*.json` profiles, screenshots folders and the built exe, and CI scans the full git history for secrets. The screenshots in `docs\screenshots\` show only CPR windows with the example profile (the Target check is pointed at two empty example windows); they contain no text from other apps and no personal paths. If you contribute, never commit logs, round texts, private profiles or screenshots of real conversations.
 
 ## Sharing logs for support
 Use **Copy log for sharing** on the Log tab: it copies the log with window titles and quoted text replaced by placeholders. Read it before posting. Never attach `logs\rounds\*.txt` or `my_relay.json`.

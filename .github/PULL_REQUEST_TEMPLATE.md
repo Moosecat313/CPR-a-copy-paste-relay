@@ -5,11 +5,11 @@ What does this change and why?
 - 
 
 ## Testing
-- [ ] `python -m compileall -q .` and `python -m pyflakes relay.py gui.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py tests` are clean
-- [ ] `python tests/test_smoke.py` passes
+- [ ] `python -m compileall -q .` and `python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py hotkeys.py guards.py messages.py version.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py tests` are clean
+- [ ] `python tests/test_smoke.py` and `python tests/check_links.py` pass
 - [ ] `python selftest.py` passes (fake windows only) for changes to the relay, UI Automation or guards
 - [ ] App launches; tried the change in **Dry-run** (and **Step** with *Max rounds* 1 for anything that copies, pastes or sends)
-- [ ] Screenshots attached for UI changes (the CPR window only, example profile)
+- [ ] Screenshots attached for UI changes (the CPR window only, example profile; Light, Dark and high contrast if the look changed)
 
 ## Checklist
 - [ ] No logs, `logs\rounds\` texts, `state.json`, `my_relay.json`, screenshots of real conversations, the built exe, or other private data committed

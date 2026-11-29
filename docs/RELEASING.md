@@ -1,7 +1,7 @@
 # Releasing
 
 1. Update `CHANGELOG.md`: move the *Unreleased* entries under a new `## [x.y.z] - YYYY-MM-DD` heading and add the compare links at the bottom. CI reads the version for the zip name from the first numbered heading. Set the same version in `version.py` (shown in About and `--version`); the smoke tests fail if the two differ.
-2. Update the download links in `README.md` (the release tag and the `CopyPasteRelay-x.y.z.zip` name) and the supported version in `SECURITY.md`.
+2. Update the download links in `README.md` (the release tag and the `CopyPasteRelay-x.y.z.zip` name), the supported version in `SECURITY.md`, and the screenshots in `docs\screenshots\` if the look changed (CPR windows and example windows only).
 3. Push to `main` and wait for **CI** and **CodeQL** to pass.
 4. Download the `CopyPasteRelay-win-x64` artifact from the CI run. It contains:
    - `CopyPasteRelay-<version>.zip` – the exe plus `config.json`, `profiles\default_two_way.json`, `refs\*.png` and `README.md`,
@@ -11,7 +11,7 @@
    CI fails the build if the zip contains a `logs` or `rounds` folder, `state.json`, a private `my_*.json` profile, a `.log` or a `.pdb`.
 5. Optionally unzip it on a Windows PC, run `CopyPasteRelay.exe` (it must open in **Dry-run** with the example profile) and run the live self-test from source (`python selftest.py`) with fake windows only.
 6. Create the tag and GitHub release, attach the files and paste the SHA-256 sums into the release notes using the template below.
-   Only the latest release is published: after the new release is verified, delete the previous release and its tag (`gh release delete <old> --cleanup-tag`) and point README links at the new version.
+   Only the latest release is published: after the new release is verified, delete the previous release and its tag (`gh release delete <old> --cleanup-tag`), point README links at the new version, and change the old version's link at the bottom of `CHANGELOG.md` from the release page to a commit link (a `compare/<sha>...<sha>` or `tree/<sha>` URL), so it doesn't 404.
 
 ## Release notes template
 ````markdown

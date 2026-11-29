@@ -1,8 +1,13 @@
 # Changelog
 
-All notable changes to CPR — Copy-Paste Relay are documented here. Only the latest release (0.6.0) is published; older entries are kept as history. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to CPR — Copy-Paste Relay are documented here. Only the latest release (0.6.0) is published; older entries are kept as history, and their links point at the source code of that version. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
+
+### Documentation
+- README, user guide, privacy, threat model, security, contributing, releasing and the issue / pull request templates checked against 0.6.0: run bar Step prompt buttons (*Paste* / *Send*), Relay tab and dock layout, the ⋯ menu, editor tabs, the Display settings section, the themed logo, hotkey rules and every command-line flag (including `--screenshot`).
+- New screenshots from 0.6.0: Light, Dark and high contrast, Settings, Display settings, Target check, run bar, profile editor and the logo variants.
+- Changelog links for the unpublished 0.5.0 and 0.4.1 releases now point at the source history instead of deleted release pages.
 
 ## [0.6.0] - 2026-11-28
 
@@ -186,5 +191,5 @@ A usability and safety release, based on a full UX review. The headline: CPR now
 
 [Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.6.0...HEAD
 [0.6.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.6.0
-[0.5.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.5.0
-[0.4.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.4.1
+[0.5.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/a96179725f14ed618132c9afd15b04d5a7802cc2...3befbcf31df06723afa735acb595b4f7f3301c37
+[0.4.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/a96179725f14ed618132c9afd15b04d5a7802cc2

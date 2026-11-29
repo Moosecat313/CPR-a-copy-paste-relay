@@ -21,10 +21,11 @@ A clear description of the problem.
 - Windows version: 
 - Running from: exe / `python relay.py`
 - Mode: Dry-run / Step / Live
+- App theme: System / Light / Dark, and whether Windows high contrast is on:
 - Profile: copy mode (`after_label` / `last_button` / `last_text`) and done detection (`pixel` / `text_stable`): 
 
 **Log**
-Paste the relevant lines from the Log tab or `logs\relay.log`. Check them first: they contain window titles and the first line of relayed messages, so remove anything private.
+Paste the relevant lines from the Log tab or `logs\relay.log`. Check them first: they contain window titles (and the first line of each relayed message if you turned that on), so remove anything private. **Copy log for sharing** on the Log tab hides titles and text for you.
 
 > ⚠️ Never post conversation text, `logs\rounds\*.txt`, or your private `my_relay.json`. Report security problems privately (see SECURITY.md), not here.
 

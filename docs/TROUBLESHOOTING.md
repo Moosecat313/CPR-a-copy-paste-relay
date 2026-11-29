@@ -18,7 +18,7 @@ If the answer is not here, see [USER_GUIDE.md](USER_GUIDE.md) or open an [issue]
 ## Windows
 | Halt report title | Cause | What to do |
 |---|---|---|
-| **Window not found** (panel shows *not found*) | No visible window matches the profile's window pattern and program | Open the window and keep it on screen, not minimised. **Edit… → Pick window…** refills the pattern; the line under it must say *matches 1 window*. Some browser windows use only the active tab as title, so bring that tab to the front. |
+| **Window not found** (panel shows *not found*) | No visible window matches the profile's window pattern and program | Open the window and keep it on screen, not minimised. **Edit… → Pick window…** refills the pattern; the line under it must say *Matches 1 window*. Some browser windows use only the active tab as title, so bring that tab to the front. |
 | **More than one window matches** | Two or more open windows fit the pattern, and Step / Live never guess | Choose the right window in the Target check (**Choose the window**), or make the pattern more specific (more of the title, or set the program). |
 | **The window changed** | The window you confirmed now has a title that no longer matches, or belongs to another program | Check the window, then Start again; the Target check lets you confirm it anew. |
 | **The window was closed** | A confirmed window closed during the run | Open it again and press Start. |

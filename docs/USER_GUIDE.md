@@ -60,19 +60,21 @@ The first time CPR opens (and whenever you choose **⋯ › Setup guide**), a fi
 You can skip the guide and use **New…** on the Relay tab instead. The shipped **Two-way relay (example)** profile uses placeholder window titles (`Source App`, `Target App`), so both panels show *not found* until you edit it.
 
 ## The main window
-- **Header:** the CPR logo (it follows the theme: navy in Light, gold on navy in Dark, your text colour in high contrast), the mode badge (*Dry-run* / *Step* / *Live*, each with an icon), **Help** (F1) and the **⋯** menu (setup guide, open logs folder, open profiles folder, About). If the stop key isn't available a warning bar appears here.
-- **Relay tab:** the profile row (**New…**, **Edit…**, **Manage ▾**), the profile's *Tested* tag, the halt report (when CPR has stopped), one panel per window (state, the window title, whether its message box is empty, and the time it was last looked at), the Dry-run result, the loop steps, and the run options (mode, start with, max rounds, the checks in force, the last text sent).
+- **Header:** the CPR logo (it follows the theme: navy in Light, gold on navy in Dark, your text colour in high contrast), the mode badge (*Dry-run* / *Step* / *Live*, each with an icon), **Help** (F1) and the **⋯** menu (open logs folder, open `config.json`, open profiles folder, setup guide, About CPR). If the stop key isn't available a warning bar appears here.
+- **Relay tab:** the profile row (**New…**, **Edit…**, **Manage ▾**), the profile's *Tested* tag and description, the halt report (when CPR has stopped), one panel per window (state, the window title, whether its message box is empty, and the time it was last looked at), the Dry-run result, **Run** (mode, start with, max rounds) and **Loop** (the four steps, the current step, the checks in force, and the last text sent with **Open** and **Folder**).
 - **Settings tab:** see [Settings](#settings). A dot on the tab means there are unsaved changes.
 - **Log tab:** everything CPR did. Window titles and text are hidden unless you switch on *Show window titles and text*; **Copy log for sharing** always copies the hidden version.
-- **Control dock (always visible):** **Start …** (the label names the mode, for example *Start Step run*), **Stop**, **Pause** and **Confirm**, with a status line and the current keys. Start is the highlighted button while CPR is idle; while a run is active, Stop is the red one.
+- **Control dock (always visible):** the *Rounds* and *Current wait* meters, **Start …** (the label names the mode, for example *Start Step run*), **Stop**, **Pause** and **Confirm**, with a status line and the current keys. Start is the highlighted button while CPR is idle; while a run is active, Stop is the red one (in high contrast it has the Highlight fill instead).
 
-The window remembers its size and position and the last profile you used. It works down to 640×480 (also at 150 % display scaling): the panels stack, the tabs scroll, and the control dock and the dialog buttons stay visible.
+![The Relay tab with the example profile](screenshots/relay.png)
+
+The window remembers its size and position and the last profile you used (in `config.json`). It works down to 640×480 (also at 150 % display scaling): the panels stack, the tabs scroll, and the control dock and the dialog buttons stay visible.
 
 ## Profiles
 A profile describes one pairing: which window is the source and which the target, how to read each reply, how to tell each window has finished, the direction (one-way or two-way) and the optional checks per direction. Profiles are JSON files in `profiles\` (format: [PROFILES.md](PROFILES.md)).
 
-- **New…** / **Edit…** open the profile editor with three tabs: **Source**, **Target** and **Checks**. Basic fields come first; *Show advanced options* reveals the rest. Hover a field for a short explanation. **Save** and **Cancel** stay visible at the bottom.
-- Under each window pattern a line says how many windows match **right now** ("matches 1 window"). A pattern that would match every window is refused unless a program is also set.
+- **New…** / **Edit…** open the profile editor with the profile name, the direction (**Two-way** or **One-way**) and three tabs: **Source window (A)**, **Target window (B)** and **Checks**. Basic fields come first; *Show advanced options* reveals the rest. Hover a field for a short explanation. **Save** and **Cancel** stay visible at the bottom.
+- Under each window pattern a line says how many windows match **right now** ("Matches 1 window: …", or *Matches no open window right now*). A pattern that would match every window is refused unless a program is also set.
 - **Test this profile** looks at both windows (read-only) and shows what would be sent and which checks pass.
 - **Manage ▾** has **Duplicate**, **Rename**, **Delete** (moved to `profiles\.deleted\`, so it can be restored), **Import…**, **Export…** and **Restore the example profile**.
 - **Tested** is set by CPR, not by you: after a full Step round the profile is marked *Tested* with the date. Changing the windows or how they are read clears it.
@@ -101,17 +103,23 @@ Before every Step or Live run (also from a shortcut with `--autostart`), the Tar
 - the mode, rounds, saving and clipboard settings, the stop key, and whether Live waits for you;
 - switches you must turn on to start a Live run with an untested profile, or when the stop key isn't available. They sit just above the buttons, next to the *To start: …* line that asks for them, so they are visible even in a small window.
 
-**Cancel** is the default button. The start button names the action: **Start Step run** or **Start Live**. CPR then sticks to the windows you confirmed: if one closes, its title stops matching, or it belongs to another program, the run stops with *The window changed* or *The window was closed*.
+**Cancel** is the default button. **Check again** looks at both windows once more. The start button names the action: **Start Step run** or **Start Live**. CPR then sticks to the windows you confirmed: if one closes, its title stops matching, or it belongs to another program, the run stops with *The window changed* or *The window was closed*.
 
 A Live run started from a shortcut counts down for 5 seconds (Settings › Safety) on the run bar with a **Cancel** button before the first action.
 
+![The Target check before a Live run, with two example windows](screenshots/target_check.png)
+
 ## The run bar
-While a run is active a small bar floats at the top of the screen, above other windows. It shows the mode, the round, the current action and **Pause** / **Stop**. It never takes keyboard focus, so the app CPR is typing into keeps it. Drag it to move it; click the CPR mark to bring the main window back.
+While a run is active a small bar floats at the top of the screen, above other windows. It shows the mode, the round, the current action and **Pause**, **Stop** and **Details** (brings the main window back). It never takes keyboard focus, so the app CPR is typing into keeps it. Drag it to move it; click the CPR mark to bring the main window back.
 
 In **Step** mode it asks before each action:
 
-- *Paste into "‹target window title›"?* with the first lines of the text and its size, and **Confirm**, **Skip** (don't paste this text) and **Stop**;
-- *Press Enter in "‹target window title›"?* with **Confirm** and **Stop**.
+- *Paste N characters into ‹target›?* with the target's full window title and message box, the first lines of the text, and **Paste**, **Skip** (don't paste this text) and **Stop**;
+- *Press Enter (send) in ‹target›?* with **Send** and **Stop**.
+
+The confirm key (F7) and the dock's **Confirm** do the same as **Paste** / **Send**; the pause key never does.
+
+![The run bar asking before a paste](screenshots/run_bar.png)
 
 The taskbar button flashes and a tray message appears when CPR stops or needs you.
 
@@ -132,12 +140,12 @@ When you press Stop, the report says whether anything was pasted or sent before 
 | **F7** | while a Step prompt is waiting | Confirm the paste or Enter |
 | *(off)* | while idle, if you set one | Start: opens the Target check |
 
-Keys are registered only while they are needed, so they don't steal F7–F9 from other programs the rest of the time. CPR checks that Windows really gave it each key. If another program already uses the stop key, CPR shows a warning, the Target check asks you to acknowledge it, and the run bar's Stop button is your stop. Change keys in **Settings › Hotkeys** (for example `Ctrl+Alt+F9`; a single letter is not allowed) and press **Test the stop key**.
+Keys are registered only while they are needed, so they don't steal F7–F9 from other programs the rest of the time. CPR checks that Windows really gave it each key. If another program already uses the stop key, CPR shows a warning, the Target check asks you to acknowledge it, and the run bar's Stop button is your stop. Change keys in **Settings › Hotkeys** (for example `Ctrl+Alt+F9`; a letter or digit needs Ctrl, Alt or Win) and press **Test the stop key**.
 
 ## Keyboard and accessibility
 - Switches show **On** or **Off** beside them, like Windows settings.
 - Every button, switch and field is reachable with **Tab** and shows a focus ring (a 2-pixel ring in the text colour with a thin inner ring). Mode buttons move with the arrow keys.
-- **Alt + underlined letter** activates a control (for example Alt+P for the profile list); **Ctrl+Enter** starts; **Esc** cancels a dialog; **F1** opens help.
+- **Alt + underlined letter** activates a control (for example Alt+P for the profile list); **Ctrl+Enter** starts; **Ctrl+1**, **Ctrl+2**, **Ctrl+3** (or Ctrl+Tab) switch tabs; **Esc** cancels a dialog; **F1** opens help.
 - Controls have names and descriptions for screen readers, and status changes (stopped, waiting for you, finished) are announced.
 - **Settings › Display › Text size** makes all text larger (100–150%). Dialogs can be resized and always fit on the screen.
 - **High contrast:** when Windows high contrast is on, CPR uses your Windows high-contrast colours everywhere, including the run bar, and switches as soon as you turn it on or off. States are always shown with an icon and a word, never by colour alone. **Stop** has the Highlight fill so it stands out from Pause and Details, and unavailable buttons have a dashed edge so they don't look clickable.
@@ -169,13 +177,13 @@ Each setting is a card with a short description. Changes apply to the next Start
 | Safety | Must-match patterns A → B and B → A, largest text, countdown before an auto-started Live run, the secret check, Live waits while you use the PC |
 | Hotkeys | Stop, pause, confirm and optional start key, with live status; **Test the stop key** |
 | Privacy | Save each relayed text, delete saved texts after N days, write the first line of each text to the log, put the clipboard back, keep relayed text out of clipboard history; **Delete saved texts now** |
-| Advanced | The round send/stop button pixel check, click Copy with the mouse as a fallback, fill the message box directly as a fallback |
 | Display | App theme (System, Light or Dark; high contrast follows Windows), reduce animations, text size (next start) |
+| Advanced | The round send/stop button pixel check, click Copy with the mouse as a fallback, fill the message box directly as a fallback |
 
 ## Command line
 ```text
 CopyPasteRelay.exe [--dry-run | --step | --live] [--profile NAME] [--start-at SIDE] [--max-rounds N]
-                   [--autostart] [--seconds N] [--config PATH] [--cli] [--version]
+                   [--autostart] [--seconds N] [--config PATH] [--cli] [--screenshot PATH] [--version]
 ```
 
 | Flag | Meaning |
@@ -188,6 +196,7 @@ CopyPasteRelay.exe [--dry-run | --step | --live] [--profile NAME] [--start-at SI
 | `--seconds N` | Dry-run only: stop watching after N seconds |
 | `--config PATH` | Use another `config.json` |
 | `--cli` | Run in a console (text mode) instead of the GUI; Live counts down there too |
+| `--screenshot PATH` | Development aid: open the GUI, save a PNG of the window after `--seconds` (default 6) and exit |
 | `--version` | Print the version and exit |
 
 Example shortcut targets:

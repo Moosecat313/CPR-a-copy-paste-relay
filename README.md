@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/relay_logo_header.png" alt="CPR - Copy-Paste Relay" width="200">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo_dark.png">
+    <img src="assets/logo_light.png" alt="CPR - Copy-Paste Relay" width="180">
+  </picture>
 </p>
 
 <h1 align="center">CPR — Copy-Paste Relay</h1>
@@ -30,7 +33,7 @@ copying and pasting by hand. CPR starts in **dry-run** (read-only) so you can ch
 before any Step or Live run it shows a **Target check**: exactly which two windows will get text and what the next text is.
 
 <p align="center"><img src="docs/screenshots/relay.png" alt="CPR main window with the example two-way profile" width="560"></p>
-<p align="center"><sub>The Relay tab with the shipped example profile, idle: profile row, status panels for the source and target windows, the four-step loop, run settings, and the control dock with Stop / Start Dry-run / Pause / Confirm.</sub></p>
+<p align="center"><sub>The Relay tab (Light theme) with the shipped example profile, idle: profile row, status panels for the source and target windows, run settings, the four-step loop, and the control dock with Start Dry-run / Stop / Pause / Confirm.</sub></p>
 
 ## Contents
 - [Features](#features)
@@ -51,18 +54,18 @@ before any Step or Live run it shows a **Target check**: exactly which two windo
 ## Features
 - **Three modes:** *Dry-run* (the default) only reads and reports, and shows the text it *would* send. *Step* does real copy, paste and Enter but asks you on the floating run bar before each paste and each Enter. *Live* runs on its own until max rounds or **Stop**.
 - **Target check before every Step or Live run:** full window titles and programs, other windows that match (you must choose one), the message boxes, a preview of the next text, the checks that apply, and whether the stop key works. Nothing is sent until you press *Start Step run* / *Start Live*. CPR then sticks to the windows you confirmed and stops if one closes or changes.
-- **Floating run bar:** an always-on-top bar shows the mode (DRY-RUN / STEP / LIVE), the round and the current action, with **Pause** and **Stop**. In Step mode it shows the target window title and the text before you confirm (**Confirm**, **Skip**, **Stop**). It never takes keyboard focus from the window CPR is typing into.
-- **Verified hotkeys:** the stop key (**F9**) and pause key (**F8**) are registered only while a run is active, and CPR checks that Windows actually gave them to it. If another program holds the stop key, CPR says so and asks you to rely on the run bar's Stop button. The Step confirm key (**F7**) is separate from pause, so pausing can never confirm a paste. All keys are configurable.
-- **Profiles:** a JSON file in `profiles\` per pairing: which two windows, how to read each reply, how to tell a window is done, one-way or two-way. The GUI has a profile dropdown with **New**, **Edit** and **Manage** (duplicate, rename, delete, import, export). A profile with no window chosen, or a title pattern that matches every window, is refused.
+- **Floating run bar:** an always-on-top bar shows the mode (*Dry-run* / *Step* / *Live*), the round and the current action, with **Pause**, **Stop** and **Details**. In Step mode it names the target window and shows the text before anything happens: *Paste N characters into …?* (**Paste**, **Skip**) and then *Press Enter (send) in …?* (**Send**). It never takes keyboard focus from the window CPR is typing into.
+- **Verified hotkeys:** the stop key (**F9**) and pause key (**F8**) are registered only while a run is active, and CPR checks that Windows actually gave them to it. If another program holds the stop key, CPR says so and asks you to rely on the run bar's Stop button. The Step confirm key (**F7**) is registered only while a Step prompt waits and is separate from pause, so pausing can never confirm a paste. An optional start key (off by default) opens the Target check. All keys are configurable in Settings › Hotkeys.
+- **Profiles:** a JSON file in `profiles\` per pairing: which two windows, how to read each reply, how to tell a window is done, one-way or two-way. The GUI has a profile dropdown with **New**, **Edit** and **Manage** (duplicate, rename, delete, import, export, restore the example). A profile with no window chosen, or a title pattern that matches every window, is refused.
 - **First-run guide:** five short steps: what CPR does, pick the source window, pick the target window, let CPR find the message box and Copy buttons (read-only), save and run a Dry-run.
-- **Profile editor in plain language:** Source / Target / Checks tabs, basic fields first and advanced ones behind a switch, a live "matches 1 window" count under the window pattern, and **Test this profile** (read-only) to see what would be sent.
+- **Profile editor in plain language:** Source / Target / Checks tabs, basic fields first and advanced ones behind a switch, a live "Matches 1 window" line under the window pattern, and **Test this profile** (read-only) to see what would be sent.
 - **Find parts automatically:** reads a window through UI Automation (read-only) and lists message boxes, Copy and Send/Stop buttons and message text. Select a row to outline it on screen, then use it.
 - **Halt report:** when CPR stops, the Relay tab says what happened, what it did and didn't do (took the text / pasted / pressed Enter) and what to do next, with buttons such as *Open the text*, *Allow this text once* and *Copy details*.
 - **Safety checks on every run:** no empty text, a size cap, never the same text twice in a row, a check for text that looks like a password, key or card number, target message box must be empty, target must not be busy, optional "must match" patterns per direction, max rounds, and Live waits while you are using the keyboard or mouse.
 - **Clipboard care:** the text you had on the clipboard is put back after each transfer, and relayed text is marked to stay out of Windows clipboard history and cloud clipboard.
-- **Keyboard and screen reader friendly:** every control is reachable with Tab, has a visible focus ring and an accessible name; Alt+letter shortcuts, Ctrl+Enter to start, F1 for help; status changes are announced. The window works down to 640×480 (also at 150 % display scaling) and has a text-size setting; Windows high contrast is followed automatically.
+- **Keyboard and screen reader friendly:** every control is reachable with Tab, has a visible focus ring and an accessible name; Alt+letter shortcuts, Ctrl+Enter to start, Ctrl+1–3 for the tabs, F1 for help; status changes are announced. The window works down to 640×480 (also at 150 % display scaling) and has a text-size setting; Windows high contrast is followed automatically.
 - **Log:** the Log tab and `logs\relay.log` record every look, copy, paste and halt reason (titles and text hidden in the Log tab unless you show them); relayed texts can be saved under `logs\rounds\` and are deleted after 30 days by default.
-- **Look:** a native Windows 11 style with **System**, **Light** and **Dark** themes (System follows Windows, switching is instant) and full **high contrast** support using your Windows colours. Neutral surfaces with the Mica backdrop on Windows 11; the navy and gold brand colours mark the CPR logo, the main button and the floating run bar.
+- **Look:** a native Windows 11 style with **System**, **Light** and **Dark** themes (Settings › Display; System follows Windows, switching is instant, no restart) and full **high contrast** support using your Windows colours. Neutral surfaces with the Mica backdrop on Windows 11; the navy and gold brand colours mark the CPR logo, the main button and the floating run bar. The logo follows the theme (navy in Light, gold on navy in Dark and on the run bar, one colour in high contrast), and the window and taskbar icon follow the colour of the Windows taskbar.
 - **Local only:** no network calls, no telemetry, no account. See [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Architecture
@@ -104,14 +107,16 @@ The code is split so that the decisions are separate from the Windows plumbing:
 | `gui.py` | PySide6 main window: Relay / Settings / Log tabs, control dock, halt report, profile management. Runs the relay in a worker thread. |
 | `dialogs.py` | Window picker, *Find parts* probe, profile editor, Target check, first-run guide, About. All read-only toward other apps. |
 | `hud.py` | The always-on-top run bar (mode, round, action, Pause / Stop, Step prompt, Live countdown). |
-| `theme.py` | Design tokens (`assets/tokens.json`), the Light / Dark / high-contrast themes with live switching, window chrome (Mica, rounded corners) and the custom widgets (focusable buttons, switches, settings cards, info bars, number boxes, meters, state pills, on-screen outline). |
+| `theme.py` | Design tokens (`assets/tokens.json`), the Light / Dark / high-contrast themes with live switching, window chrome (Mica, rounded corners), the themed logo and taskbar icon, and the custom widgets (focusable buttons, switches, settings cards, info bars, number boxes, meters, state pills, on-screen outline). |
 | `hotkeys.py` | Global hotkeys with checked registration and status (`RegisterHotKey`). |
 | `guards.py`, `messages.py` | Text checks (secrets, previews, match-everything patterns) and the plain-language halt explanations. |
 | `uia.py` | UI Automation element snapshots and lookups (composer, Copy buttons, last text, Stop button, banner), clipboard helpers, foreground handling, paste and Enter with verification. |
 | `detect.py` | Window listing and matching, `PrintWindow` capture, blue send/stop button detection and glyph test, template match, Windows OCR for the banner strip. |
 | `profiles.py` | Profile defaults, normalisation, validation, load / save, and compiling a profile into the run configuration. |
+| `version.py` | App name and version (shown in About and `--version`). |
 | `capture_refs.py`, `uia_probe.py` | Helpers: save reference crops of the send button; dump the UI tree of a profile's windows (read-only). |
 | `selftest.py`, `selftest/` | End-to-end test against fake windows (never a real app). |
+| `assets/`, `tools/` | Logo variants (`logo_light.png`, `logo_dark.png`, `logo_mono.png`, made from `relay_logo.jpg` by `tools/make_logo_variants.py`), the exe icon and `tokens.json`; `tools/logo_sheet.py` draws the logo comparison sheet. |
 
 More detail, the loop phases and the thread model are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -139,20 +144,29 @@ A short summary; details are in [SECURITY.md](SECURITY.md) and the STRIDE threat
 - **Supply chain:** pinned `requirements.txt`, Dependabot for pip and Actions, all Actions pinned to commit SHAs, least-privilege workflow tokens, a gitleaks scan over the full git history, and CodeQL (`security-extended`).
 
 ## Screenshots
-| Relay | Settings |
-|---|---|
-| ![Relay tab](docs/screenshots/relay.png) | ![Settings tab](docs/screenshots/settings.png) |
+| Light | Dark | High contrast |
+|---|---|---|
+| ![Relay tab, Light theme](docs/screenshots/relay.png) | ![Relay tab, Dark theme](docs/screenshots/relay_dark.png) | ![Relay tab, Windows high contrast](docs/screenshots/relay_high_contrast.png) |
 
-| Target check | Run bar (Step prompt) |
+| Settings (Light) | Settings › Display and Advanced (Dark) |
 |---|---|
-| ![Target check](docs/screenshots/target_check.png) | ![Run bar](docs/screenshots/run_bar.png) |
+| ![Settings tab with setting cards](docs/screenshots/settings.png) | ![Display settings: app theme, reduce animations, text size](docs/screenshots/settings_display_dark.png) |
+
+| Target check (before a Live run) | Run bar (Step prompt) |
+|---|---|
+| ![Target check showing both example windows and the next text](docs/screenshots/target_check.png) | ![Run bar asking to paste into the target window](docs/screenshots/run_bar.png) |
 
 <details><summary>Profile editor</summary>
 
-![Profile editor](docs/screenshots/profile_editor.png)
+![Profile editor, Source window tab](docs/screenshots/profile_editor.png)
 </details>
 
-The screenshots show only CPR windows with the shipped example profile (the run bar shows its built-in example prompt); they contain no text from other apps.
+<details><summary>Logo variants</summary>
+
+![The CPR logo in Light, Dark, run bar and high contrast](docs/screenshots/logo_variants.png)
+</details>
+
+The screenshots are from v0.6.0 at 100 % scaling. They show only CPR windows with the shipped example profile; the Target check is pointed at two empty example windows titled *Source App* and *Target App*, and the run bar shows its built-in example prompt. They contain no text from other apps and no personal paths.
 
 ## Requirements
 - Windows 10 or 11, **x64**
@@ -184,7 +198,7 @@ The full guide, with every setting, is in [docs/USER_GUIDE.md](docs/USER_GUIDE.m
 
 **3. Dry-run first.** Press **Start Dry-run** (Ctrl+Enter). CPR watches both windows and shows a *Dry-run result* with the text it would take and which checks pass. Nothing is clicked, copied, pasted or typed.
 
-**4. Step next.** Switch to **Step** and press **Start Step run**. The **Target check** shows both windows and the next text; choose the window if more than one matches, then start. Before each paste and each Enter, the floating run bar shows the target window title and the text: **Confirm** (or **F7**), **Skip** or **Stop**. After a full Step round the profile is marked *Tested*.
+**4. Step next.** Switch to **Step** and press **Start Step run**. The **Target check** shows both windows and the next text; choose the window if more than one matches, then start. Before each paste and each Enter, the floating run bar shows the target window title and the text: **Paste** / **Send** (or **F7**, or **Confirm** in the dock), **Skip** or **Stop**. After a full Step round the profile is marked *Tested*.
 
 **5. Live when you trust it.** Switch to **Live**. After the Target check, CPR runs on its own until *Max rounds*, a check halts it, or you press **Stop** (run bar, dock, or **F9**). Live waits while you are typing or using the mouse.
 
@@ -192,14 +206,14 @@ The full guide, with every setting, is in [docs/USER_GUIDE.md](docs/USER_GUIDE.m
 
 **7. Hotkeys.** While a run is active: **F9** stop, **F8** pause / resume, **F7** confirm a Step prompt. Nothing is registered while idle unless you set an optional start key. Change them in Settings › Hotkeys; *Test the stop key* checks that CPR receives it.
 
-**8. Settings.** Timing, safety checks for both directions, hotkeys, privacy (saving texts, retention, clipboard), advanced fallbacks and text size. Changes apply to the next Start; **Save as defaults** writes `config.json` (and the direction checks into the selected profile). A dot on the Settings tab shows unsaved changes.
+**8. Settings.** Timing, safety checks for both directions, hotkeys, privacy (saving texts, retention, clipboard), display (app theme, reduce animations, text size) and advanced fallbacks. Changes apply to the next Start; **Save as defaults** writes `config.json` (and the direction checks into the selected profile). A dot on the Settings tab shows unsaved changes.
 
-**9. Command line.** Flags preselect the GUI: `--dry-run | --step | --live`, `--profile NAME`, `--start-at source|target`, `--max-rounds N`, `--autostart` (Step/Live: opens the Target check, Live then counts down), `--seconds N`, `--config PATH`, `--version`. `--cli` runs the text mode in a console.
+**9. Command line.** Flags preselect the GUI: `--dry-run | --step | --live`, `--profile NAME`, `--start-at a|b|source|target|NAME`, `--max-rounds N`, `--autostart` (Step/Live: opens the Target check, Live then counts down), `--seconds N`, `--config PATH`, `--version`. `--cli` runs the text mode in a console. `--screenshot PATH` (a development aid) saves a PNG of the window and exits. Details: [user guide](docs/USER_GUIDE.md#command-line).
 
 ## Settings and log files
 | What | Where |
 |---|---|
-| General settings (written by **Save as defaults**) | `config.json` next to the exe (or in the project folder) |
+| General settings (written by **Save as defaults**; the app theme, window position and last profile are saved automatically) | `config.json` next to the exe (or in the project folder) |
 | Profiles | `profiles\<name>.json`; `default_two_way.json` is the shipped example, `my_relay.json` is your private working profile (gitignored) |
 | Button reference images (optional, for the pixel check) | `refs\*.png`; capture your own with `capture_refs.py` |
 | Log | `logs\relay.log` (rotated at 2 MB, 3 old files kept; **⋯ › Open logs folder**) |

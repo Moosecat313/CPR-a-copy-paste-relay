@@ -20,7 +20,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\python relay.py            # GUI, dry-run
 ```
 
-Project layout and responsibilities are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): `relay.py` (engine and CLI), `gui.py` (PySide6), `uia.py` (UI Automation and input), `detect.py` (windows, pixels, OCR), `profiles.py` (profile schema), `tests\`, `selftest.py` and `selftest\`.
+Project layout and responsibilities are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): `relay.py` (engine and CLI), `gui.py` (main window), `dialogs.py` (picker, editor, Target check, setup guide), `hud.py` (run bar), `theme.py` (themes, tokens and widgets; colours live in `assets\tokens.json`, never in the GUI modules), `hotkeys.py`, `guards.py` and `messages.py`, `uia.py` (UI Automation and input), `detect.py` (windows, pixels, OCR), `profiles.py` (profile schema), `tests\`, `selftest.py` and `selftest\`.
 
 ## Checks to run
 These are the same checks as CI:
@@ -28,8 +28,9 @@ These are the same checks as CI:
 ```powershell
 .venv\Scripts\python -m compileall -q .
 .venv\Scripts\python -m pip install pyflakes==3.4.0
-.venv\Scripts\python -m pyflakes relay.py gui.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py tests
+.venv\Scripts\python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py hotkeys.py guards.py messages.py version.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py tests
 .venv\Scripts\python tests\test_smoke.py
+.venv\Scripts\python tests\check_links.py
 ```
 
 For changes to the relay loop, UI Automation, guards or profiles, also run the live self-test. It opens three fake windows, **overwrites the clipboard** and needs an interactive desktop, so close other work first and do not touch the keyboard while it runs:
@@ -38,7 +39,7 @@ For changes to the relay loop, UI Automation, guards or profiles, also run the l
 .venv\Scripts\python selftest.py
 ```
 
-Never test against real accounts or conversations. The self-test and the fake windows exist so you do not have to. If you change the GUI, run it and attach a screenshot of the CPR window (example profile only).
+Never test against real accounts or conversations. The self-test and the fake windows exist so you do not have to. If you change the GUI, check it in Light, Dark and Windows high contrast and attach a screenshot of the CPR window (example profile only). `CPR_THEME=light|dark|hc` and `--screenshot PATH` help; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#theme-and-look).
 
 ## Guidelines
 - **Keep the safety posture.** Dry-run stays the default; any new action that changes another window must verify its result, halt with a clear message on failure, and be covered by Step mode. Do not weaken or remove a guard without discussing it first.
