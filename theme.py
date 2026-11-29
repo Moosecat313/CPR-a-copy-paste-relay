@@ -1027,6 +1027,7 @@ def apply_theme(app=None, setting=None, reduce_motion=None, mica=None):
         hints = app.styleHints()
         if STATE["setting"] == "light": hints.setColorScheme(Qt.ColorScheme.Light)
         elif STATE["setting"] == "dark": hints.setColorScheme(Qt.ColorScheme.Dark)
+        elif _SIM_DARK[0] is not None: hints.setColorScheme(Qt.ColorScheme.Dark if _SIM_DARK[0] else Qt.ColorScheme.Light)   # dev aid only
         else: hints.unsetColorScheme()
     except Exception:
         pass
