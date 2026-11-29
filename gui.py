@@ -1,266 +1,19 @@
-"""CopyPasteRelay GUI (PySide6) - dark navy / gold theme.
-Colours/fonts: bg (0,11,33), panel (4,18,48), card (8,24,58), gold (201,162,89),
-gold-hi (230,200,130), text (225,215,195), muted (140,148,165), border (40,70,110); Segoe UI / Georgia / Cascadia Mono."""
-import ctypes, html, json, logging, os, re, sys, threading, time
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal, QObject
-from PySide6.QtGui import QColor, QFont, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QFrame, QTableWidget, QTableWidgetItem, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
-                               QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout,
-                               QWidget, QGridLayout, QCheckBox)
-import detect, profiles, uia
+"""CPR GUI (PySide6) - navy / gold theme. Main window: Relay, Settings and Log tabs, a pinned control dock,
+and an always-on-top run bar (hud.py) while a run is active. Dialogs live in dialogs.py, widgets in theme.py."""
+import ctypes, html, json, logging, os, re, shutil, sys, threading, time
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QMenu,
+                               QMessageBox, QPlainTextEdit, QScrollArea, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
+import detect, guards, hotkeys, messages, profiles, theme
 import relay as R
+from dialogs import AboutDialog, FirstRunGuide, ProbeDialog, ProfileEditor, TargetCheck, WindowPicker
+from hud import Badge, RunHud
+from theme import (BG, BORDER, GOLD, GOLD_HI, GOLD_LO, GREEN, MUTED, PANEL, RED, TEXT, Card, GoldButton, Meter, NumberBox, Pill,
+                   SegButton, Steps, Toggle, announce, clamp_to_screen, combo, dark_title_bar, edit_line, elide, font, lab, res)
+from version import APP_LONG, APP_NAME, APP_TITLE, __version__
 
-BG, PANEL, CARD = QColor(0, 11, 33), QColor(4, 18, 48), QColor(8, 24, 58)
-GOLD, GOLD_HI, GOLD_LO = QColor(201, 162, 89), QColor(230, 200, 130), QColor(150, 116, 60)
-TEXT, MUTED, BORDER = QColor(225, 215, 195), QColor(140, 148, 165), QColor(40, 70, 110)
-GREEN, RED, BLUE_A, BLUE_B = QColor(120, 220, 140), QColor(232, 110, 100), QColor(70, 130, 200), QColor(120, 185, 245)
-INK = QColor(20, 16, 8)
-
-
-def c(color, a=255):
-    q = QColor(color); q.setAlpha(a); return q
-
-
-def font(family="Segoe UI", pt=9.5, bold=False):
-    f = QFont(family, 1); f.setPointSizeF(pt); f.setBold(bold); return f
-
-
-def res(*parts):
-    base = getattr(sys, "_MEIPASS", R.HERE)
-    return os.path.join(base, *parts)
-
-
-def rounded(rect, r):
-    p = QPainterPath(); p.addRoundedRect(QRectF(rect), r, r); return p
-
-
-# ------------------------------------------------------------------ themed widgets
-class Card(QFrame):
-    """Rounded navy card with a faint glass band along the top."""
-    def __init__(self, fill=CARD, radius=14, border=BORDER, glass=True):
-        super().__init__(); self.fill, self.radius, self.border, self.glass = fill, radius, border, glass
-
-    def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        path = rounded(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.radius)
-        p.fillPath(path, self.fill)
-        if self.glass:
-            p.setClipPath(path)
-            g = QLinearGradient(0, 0, 0, 70); g.setColorAt(0, QColor(255, 255, 255, 16)); g.setColorAt(1, QColor(255, 255, 255, 0))
-            p.fillRect(QRectF(0, 0, self.width(), 70), g); p.setClipping(False)
-        p.setPen(QPen(self.border, 1)); p.drawPath(path)
-
-
-class GoldButton(QPushButton):
-    """Gold button: gold gradient (filled) or gold outline, hover/press, glass sheen."""
-    def __init__(self, text, filled=False, w=None, h=36):
-        super().__init__(text); self.filled, self._hover = filled, False
-        self.setCursor(Qt.PointingHandCursor); self.setFixedHeight(h); self.setFont(font("Segoe UI Semibold", 10, True))
-        if w: self.setFixedWidth(w)
-        self.setFocusPolicy(Qt.NoFocus)
-
-    def enterEvent(self, e): self._hover = True; self.update()
-    def leaveEvent(self, e): self._hover = False; self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(0.5, 0.5, self.width() - 1.5, self.height() - 1.5); path = rounded(r, 6)
-        en, down, hov = self.isEnabled(), self.isDown(), self._hover
-        if self.filled:
-            top = QColor(70, 62, 44) if not en else GOLD if down else GOLD_HI if hov else QColor(214, 178, 108)
-            bot = QColor(58, 52, 38) if not en else QColor(170, 134, 70) if down else GOLD
-            g = QLinearGradient(0, 0, 0, self.height()); g.setColorAt(0, top); g.setColorAt(1, bot); p.fillPath(path, g)
-            fg = INK if en else QColor(120, 110, 90)
-        else:
-            fill = CARD if not en else c(GOLD, 40) if down else c(GOLD, 26) if hov else CARD
-            p.fillPath(path, QColor(6, 20, 52)); p.fillPath(path, fill)
-            border = c(GOLD, 60) if not en else GOLD_HI if hov else c(GOLD, 170)
-            p.setPen(QPen(border, 1)); p.drawPath(path)
-            fg = GOLD_HI if en else c(GOLD_HI, 90)
-        if en:  # glass sheen
-            p.setClipPath(path)
-            a = (22 if down else 75 if hov else 55) if self.filled else (8 if down else 30 if hov else 20)
-            g = QLinearGradient(0, 0, 0, r.height() * 0.45); g.setColorAt(0, QColor(255, 255, 255, a)); g.setColorAt(1, QColor(255, 255, 255, 0))
-            p.fillRect(QRectF(r.x(), r.y(), r.width(), r.height() * 0.45), g)
-            p.setPen(QPen(QColor(255, 255, 255, 15 if down else 40 if self.filled else 26), 1))
-            p.drawLine(QPointF(r.x() + 6, r.y() + 1), QPointF(r.right() - 6, r.y() + 1)); p.setClipping(False)
-        p.setPen(fg); p.setFont(self.font()); p.drawText(self.rect(), Qt.AlignCenter, self.text())
-
-
-class SegButton(GoldButton):
-    """Checkable outline button used as a segmented selector (gold fill when selected)."""
-    def __init__(self, text, w=110):
-        super().__init__(text, False, w, 32); self.setCheckable(True)
-
-    def paintEvent(self, ev):
-        if not self.isChecked():
-            return super().paintEvent(ev)
-        self.filled = True; super().paintEvent(ev); self.filled = False
-
-
-class Toggle(QCheckBox):
-    def __init__(self, text=""):
-        super().__init__(text); self.setCursor(Qt.PointingHandCursor); self.setFont(font("Segoe UI", 9.5)); self.setFixedHeight(26)
-
-    def sizeHint(self):
-        from PySide6.QtCore import QSize
-        from PySide6.QtGui import QFontMetrics
-        return QSize(48 + QFontMetrics(self.font()).horizontalAdvance(self.text()), 26)
-
-    def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        pill = QRectF(1, (self.height() - 18) / 2, 34, 18); on = self.isChecked()
-        p.setBrush(GOLD if on else QColor(6, 20, 52)); p.setPen(QPen(GOLD if on else BORDER, 1)); p.drawRoundedRect(pill, 9, 9)
-        kx = pill.right() - 16 if on else pill.x() + 2
-        p.setBrush(QColor(20, 16, 8) if on else QColor(150, 160, 180)); p.setPen(Qt.NoPen); p.drawEllipse(QRectF(kx, pill.y() + 2, 14, 14))
-        p.setPen(TEXT); p.setFont(self.font()); p.drawText(QRectF(44, 0, self.width() - 44, self.height()), Qt.AlignVCenter | Qt.AlignLeft, self.text())
-
-
-class Meter(QWidget):
-    """Meter bar: inset glass track + gradient fill + sheen."""
-    def __init__(self, a=BLUE_A, b=BLUE_B):
-        super().__init__(); self.a, self.b, self.value = a, b, 0.0; self.setFixedHeight(12)
-
-    def set_value(self, v):
-        v = max(0.0, min(100.0, v))
-        if abs(v - self.value) > 0.05: self.value = v; self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(0, 0, self.width() - 1, self.height() - 1); rad = r.height() / 2
-        p.setBrush(QColor(2, 12, 29)); p.setPen(QPen(QColor(52, 82, 124, 70), 1)); p.drawRoundedRect(r, rad, rad)
-        w = (self.width() - 1) * self.value / 100
-        if w >= 2:
-            fr = QRectF(0, 0, max(w, r.height()), r.height()); path = rounded(fr, rad)
-            g = QLinearGradient(0, 0, self.width(), 0); g.setColorAt(0, self.a); g.setColorAt(1, self.b); p.fillPath(path, g)
-            p.setClipPath(path); s = QLinearGradient(0, 0, 0, r.height() / 2 + 2); s.setColorAt(0, QColor(255, 255, 255, 70)); s.setColorAt(1, QColor(255, 255, 255, 0))
-            p.fillRect(QRectF(0, 0, self.width(), r.height() / 2), s)
-
-
-class Pill(QWidget):
-    COLORS = {"done": GREEN, "busy": GOLD_HI, "unknown": MUTED, "not_found": RED, "idle": MUTED, "error": RED}
-    LABELS = {"done": "DONE", "busy": "BUSY", "unknown": "UNKNOWN", "not_found": "NOT FOUND", "idle": "NOT WATCHING", "error": "ERROR"}
-
-    def __init__(self):
-        super().__init__(); self.state = "idle"; self.setFixedSize(132, 26)
-
-    def set_state(self, s):
-        if s != self.state: self.state = s; self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); col = self.COLORS.get(self.state, MUTED)
-        r = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
-        p.setBrush(c(col, 30)); p.setPen(QPen(c(col, 140), 1)); p.drawRoundedRect(r, 13, 13)
-        p.setBrush(col); p.setPen(Qt.NoPen); p.drawEllipse(QPointF(15, self.height() / 2), 4.5, 4.5)
-        p.setPen(col); p.setFont(font("Segoe UI Semibold", 8.5, True))
-        p.drawText(QRectF(28, 0, self.width() - 32, self.height()), Qt.AlignVCenter | Qt.AlignLeft, self.LABELS.get(self.state, self.state.upper()))
-
-
-class Steps(QWidget):
-    """Loop progress: four numbered chips joined by a line; the active one glows gold."""
-    def __init__(self):
-        super().__init__(); self.active = -1; self.NAMES = ["A", "B"]; self.setFixedHeight(64)
-
-    def set_names(self, names):
-        self.NAMES = names; self.active = -1; self.update()
-
-    def set_active(self, i):
-        if i != self.active: self.active = i; self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); n = len(self.NAMES); w = self.width() / n
-        p.setPen(QPen(BORDER, 2))
-        p.drawLine(QPointF(w / 2, 18), QPointF(self.width() - w / 2, 18))
-        for i, name in enumerate(self.NAMES):
-            cx = w * i + w / 2; on = i == self.active; done = self.active > i
-            p.setPen(QPen(GOLD_HI if on else (c(GREEN, 160) if done else BORDER), 1.5))
-            p.setBrush(GOLD if on else (c(GREEN, 40) if done else CARD))
-            p.drawEllipse(QPointF(cx, 18), 13, 13)
-            p.setPen(INK if on else (GREEN if done else MUTED)); p.setFont(font("Segoe UI Semibold", 9, True))
-            p.drawText(QRectF(cx - 13, 5, 26, 26), Qt.AlignCenter, "✓" if done else str(i + 1))
-            p.setPen(GOLD_HI if on else (TEXT if done else MUTED)); p.setFont(font("Segoe UI Semibold" if on else "Segoe UI", 9, on))
-            p.drawText(QRectF(cx - w / 2, 36, w, 22), Qt.AlignCenter, name)
-
-
-class TabBar(QWidget):
-    changed = Signal(int)
-
-    def __init__(self, names):
-        super().__init__(); self.names, self.cur, self.hov = names, 0, -1; self.setFixedHeight(40); self.setMouseTracking(True)
-        self.setCursor(Qt.PointingHandCursor); self.setFont(font("Segoe UI Semibold", 10, True))
-
-    def _rects(self):
-        from PySide6.QtGui import QFontMetrics
-        fm = QFontMetrics(self.font()); x = 24; out = []
-        for n in self.names:
-            w = fm.horizontalAdvance(n) + 28; out.append(QRectF(x, 0, w, 36)); x += w + 12
-        return out
-
-    def mouseMoveEvent(self, e):
-        h = next((i for i, r in enumerate(self._rects()) if r.contains(e.position())), -1)
-        if h != self.hov: self.hov = h; self.update()
-
-    def leaveEvent(self, e): self.hov = -1; self.update()
-
-    def mousePressEvent(self, e):
-        for i, r in enumerate(self._rects()):
-            if r.contains(e.position()) and i != self.cur: self.cur = i; self.changed.emit(i); self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setFont(self.font())
-        for i, r in enumerate(self._rects()):
-            sel = i == self.cur
-            p.setPen(TEXT if sel else (GOLD_HI if i == self.hov else MUTED)); p.drawText(r, Qt.AlignCenter, self.names[i])
-            if sel:
-                g = QLinearGradient(r.left() + 8, 0, r.right() - 8, 0); g.setColorAt(0, GOLD_LO); g.setColorAt(.5, GOLD_HI); g.setColorAt(1, GOLD_LO)
-                p.fillRect(QRectF(r.left() + 8, 33, r.width() - 16, 3), g)
-
-
-class Stepper(QWidget):
-    """[-] value [+] numeric control in the gold-outline style."""
-    def __init__(self, lo, hi, val, step=1, decimals=0, suffix=""):
-        super().__init__(); self.lo, self.hi, self.step, self.dec, self.suffix = lo, hi, step, decimals, suffix
-        self.v = val; lay = QHBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(6)
-        self.minus, self.plus = GoldButton("–", False, 30, 30), GoldButton("+", False, 30, 30)
-        self.lbl = QLabel(); self.lbl.setAlignment(Qt.AlignCenter); self.lbl.setMinimumWidth(78); self.lbl.setFixedHeight(30)
-        self.lbl.setStyleSheet("background:#061538;border:1px solid #28466E;border-radius:6px;color:#E1D7C3;")
-        lay.addWidget(self.minus); lay.addWidget(self.lbl); lay.addWidget(self.plus)
-        self.minus.clicked.connect(lambda: self.set(self.v - self.step)); self.plus.clicked.connect(lambda: self.set(self.v + self.step))
-        self.set(val)
-
-    def set(self, v):
-        self.v = round(max(self.lo, min(self.hi, v)), self.dec); self.lbl.setText(f"{self.v:.{self.dec}f}{self.suffix}")
-
-    def value(self): return int(self.v) if self.dec == 0 else self.v
-
-
-def lab(text, kind="body", color=TEXT):
-    l = QLabel(text); l.setAttribute(Qt.WA_TranslucentBackground)
-    l.setFont({"h1": font("Segoe UI Semibold", 16, True), "h2": font("Segoe UI Semibold", 10.5, True), "body": font("Segoe UI", 9.5),
-               "small": font("Segoe UI", 9), "mono": font("Cascadia Mono", 9.5)}[kind])
-    l.setStyleSheet(f"color:{color.name()};background:transparent;"); return l
-
-
-QSS = """
-QWidget{background:transparent;color:#E1D7C3;}
-QLineEdit{background:#061538;border:1px solid #28466E;border-radius:6px;padding:5px 8px;color:#E1D7C3;selection-background-color:#C9A259;selection-color:#141008;}
-QPlainTextEdit{background:#061538;border:1px solid #28466E;border-radius:6px;color:#E1D7C3;padding:6px;}
-QScrollBar:vertical{background:transparent;width:10px;margin:2px;}
-QScrollBar::handle:vertical{background:#28466E;border-radius:4px;min-height:30px;}
-QScrollBar::handle:vertical:hover{background:#C9A259;}
-QScrollBar::add-line,QScrollBar::sub-line{height:0;}
-QDialog{background:#041230;}
-QComboBox{background:#061538;border:1px solid #28466E;border-radius:6px;padding:4px 10px;color:#E1D7C3;min-height:22px;}
-QComboBox:hover{border-color:#C9A259;}
-QComboBox::drop-down{border:none;width:24px;}
-QComboBox::down-arrow{image:none;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #C9A259;margin-right:8px;}
-QComboBox QAbstractItemView{background:#081A3A;color:#E1D7C3;border:1px solid #C9A259;selection-background-color:#C9A259;selection-color:#141008;outline:0;}
-QTableWidget{background:#061538;border:none;border-radius:6px;gridline-color:#0e2552;color:#E1D7C3;selection-background-color:#1c3866;selection-color:#E6C882;alternate-background-color:#071a42;outline:0;}
-QHeaderView::section{background:#08183A;color:#C9A259;border:none;border-bottom:1px solid #28466E;padding:6px;font-weight:600;}
-QScrollArea{border:none;background:transparent;}
-QToolTip{background:#081A3A;color:#E1D7C3;border:1px solid #C9A259;}
-QMessageBox{background:#041230;} QMessageBox QLabel{color:#E1D7C3;}
-"""
+MODE_VERB = {"dry-run": "\u25b6  Start &Dry-run", "step": "\u25b6  Start &Step run", "live": "\u25b6  Start &Live"}
 
 
 class LogBridge(logging.Handler, QObject):
@@ -274,329 +27,90 @@ class LogBridge(logging.Handler, QObject):
         except Exception: pass
 
 
-# ------------------------------------------------------------------ dialogs: window picker, probe, profile editor
-def dark_title_bar(win):
-    try:
-        hwnd = int(win.winId()); dwm = ctypes.windll.dwmapi
-        def setattr_(a, v):
-            val = ctypes.c_int(v); dwm.DwmSetWindowAttribute(hwnd, a, ctypes.byref(val), 4)
-        setattr_(20, 1); setattr_(35, 48 | (18 << 8) | (4 << 16)); setattr_(36, 225 | (215 << 8) | (195 << 16)); setattr_(33, 2)
-    except Exception: pass
+def redact(text):
+    """Hide quoted text (window titles, message previews) for sharing a log."""
+    text = re.sub(r"'[^'\n]{0,400}'", "'\u2039hidden\u203a'", text)
+    text = re.sub(r'"[^"\n]{0,400}"', '"\u2039hidden\u203a"', text)
+    return re.sub("\u201c[^\u201d\n]{0,400}\u201d", "\u201c\u2039hidden\u203a\u201d", text)
 
 
-class Dlg(QDialog):
-    """Themed dialog base: navy background + dark title bar."""
-    def __init__(self, parent, title, w, h):
-        super().__init__(parent); self.setWindowTitle(title); self.resize(w, h)
-        ico = res("assets", "relay_icon.ico")
-        if os.path.exists(ico): self.setWindowIcon(QIcon(ico))
-
-    def showEvent(self, e):
-        super().showEvent(e); dark_title_bar(self)
-
-    def paintEvent(self, _):
-        QPainter(self).fillRect(self.rect(), BG)
-
-
-class Overlay(QWidget):
-    """Gold rectangle drawn over the screen to show where a probed element is (click-through, auto-hides)."""
-    def __init__(self):
-        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput)
-        self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_ShowWithoutActivating)
-        self.t = QTimer(self); self.t.setSingleShot(True); self.t.timeout.connect(self.hide)
-
-    def show_rect(self, rect, ms=2500):
-        l, t, r, b = rect
-        if r - l < 2 or b - t < 2: return
-        dpr = QApplication.primaryScreen().devicePixelRatio() or 1.0
-        self.setGeometry(int(l / dpr) - 3, int(t / dpr) - 3, int((r - l) / dpr) + 6, int((b - t) / dpr) + 6)
-        self.show(); self.raise_(); self.t.start(ms)
-
-    def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(QPen(GOLD_HI, 3)); p.setBrush(c(GOLD, 40)); p.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 4, 4)
-
-
-def table(cols, widths):
-    t = QTableWidget(0, len(cols)); t.setHorizontalHeaderLabels(cols); t.verticalHeader().setVisible(False)
-    t.setSelectionBehavior(QAbstractItemView.SelectRows); t.setSelectionMode(QAbstractItemView.SingleSelection)
-    t.setEditTriggers(QAbstractItemView.NoEditTriggers); t.setAlternatingRowColors(True); t.setShowGrid(False)
-    t.setFocusPolicy(Qt.NoFocus); t.horizontalHeader().setStretchLastSection(True); t.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter); t.setFont(font("Segoe UI", 9.5))
-    for i, w in enumerate(widths): t.setColumnWidth(i, w)
-    return t
-
-
-def set_row(t, row, vals, data=None):
-    for i, v in enumerate(vals):
-        it = QTableWidgetItem(str(v)); t.setItem(row, i, it)
-        if i == 0 and data is not None: it.setData(Qt.UserRole, data)
-
-
-class WindowPicker(Dlg):
-    """Lists visible top-level windows (title + exe); returns the chosen one via .choice."""
-    def __init__(self, parent, heading="Choose a window"):
-        super().__init__(parent, "Pick a window", 820, 520); self.choice = None
-        v = QVBoxLayout(self); v.setContentsMargins(22, 18, 22, 18); v.setSpacing(10)
-        v.addWidget(lab(heading, "h1", TEXT)); v.addWidget(lab("Only visible windows are listed. The relay never focuses or clicks while you browse.", "small", MUTED))
-        self.tbl = table(["Window title", "Program", "Size"], [430, 170, 100]); v.addWidget(self.tbl, 1)
-        self.tbl.itemDoubleClicked.connect(lambda *_: self.accept_choice())
-        r = QHBoxLayout(); rb = GoldButton("Refresh", False, 100, 34); rb.clicked.connect(self.refresh)
-        ok = GoldButton("Select", True, 110, 34); ok.clicked.connect(self.accept_choice)
-        cb = GoldButton("Cancel", False, 100, 34); cb.clicked.connect(self.reject)
-        r.addWidget(rb); r.addStretch(); r.addWidget(cb); r.addWidget(ok); v.addLayout(r); self.refresh()
-
-    def refresh(self):
-        self.wins = detect.list_windows(); self.tbl.setRowCount(len(self.wins))
-        for i, w in enumerate(self.wins):
-            set_row(self.tbl, i, [w["title"], os.path.basename(w["exe"]), f"{w['size'][0]}x{w['size'][1]}"], i)
-
-    def accept_choice(self):
-        row = self.tbl.currentRow()
-        if row < 0: return
-        self.choice = self.wins[row]; self.accept()
-
-
-def title_regex_for(title, exe):
-    """A sensible default title pattern: exact title, or 'tab part .* browser' for 'Page - Browser' titles."""
-    if " - " in title:
-        head, tail = title.rsplit(" - ", 1)
-        return re.escape(head[:40]) + ".*" + re.escape(tail)
-    return "^" + re.escape(title) + "$"
-
-
-class ProbeDialog(Dlg):
-    """Read-only UIA probe of one window: candidate elements, highlight on screen, and 'use as ...' buttons."""
-    loaded = Signal(object, str)
-    chosen = Signal(str, dict)     # what ('composer'|'copy'|'stop'|'text'|'stable'), element dict
-
-    def __init__(self, parent, hwnd, title, ep_cfg):
-        super().__init__(parent, f"Probe - {title[:50]}", 1000, 640); self.hwnd, self.cands, self.ep = hwnd, [], ep_cfg
-        self.overlay = Overlay(); self.loaded.connect(self.on_loaded)
-        v = QVBoxLayout(self); v.setContentsMargins(22, 18, 22, 18); v.setSpacing(8)
-        v.addWidget(lab("Probe", "h1", TEXT))
-        v.addWidget(lab("Candidate UI elements read through UI Automation. Click a row to outline it on screen, then choose what it is.", "small", MUTED))
-        fr = QHBoxLayout(); fr.addWidget(lab("Show", "body", MUTED)); self.flt = QComboBox()
-        self.flt.addItems(["Composers (Edit)", "Copy buttons", "Send / Stop buttons", "Voice / other buttons", "Message text", "Everything"])
-        self.flt.currentIndexChanged.connect(self.fill); fr.addWidget(self.flt); fr.addStretch()
-        self.l_status = lab("Reading...", "small", GOLD); fr.addWidget(self.l_status); v.addLayout(fr)
-        self.tbl = table(["Role", "Type", "Name / text", "Position"], [120, 90, 560, 170]); v.addWidget(self.tbl, 1)
-        self.tbl.itemSelectionChanged.connect(self.highlight)
-        self.preview = lab("", "small", MUTED); self.preview.setWordWrap(True); v.addWidget(self.preview)
-        b = QHBoxLayout(); b.setSpacing(8)
-        self.btns = []
-        for txt, what in (("Use as composer", "composer"), ("Use as Copy button", "copy"), ("Use as Stop button", "stop"),
-                          ("Read last message text", "text"), ("Done = text stable", "stable")):
-            g = GoldButton(txt, False, 160 if what != "text" else 190, 32); g.clicked.connect(lambda _=False, w=what: self.choose(w)); b.addWidget(g); self.btns.append(g)
-        b.addStretch(); cl = GoldButton("Close", True, 90, 32); cl.clicked.connect(self.accept); b.addWidget(cl); v.addLayout(b)
-        threading.Thread(target=self.work, daemon=True).start()
-
-    def work(self):
-        try:
-            import pythoncom; pythoncom.CoInitialize()
-            items = uia.snapshot(self.hwnd, 0); time.sleep(2.5); items = uia.snapshot(self.hwnd, 0)   # some apps only expose their accessibility tree after the first query
-            edit = uia.find_edit(items, self.ep["composer"]["edit_name"])
-            txt, why = uia.last_text(items, edit, self.ep["copy"])
-            self.loaded.emit(dict(cands=uia.probe(items), n=len(items), preview=txt or "", why=why), "")
-        except Exception as e:
-            self.loaded.emit(None, repr(e))
-
-    def on_loaded(self, d, err):
-        if d is None:
-            self.l_status.setText("Could not read this window: " + err); return
-        self.cands = d["cands"]
-        if self.parent() is not None and hasattr(self.parent(), "last_cands"): self.parent().last_cands = self.cands
-        self.l_status.setText(f"{d['n']} elements, {len(self.cands)} candidates"); self.fill()
-        pv = d["preview"].replace("\n", " ⏎ ")
-        self.preview.setText("Last message text would be:  " + (pv[:240] + ("…" if len(pv) > 240 else "") if pv else f"(none: {d['why']})"))
-
-    ROLES = [["composer"], ["copy"], ["send/stop"], ["voice/other"], ["message text"], None]
-
-    def fill(self):
-        want = self.ROLES[self.flt.currentIndex()]
-        self.rows = [c_ for c_ in self.cands if want is None or c_["role"] in want]
-        if want and "message text" in want: self.rows = self.rows[-40:]
-        self.tbl.setRowCount(len(self.rows))
-        for i, e in enumerate(self.rows):
-            l, t_, r, b = e["rect"]
-            set_row(self.tbl, i, [e["role"], e["ctype"], (e["name"][:90] + ("…" if len(e["name"]) > 90 else "")) or "(no name)", f"{l},{t_}  {r - l}x{b - t_}"], i)
-
-    def current(self):
-        r = self.tbl.currentRow()
-        return self.rows[r] if 0 <= r < len(self.rows) else None
-
-    def highlight(self):
-        e = self.current()
-        if e: self.overlay.show_rect(e["rect"])
-
-    def choose(self, what):
-        e = self.current()
-        if e is None and what not in ("text", "stable"):
-            self.preview.setText("Select a row first."); return
-        self.chosen.emit(what, e or {})
-        self.preview.setText({"composer": "Composer set.", "copy": "Copy button set.", "stop": "Stop button set.",
-                              "text": "Message text will be read directly through UI Automation.", "stable": "Done detection set to 'text stable'."}[what])
-
-    def done(self, r):
-        self.overlay.hide(); super().done(r)
-
-
-def combo(items, cur=0):
-    c_ = QComboBox(); c_.addItems(items); c_.setCurrentIndex(cur); return c_
-
-
-def edit_line(text="", ph=""):
-    e = QLineEdit(text); e.setPlaceholderText(ph); return e
-
-
-COPY_MODES = ["after_label", "last_button", "last_text"]
-COPY_LABELS = ["Box with a label + Copy button", "Last Copy button after your message", "Last message text, read via UI Automation"]
-BUSY_MODES = ["pixel", "text_stable"]
-BUSY_LABELS = ["Blue send/stop button + Stop button", "Text stable (no change for N polls)"]
-
-
-class EndpointForm(Card):
-    """Editor card for one side of a profile (A = source or B = target)."""
-    def __init__(self, parent_dlg, role, ep, home):
-        super().__init__(PANEL, 10, QColor(34, 58, 96), glass=False); self.dlg, self.role, self.ep, self.home = parent_dlg, role, ep, home
-        v = QVBoxLayout(self); v.setContentsMargins(16, 12, 16, 12); v.setSpacing(6)
-        v.addWidget(lab(("A · Source" if role == "a" else "B · Target"), "h2", GOLD_HI))
-        self.name = edit_line(ep["name"]); self.sub = edit_line(ep["subtitle"], "short description, e.g. 'desktop app'")
-        v.addWidget(lab("Display name", "small", MUTED)); v.addWidget(self.name); v.addWidget(self.sub)
-        wr = QHBoxLayout(); wr.addWidget(lab("Window", "small", MUTED)); wr.addStretch()
-        pk = GoldButton("Pick window…", False, 130, 28); pk.clicked.connect(self.pick); wr.addWidget(pk)
-        pb = GoldButton("Probe…", True, 90, 28); pb.clicked.connect(self.probe); wr.addWidget(pb); v.addLayout(wr)
-        self.rx = QPlainTextEdit("\n".join(ep["window"]["title_regex"])); self.rx.setFixedHeight(54); self.rx.setPlaceholderText("title regex, one per line")
-        self.exe = edit_line(ep["window"]["require_exe_contains"], "program must contain (e.g. app.exe)")
-        self.exe_x = edit_line(ep["window"]["exclude_exe_contains"], "program must NOT contain")
-        for w in (self.rx, self.exe, self.exe_x): v.addWidget(w)
-        v.addWidget(lab("Composer (UIA Edit name; blank = last Edit; re:<regex> allowed)", "small", MUTED)); self.edit = edit_line(ep["composer"]["edit_name"], "e.g. Message"); v.addWidget(self.edit)
-        v.addWidget(lab("Take text from", "small", MUTED)); self.cmode = combo(COPY_LABELS, COPY_MODES.index(ep["copy"]["mode"])); v.addWidget(self.cmode)
-        g = QGridLayout(); g.setSpacing(6); self.c_label, self.c_btn, self.c_user = edit_line(ep["copy"]["label"]), edit_line(ep["copy"]["button"]), edit_line(ep["copy"]["user_msg_copy"])
-        for r_, (tx, w) in enumerate((("Label text", self.c_label), ("Copy button name", self.c_btn), ("Your-message copy button", self.c_user))):
-            g.addWidget(lab(tx, "small", MUTED), r_, 0); g.addWidget(w, r_, 1)
-        self.c_min = Stepper(0, 500, ep["copy"]["min_chars"], 5, 0); self.c_gap = Stepper(0, 400, ep["copy"]["block_gap_px"], 10, 0, " px")
-        g.addWidget(lab("Min. characters (text mode)", "small", MUTED), 3, 0); g.addWidget(self.c_min, 3, 1)
-        g.addWidget(lab("Join paragraphs within", "small", MUTED), 4, 0); g.addWidget(self.c_gap, 4, 1); v.addLayout(g)
-        v.addWidget(lab("Done detection", "small", MUTED)); self.bmode = combo(BUSY_LABELS, BUSY_MODES.index(ep["busy"]["method"])); v.addWidget(self.bmode)
-        self.stop_rx = edit_line(ep["busy"]["stop_button_regex"], "Stop button name regex (optional)"); v.addWidget(self.stop_rx)
-        sr = QHBoxLayout(); sr.addWidget(lab("Text stable for", "small", MUTED)); self.stable = Stepper(1, 60, ep["busy"]["text_stable_polls"], 1, 0, " polls"); sr.addWidget(self.stable); sr.addStretch(); v.addLayout(sr)
-        self.pix_idle, self.pix_busy = edit_line(ep["pixel"]["idle_ref"], "idle button reference image (optional)"), edit_line(ep["pixel"]["busy_ref"], "busy button reference image (optional)")
-        v.addWidget(self.pix_idle); v.addWidget(self.pix_busy)
-        v.addWidget(lab("Hard stop when this text appears as a current banner (regex, optional)", "small", MUTED)); self.stop_text = edit_line(ep["stop_text"], "e.g. usage\\s+limit"); v.addWidget(self.stop_text)
-        self.ocr = Toggle("Also OCR the strip above the composer for it"); self.ocr.setChecked(ep["ocr_banner"]); v.addWidget(self.ocr)
-
-    def pick(self):
-        d = WindowPicker(self.dlg, "Pick the window for " + ("A (source)" if self.role == "a" else "B (target)"))
-        if d.exec() and d.choice:
-            w = d.choice; self.rx.setPlainText(title_regex_for(w["title"], w["exe"])); self.exe.setText(os.path.basename(w["exe"]))
-            if not self.name.text() or self.name.text() == "App": self.name.setText(os.path.splitext(os.path.basename(w["exe"]))[0])
-            self.sub.setText(self.sub.text() or w["title"][:50])
-
-    def probe(self):
-        f = detect.find_window(self.value()["window"])
-        if not f:
-            d = WindowPicker(self.dlg, "Pick the window to probe")
-            if not (d.exec() and d.choice): return
-            f = (d.choice["hwnd"], d.choice["title"])
-        pd = ProbeDialog(self.dlg, f[0], f[1], self.value()); pd.chosen.connect(self.apply_choice); pd.exec()
-
-    def apply_choice(self, what, e):
-        if what == "composer": self.edit.setText(e["name"] if e["name"] else "")
-        elif what == "copy":
-            self.cmode.setCurrentIndex(1); self.c_btn.setText(e["name"])
-            if not any(c_["name"] == self.c_user.text() for c_ in (self.dlg.last_cands or [])): self.c_user.setText("")
-        elif what == "stop":
-            self.stop_rx.setText("^" + re.escape(e["name"]) + "$")
-        elif what == "text": self.cmode.setCurrentIndex(2)
-        elif what == "stable": self.bmode.setCurrentIndex(1)
-
-    def value(self):
-        pixel = self.bmode.currentIndex() == 0
-        return {"name": self.name.text().strip() or "App", "subtitle": self.sub.text().strip(),
-                "window": {"title_regex": [x for x in self.rx.toPlainText().splitlines() if x.strip()] or [".*"],
-                           "require_exe_contains": self.exe.text().strip(), "exclude_exe_contains": self.exe_x.text().strip()},
-                "composer": {"edit_name": self.edit.text().strip()},
-                "copy": {"mode": COPY_MODES[self.cmode.currentIndex()], "label": self.c_label.text().strip(), "button": self.c_btn.text().strip(),
-                         "user_msg_copy": self.c_user.text().strip(), "require_after_last_user_msg": True,
-                         "min_chars": int(self.c_min.value()), "block_gap_px": int(self.c_gap.value())},
-                "busy": {"method": BUSY_MODES[self.bmode.currentIndex()], "stop_button_regex": self.stop_rx.text().strip(),
-                         "text_stable_polls": int(self.stable.value())},
-                "pixel": {"enabled": pixel and bool(self.pix_idle.text().strip() or self.pix_busy.text().strip()),
-                          "idle_ref": self.pix_idle.text().strip(), "busy_ref": self.pix_busy.text().strip()},
-                "stop_text": self.stop_text.text().strip(), "ocr_banner": self.ocr.isChecked()}
-
-
-class ProfileEditor(Dlg):
-    """Create or edit a profile (profiles\\<id>.json)."""
-    saved = Signal(str)
-
-    def __init__(self, parent, home, profile, is_new):
-        super().__init__(parent, "New profile" if is_new else f"Edit profile - {profile['name']}", 1100, 860)
-        self.home, self.p, self.is_new, self.last_cands = home, profiles.normalize(profile), is_new, []
-        v = QVBoxLayout(self); v.setContentsMargins(22, 16, 22, 16); v.setSpacing(8)
-        v.addWidget(lab("Profile", "h1", TEXT))
-        top = QHBoxLayout(); top.addWidget(lab("Name", "body", MUTED)); self.name = edit_line(self.p["name"]); self.name.setMinimumWidth(300); top.addWidget(self.name)
-        top.addSpacing(16); top.addWidget(lab("Direction", "body", MUTED))
-        self.d2, self.d1 = SegButton("Two-way  A ⇄ B", 150), SegButton("One-way  A → B", 150)
-        self.d2.setChecked(self.p["direction"] == "two_way"); self.d1.setChecked(self.p["direction"] != "two_way")
-        self.d2.clicked.connect(lambda: (self.d2.setChecked(True), self.d1.setChecked(False))); self.d1.clicked.connect(lambda: (self.d1.setChecked(True), self.d2.setChecked(False)))
-        top.addWidget(self.d2); top.addWidget(self.d1); top.addStretch(); self.tested = Toggle("Tested"); self.tested.setChecked(self.p["tested"]); top.addWidget(self.tested); v.addLayout(top)
-        self.desc = edit_line(self.p["description"], "what this relay is for"); v.addWidget(self.desc)
-        sc = QScrollArea(); sc.setWidgetResizable(True); host = QWidget(); hl = QHBoxLayout(host); hl.setContentsMargins(0, 0, 8, 0); hl.setSpacing(14)
-        self.fa, self.fb = EndpointForm(self, "a", self.p["a"], home), EndpointForm(self, "b", self.p["b"], home)
-        hl.addWidget(self.fa); hl.addWidget(self.fb); sc.setWidget(host); v.addWidget(sc, 1)
-        gr = QGridLayout(); gr.setSpacing(6)
-        self.g_ab, self.g_ba = edit_line(self.p["a_to_b"]["must_match"], "regex"), edit_line(self.p["b_to_a"]["must_match"], "regex")
-        gr.addWidget(lab("Safety: text sent A → B must match (regex, blank = anything)", "small", MUTED), 0, 0); gr.addWidget(self.g_ab, 0, 1)
-        gr.addWidget(lab("Safety: text sent B → A must match", "small", MUTED), 1, 0); gr.addWidget(self.g_ba, 1, 1); gr.setColumnStretch(1, 1); v.addLayout(gr)
-        self.msg = lab("", "small", RED); v.addWidget(self.msg)
-        b = QHBoxLayout(); b.addWidget(lab("Same guards always apply: no empty text, size cap, never the same text twice in a row, composer must be empty, F9 stops.", "small", MUTED)); b.addStretch()
-        cb, sv = GoldButton("Cancel", False, 100, 36), GoldButton("Save profile", True, 140, 36); cb.clicked.connect(self.reject); sv.clicked.connect(self.save); b.addWidget(cb); b.addWidget(sv); v.addLayout(b)
-
-    def build(self):
-        p = dict(self.p); p["name"] = self.name.text().strip() or "Untitled"
-        p["direction"] = "two_way" if self.d2.isChecked() else "one_way"; p["tested"] = self.tested.isChecked(); p["description"] = self.desc.text().strip()
-        p["a"], p["b"] = self.fa.value(), self.fb.value()
-        p["a_to_b"], p["b_to_a"] = {"must_match": self.g_ab.text()}, {"must_match": self.g_ba.text()}
-        if self.is_new: p["id"] = profiles.slug(p["name"])
-        return profiles.normalize(p)
-
-    def save(self):
-        p = self.build(); errs = profiles.validate(p)
-        if errs: self.msg.setText("; ".join(errs)); return
-        if self.is_new and os.path.exists(profiles.path_for(self.home, p["id"])):
-            self.msg.setText(f"A profile named '{p['id']}' already exists - pick another name."); return
-        profiles.save(self.home, p); self.saved.emit(p["id"]); self.accept()
-
-# ------------------------------------------------------------------ main window
 class Panel(Card):
-    def __init__(self):
-        super().__init__(PANEL, 10, QColor(34, 58, 96), glass=False)
-        lay = QVBoxLayout(self); lay.setContentsMargins(16, 12, 16, 12); lay.setSpacing(5)
-        top = QHBoxLayout(); self.head = lab("-", "h2", GOLD_HI); top.addWidget(self.head); top.addStretch(); self.pill = Pill(); top.addWidget(self.pill); lay.addLayout(top)
+    """One window's live status: name, state pill, full title (elided, tooltip), matches, message box, stop text, time."""
+    def __init__(self, role):
+        super().__init__(PANEL, 10, BORDER, glass=False); self.role = role
+        lay = QVBoxLayout(self); lay.setContentsMargins(16, 12, 16, 12); lay.setSpacing(4)
+        top = QHBoxLayout(); self.head = lab("-", "h2", GOLD_HI); top.addWidget(self.head); top.addStretch()
+        self.pill = Pill("Source window" if role == "a" else "Target window"); top.addWidget(self.pill); lay.addLayout(top)
         self.sub = lab("", "small", MUTED); lay.addWidget(self.sub)
         self.title = lab("-", "small", TEXT); self.title.setMinimumWidth(10); lay.addWidget(self.title)
         self.l1, self.l2, self.l3 = lab("", "small", MUTED), lab("", "small", MUTED), lab("", "small", MUTED)
         for l in (self.l1, self.l2, self.l3): lay.addWidget(l)
+        self.asof = lab("", "small", MUTED); lay.addWidget(self.asof)
 
     def set_names(self, name, sub):
-        self.head.setText(name); self.sub.setText(sub)
+        self.head.setText(name); self.sub.setText(sub); self.pill.who = name
 
-    def show_look(self, d, has_stop_text=False):
+    def show_look(self, d, has_stop_text=False, running=False):
         self.l3.setStyleSheet(f"color:{MUTED.name()};background:transparent;")
         if not d:
-            self.pill.set_state("idle"); self.title.setText("-"); self.l1.setText("Not watching yet"); self.l2.setText(""); self.l3.setText(""); return
+            self.pill.set_state("idle"); self.title.setText("Not watching. Start a Dry-run to look at this window."); self.l1.setText(""); self.l2.setText("")
+            self.l3.setText(""); self.asof.setText(""); return
         st = d["state"]; self.pill.set_state(st)
-        t = d.get("title") or "window not found"; self.title.setText(t if len(t) < 46 else t[:44] + "…")
+        elide(self.title, d.get("title") or d.get("error") or "window not found", self.width() - 40)
+        n = d.get("n", 1)
+        self.l1.setText("" if st == "not_found" else (f"\u26a0 {n} windows match \u2014 you'll be asked which one" if n > 1 else "1 matching window"))
+        self.l1.setStyleSheet(f"color:{(GOLD_HI if n > 1 else MUTED).name()};background:transparent;")
         if st == "not_found":
-            self.l1.setText("Open the window, then it is picked up automatically"); self.l2.setText(""); self.l3.setText(""); return
-        self.l1.setText(f"Send button: {d['pix']}   ·   Stop button (UIA): {'yes' if d['stop'] else 'no'}")
-        self.l2.setText("Composer: " + ("empty" if d.get("composer_empty", True) else "has text"))
+            self.l2.setText("Open it and keep it on screen; CPR picks it up automatically.")
+        elif not d.get("has_composer", True):
+            self.l2.setText("\u2717 Message box not found")
+        else:
+            self.l2.setText("Message box: " + ("empty" if d.get("composer_empty") else "\u26a0 has text in it (CPR won't paste over it)"))
         if has_stop_text:
-            b = d.get("banner")
-            self.l3.setText("Stop-text banner: " + ("DETECTED - relay will stop" if b else "none")); self.l3.setStyleSheet(f"color:{(RED if b else MUTED).name()};background:transparent;")
+            if d.get("banner"):
+                self.l3.setText("\u26a0 Stop message on screen: " + d["banner"][:50]); self.l3.setStyleSheet(f"color:{RED.name()};background:transparent;")
+            else:
+                self.l3.setText("No stop message on screen")
         else:
             self.l3.setText("")
+        t = d.get("time")
+        self.asof.setText(("Live" if running else "Last seen") + (f" \u00b7 as of {time.strftime('%H:%M:%S', time.localtime(t))}" if t else ""))
+
+
+class HaltCard(Card):
+    """Persistent report after a halt: what happened, what was and wasn't done, and what to do next."""
+    action = Signal(str)
+    LABELS = {"open_text": "Open the text", "open_log": "Open the log", "allow_once": "Allow this text once", "pick_window": "Choose the window",
+              "edit_profile": "Edit profile", "test_profile": "Test this profile", "copy_details": "Copy details", "details": "Details"}
+
+    def __init__(self):
+        super().__init__(PANEL, 10, RED, glass=False)
+        v = QVBoxLayout(self); v.setContentsMargins(16, 12, 16, 12); v.setSpacing(4)
+        top = QHBoxLayout(); self.title = lab("", "h2", RED); top.addWidget(self.title, 1)
+        self.when = lab("", "small", MUTED); top.addWidget(self.when)
+        x = GoldButton("Dismiss", False, 90, 30); x.clicked.connect(self.hide); top.addWidget(x); v.addLayout(top)
+        self.body = lab("", "body", TEXT, wrap=True); v.addWidget(self.body)
+        self.did = lab("", "small", TEXT, wrap=True); v.addWidget(self.did)
+        self.tech = lab("", "mono", MUTED, wrap=True); self.tech.setTextInteractionFlags(Qt.TextSelectableByMouse); self.tech.hide(); v.addWidget(self.tech)
+        self.row = QHBoxLayout(); self.row.setSpacing(8); v.addLayout(self.row); self.btns = []
+
+    def show_halt(self, ex, ok=False):
+        self.title.setText(("\u25a0 " if ok else "\u26a0 ") + ex["title"]); self.title.setStyleSheet(f"color:{(GOLD_HI if ok else RED).name()};background:transparent;")
+        self.border = GOLD if ok else RED
+        self.body.setText(ex["body"]); self.did.setText("\n".join(ex["did"])); self.did.setVisible(bool(ex["did"]))
+        self.tech.setText("Details: " + ex["technical"]); self.tech.hide(); self.when.setText(time.strftime("%H:%M:%S"))
+        while self.row.count():
+            it = self.row.takeAt(0)
+            if it.widget(): it.widget().deleteLater()
+        self.btns = []
+        for a in ex["actions"] + (["details"] if ex["technical"] else []):
+            b = GoldButton(self.LABELS[a], a in ("allow_once", "pick_window"), None, 30); b.clicked.connect(lambda _=False, k=a: self._act(k))
+            self.row.addWidget(b); self.btns.append(b)
+        self.row.addStretch(); self.show(); self.update(); announce(self.title, ex["title"] + ". " + ex["body"])
+
+    def _act(self, k):
+        if k == "details": self.tech.setVisible(not self.tech.isVisible())
+        else: self.action.emit(k)
 
 
 class Window(QWidget):
@@ -605,140 +119,323 @@ class Window(QWidget):
     def __init__(self, args, mode, home):
         super().__init__()
         self.args, self.home = args, home
-        self.setWindowTitle("Copy Paste Relay"); self.setMinimumSize(900, 900); self.resize(920, 940)
+        self.setWindowTitle(APP_TITLE); self.setMinimumSize(760, 560)
         ico = res("assets", "relay_icon.ico")
         if os.path.exists(ico): self.setWindowIcon(QIcon(ico))
         self.cfg_path = args.config
-        self.cfg = R.load_cfg(self.cfg_path, profile=getattr(args, "profile", None) or profiles.preferred_id(home), home=home)
+        self.file_cfg = json.load(open(self.cfg_path, encoding="utf-8"))
+        ui = self.file_cfg.get("ui", {})
+        pid = args.profile if getattr(args, "profile_explicit", True) else (ui.get("last_profile") or args.profile)
+        if not os.path.exists(profiles.path_for(home, pid)): pid = args.profile
+        self.cfg = R.load_cfg(self.cfg_path, profile=pid, home=home, strict=False)
         self.profile = self.cfg["profile"]
-        self.ev_toggle, self.ev_stop = threading.Event(), threading.Event()
+        self.ev_toggle, self.ev_stop, self.ev_confirm, self.ev_skip, self.ev_start = (threading.Event() for _ in range(5))
         self.relay, self.thread, self.started_at, self.phase_since, self.last_phase = None, None, 0, 0, "idle"
-        self.result, self.start_role = None, R.resolve_role(args.start_at, self.cfg)
+        self.result, self.start_role, self.allow_once, self.stopping, self.countdown_left = None, R.resolve_role(args.start_at, self.cfg), set(), False, 0
         self.bridge = LogBridge(); self.bridge.line.connect(self.on_log)
+        self.raw_log = []
         self.log = R.setup_log(self.cfg["paths"]["log"], console=False, extra=self.bridge)
-        threading.Thread(target=R.hotkey_thread, args=(self.cfg, self.ev_toggle, self.ev_stop), daemon=True).start()
+        self.hk = hotkeys.HotkeyManager(self.log)
+        self.keys = hotkeys.keys_from_cfg(self.cfg)
+        self.stop_status = self.hk.probe(self.keys["stop"])
+        self.hud = RunHud()
+        self.hud.confirm.connect(self.ev_confirm.set); self.hud.skip.connect(self.ev_skip.set); self.hud.stop.connect(self.stop)
+        self.hud.pause.connect(self.ev_toggle.set); self.hud.show_main.connect(self.bring_to_front)
         self._build(mode)
-        self.log.info("project dir: %s  (frozen=%s)  profile: %s", home, getattr(sys, "frozen", False), self.profile["name"])
-        self.apply_profile()
+        self.log.info("CPR %s  project dir: %s  (frozen=%s)  profile: %s", __version__, home, getattr(sys, "frozen", False), self.profile["name"])
+        if not self.stop_status[0]:
+            self.log.warning("stop key %s is not available: %s", hotkeys.label(self.keys["stop"]), self.stop_status[1])
+        R.prune_rounds(self.cfg, self.log)
+        self.apply_profile(); self.register_idle_keys()
         self.done.connect(self.on_done)
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(400)
+        self.count_timer = QTimer(self); self.count_timer.timeout.connect(self.count_tick)
+        self._tray()
+        g = ui.get("geometry")
+        if g and len(g) == 4:
+            self.setGeometry(*g)
+            scr = (self.screen() or QApplication.primaryScreen()).availableGeometry()
+            if not scr.intersects(self.frameGeometry()): clamp_to_screen(self, 900, 780)
+        else:
+            clamp_to_screen(self, 900, 780)
         if args.autostart:
-            QTimer.singleShot(500, lambda: self.start(confirm=False))
+            QTimer.singleShot(600, self.request_start)
+        elif not ui.get("first_run_done") and not os.path.exists(profiles.path_for(home, profiles.LOCAL_ID)) and not args.screenshot:
+            QTimer.singleShot(700, self.first_run)
 
-    # ---- names helpers
     def nA(self): return self.profile["a"]["name"]
     def nB(self): return self.profile["b"]["name"]
 
     # ---- layout
     def _build(self, mode):
-        root = QVBoxLayout(self); root.setContentsMargins(20, 10, 20, 14); root.setSpacing(0)
-        head = QHBoxLayout(); head.setContentsMargins(8, 0, 8, 0)
-        logo = QLabel(); pm = QPixmap(res("assets", "relay_logo_header.png"))
-        if not pm.isNull(): logo.setPixmap(pm.scaled(96, 96, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        logo.setFixedSize(104, 100); head.addWidget(logo)
-        tcol = QVBoxLayout(); tcol.setSpacing(0); tcol.addStretch()
-        t = QLabel("Copy Paste Relay"); t.setFont(font("Georgia", 27, True)); t.setStyleSheet("color:#E6C882;background:transparent;")
-        self.l_sub = lab("", "body", MUTED)
-        tcol.addWidget(t); tcol.addWidget(self.l_sub); tcol.addStretch()
+        root = QVBoxLayout(self); root.setContentsMargins(16, 8, 16, 12); root.setSpacing(6)
+        head = QHBoxLayout(); head.setContentsMargins(4, 0, 4, 0); head.setSpacing(10)
+        logo = QLabel(); pm = QPixmap(res("assets", "relay_logo_header.png")); logo.setAccessibleName(APP_NAME + " logo")
+        if not pm.isNull(): logo.setPixmap(pm.scaled(52, 52, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        logo.setFixedSize(56, 56); head.addWidget(logo)
+        t = QLabel(APP_NAME); t.setFont(font("Georgia", 20, True)); t.setStyleSheet("color:#E6C882;background:transparent;"); head.addWidget(t)
+        tcol = QVBoxLayout(); tcol.setSpacing(0); tcol.addStretch(); tcol.addWidget(lab(APP_LONG, "body", TEXT)); self.l_sub = lab("", "small", MUTED); tcol.addWidget(self.l_sub); tcol.addStretch()
         head.addLayout(tcol); head.addStretch()
-        bcol = QVBoxLayout(); bcol.setSpacing(8); bcol.addStretch()
-        b1, b2 = GoldButton("Open logs", False, 112, 32), GoldButton("Open config", False, 112, 32)
-        b1.clicked.connect(lambda: self.open_path(os.path.join(self.home, "logs"))); b2.clicked.connect(lambda: self.open_path(self.cfg_path))
-        bcol.addWidget(b1); bcol.addWidget(b2); bcol.addStretch(); head.addLayout(bcol); root.addLayout(head)
-
-        self.tabs = TabBar(["Relay", "Settings", "Log"]); root.addWidget(self.tabs)
-        self.stack = QStackedWidget(); self.tabs.changed.connect(self.stack.setCurrentIndex)
-        self.card = Card(); cl = QVBoxLayout(self.card); cl.setContentsMargins(22, 16, 22, 16); cl.addWidget(self.stack)
-        root.addSpacing(4); root.addWidget(self.card, 1)
-        self.stack.addWidget(self._relay_page(mode)); self.stack.addWidget(self._settings_page()); self.stack.addWidget(self._log_page())
-
-        dock = Card(); dl = QVBoxLayout(dock); dl.setContentsMargins(22, 14, 22, 12); dl.setSpacing(6)
-        r1 = QHBoxLayout(); r1.addWidget(lab("Round progress", "small", MUTED)); r1.addStretch(); self.l_round = lab("-", "small", GOLD); r1.addWidget(self.l_round); dl.addLayout(r1)
-        self.m_round = Meter(); dl.addWidget(self.m_round)
-        r2 = QHBoxLayout(); r2.addWidget(lab("Current wait", "small", MUTED)); r2.addStretch(); self.l_wait = lab("-", "small", GOLD); r2.addWidget(self.l_wait); dl.addLayout(r2)
-        self.m_wait = Meter(GOLD_LO, GOLD_HI); dl.addWidget(self.m_wait)
-        dl.addSpacing(4)
+        self.badge = Badge(); head.addWidget(self.badge, 0, Qt.AlignVCenter)
+        hb = GoldButton("&Help", False, 80, 34, tip="Keyboard shortcuts, version and files (F1)"); hb.clicked.connect(self.about); head.addWidget(hb)
+        mb = GoldButton("\u22ef", False, 44, 34, tip="More"); mb.setAccessibleName("More options"); head.addWidget(mb)
+        m = QMenu(self)
+        for txt, fn in (("Open logs folder", lambda: self.open_path(os.path.join(self.home, "logs"))), ("Open config.json", lambda: self.open_path(self.cfg_path)),
+                        ("Open profiles folder", lambda: self.open_path(os.path.join(self.home, "profiles"))), (None, None),
+                        ("Setup guide\u2026", self.first_run), ("About CPR\u2026", self.about)):
+            if txt is None: m.addSeparator()
+            else:
+                a = QAction(txt, self); a.triggered.connect(fn); m.addAction(a)
+        mb.setMenu(m); root.addLayout(head)
+        self.keywarn = lab("", "small", GOLD_HI, wrap=True)
+        self.keywarn.setStyleSheet("color:#E6C882;background:#2a2410;border:1px solid #8a7340;border-radius:6px;padding:6px 10px;"); root.addWidget(self.keywarn)
+        self.update_keywarn()
+        self.tabs = QTabWidget(); self.tabs.setDocumentMode(True); self.tabs.setFont(font("Segoe UI Semibold", 10.5, True))
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(self._relay_page(mode)); sc.setFrameShape(QScrollArea.NoFrame); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sc2 = QScrollArea(); sc2.setWidgetResizable(True); sc2.setWidget(self._settings_page()); sc2.setFrameShape(QScrollArea.NoFrame); sc2.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.tabs.addTab(sc, "Relay"); self.tabs.addTab(sc2, "Settings"); self.tabs.addTab(self._log_page(), "Log")
+        self.card = Card(); cl = QVBoxLayout(self.card); cl.setContentsMargins(14, 8, 14, 10); cl.addWidget(self.tabs)
+        root.addWidget(self.card, 1)
+        dock = Card(); dl = QVBoxLayout(dock); dl.setContentsMargins(18, 10, 18, 10); dl.setSpacing(4)
+        mr = QHBoxLayout(); mr.setSpacing(16)
+        c1 = QVBoxLayout(); r1 = QHBoxLayout(); r1.addWidget(lab("Rounds", "small", MUTED)); r1.addStretch(); self.l_round = lab("-", "small", GOLD); r1.addWidget(self.l_round); c1.addLayout(r1)
+        self.m_round = Meter(name="Round progress"); c1.addWidget(self.m_round); mr.addLayout(c1, 1)
+        c2 = QVBoxLayout(); r2 = QHBoxLayout(); r2.addWidget(lab("Current wait", "small", MUTED)); r2.addStretch(); self.l_wait = lab("-", "small", GOLD); r2.addWidget(self.l_wait); c2.addLayout(r2)
+        self.m_wait = Meter(GOLD_LO, GOLD_HI, "Current wait"); c2.addWidget(self.m_wait); mr.addLayout(c2, 1); dl.addLayout(mr)
         br = QHBoxLayout(); br.setSpacing(10)
-        self.b_start, self.b_pause = GoldButton("▶  Start", True, 124, 38), GoldButton("❚❚  Pause", False, 112, 38)
-        self.b_confirm, self.b_stop = GoldButton("✓  Confirm", False, 118, 38), GoldButton("■  Stop", False, 104, 38)
-        self.b_save = GoldButton("Save settings", True, 138, 38)
-        for b in (self.b_start, self.b_pause, self.b_confirm, self.b_stop, self.b_save): br.addWidget(b)
-        br.addStretch(); dl.addLayout(br)
-        sr = QHBoxLayout(); self.l_status = lab("Ready.", "body", GREEN); self.l_time = lab("", "small", GOLD)
-        sr.addWidget(self.l_status); sr.addStretch(); sr.addWidget(self.l_time); sr.addSpacing(14)
-        sr.addWidget(lab("F8 start / pause / confirm  ·  F9 stop", "small", MUTED)); dl.addLayout(sr)
-        root.addSpacing(10); root.addWidget(dock)
-        self.b_start.clicked.connect(lambda: self.start(confirm=True)); self.b_stop.clicked.connect(self.stop)
-        self.b_pause.clicked.connect(self.ev_toggle.set); self.b_confirm.clicked.connect(self.ev_toggle.set); self.b_save.clicked.connect(self.save_settings)
-        self.refresh_buttons()
+        self.b_stop = GoldButton("\u25a0  S&top", False, 104, 38, tip="Stop the run (also the stop key, or Stop on the run bar)")
+        self.b_start = GoldButton(MODE_VERB["dry-run"], True, 170, 38, tip="Ctrl+Enter")
+        self.b_pause = GoldButton("\u275a\u275a  &Pause", False, 112, 38)
+        self.b_confirm = GoldButton("\u2713  &Confirm", False, 118, 38, tip="Step mode: do the action shown on the run bar")
+        for b in (self.b_stop, self.b_start, self.b_pause, self.b_confirm): br.addWidget(b)
+        br.addStretch(); self.l_time = lab("", "small", GOLD); br.addWidget(self.l_time); dl.addLayout(br)
+        sr = QHBoxLayout(); self.l_status = lab("Ready.", "body", GREEN); self.l_status.setAccessibleName("Status"); self.l_status.setWordWrap(True)
+        sr.addWidget(self.l_status, 1); self.l_keys = lab("", "small", MUTED); sr.addWidget(self.l_keys); dl.addLayout(sr)
+        root.addWidget(dock)
+        self.b_start.clicked.connect(self.request_start); self.b_stop.clicked.connect(self.stop)
+        self.b_pause.clicked.connect(self.ev_toggle.set); self.b_confirm.clicked.connect(self.ev_confirm.set)
+        QShortcut(QKeySequence("Ctrl+Return"), self, activated=self.request_start)
+        QShortcut(QKeySequence("F1"), self, activated=self.about)
+        for i in range(3):
+            QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, activated=lambda i=i: self.tabs.setCurrentIndex(i))
+        self.update_keys_hint(); self.refresh_buttons(); self.b_start.setFocus()
 
     def _relay_page(self, mode):
-        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(8)
-        pr = QHBoxLayout(); pr.setSpacing(8); pr.addWidget(lab("Relay", "h1", TEXT)); pr.addSpacing(18); pr.addWidget(lab("Profile", "body", MUTED))
-        self.cb_profile = QComboBox(); self.cb_profile.setMinimumWidth(240); pr.addWidget(self.cb_profile)
-        self.b_new, self.b_edit = GoldButton("New", False, 70, 32), GoldButton("Edit", False, 70, 32); pr.addWidget(self.b_new); pr.addWidget(self.b_edit)
-        self.tag = lab("", "small", GOLD); pr.addWidget(self.tag); pr.addStretch(); v.addLayout(pr)
+        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(4, 6, 10, 6); v.setSpacing(8)
+        pr = QHBoxLayout(); pr.setSpacing(8)
+        self.cb_profile = QComboBox(); self.cb_profile.setMinimumWidth(220); self.cb_profile.setAccessibleName("Profile")
+        pr.addWidget(lab("P&rofile", "h2", TEXT, buddy=self.cb_profile)); pr.addWidget(self.cb_profile, 1)
+        self.b_new, self.b_edit = GoldButton("&New\u2026", False, 76, 32), GoldButton("&Edit\u2026", False, 76, 32)
+        self.b_manage = GoldButton("Manage \u25be", False, 100, 32); self.b_manage.setAccessibleName("Manage profiles")
+        for b in (self.b_new, self.b_edit, self.b_manage): pr.addWidget(b)
+        v.addLayout(pr)
+        mm = QMenu(self)
+        for txt, fn in (("Duplicate\u2026", self.dup_profile), ("Rename\u2026", self.rename_profile), ("Delete\u2026", self.delete_profile), (None, None),
+                        ("Import\u2026", self.import_profile), ("Export\u2026", self.export_profile), ("Restore the example profile", self.restore_example)):
+            if txt is None: mm.addSeparator()
+            else:
+                a = QAction(txt, self); a.triggered.connect(fn); mm.addAction(a)
+        self.b_manage.setMenu(mm)
+        self.tag = lab("", "small", GOLD, wrap=True); v.addWidget(self.tag)
         self.reload_profiles(self.profile["id"]); self.cb_profile.currentIndexChanged.connect(self.profile_changed)
         self.b_new.clicked.connect(self.new_profile); self.b_edit.clicked.connect(self.edit_profile)
-        self.l_desc = lab("", "small", MUTED); self.l_desc.setWordWrap(True); v.addWidget(self.l_desc)
-        row = QHBoxLayout(); row.setSpacing(14)
-        self.p_a, self.p_b = Panel(), Panel()
+        self.l_desc = lab("", "small", MUTED, wrap=True); v.addWidget(self.l_desc)
+        self.halt = HaltCard(); self.halt.hide(); self.halt.action.connect(self.halt_action); v.addWidget(self.halt)
+        row = QHBoxLayout(); row.setSpacing(12)
+        self.p_a, self.p_b = Panel("a"), Panel("b")
         row.addWidget(self.p_a); row.addWidget(self.p_b); v.addLayout(row)
-        v.addSpacing(4); v.addWidget(lab("Loop", "h2", GOLD_HI)); self.steps = Steps(); v.addWidget(self.steps)
-        self.l_phase = lab("Idle", "body", TEXT); v.addWidget(self.l_phase)
-        v.addSpacing(4); v.addWidget(lab("Run settings", "h2", GOLD_HI))
-        mr = QHBoxLayout(); mr.setSpacing(8); mr.addWidget(lab("Mode", "body", MUTED)); mr.addSpacing(8)
+        self.reh_card = Card(PANEL, 10, BORDER, glass=False); rl = QVBoxLayout(self.reh_card); rl.setContentsMargins(16, 10, 16, 10); rl.setSpacing(4)
+        rl.addWidget(lab("Dry-run result: what the next transfer would take (nothing was sent)", "h2", GOLD_HI))
+        self.reh_lines = lab("", "small", TEXT, wrap=True); self.reh_lines.setTextInteractionFlags(Qt.TextSelectableByMouse); rl.addWidget(self.reh_lines)
+        self.reh_card.hide(); v.addWidget(self.reh_card)
+        v.addWidget(lab("Loop", "h2", GOLD_HI)); self.steps = Steps(); v.addWidget(self.steps)
+        self.l_phase = lab("Idle", "body", TEXT, wrap=True); self.l_phase.setAccessibleName("Current step"); v.addWidget(self.l_phase)
+        v.addWidget(lab("Run", "h2", GOLD_HI))
+        mr = QHBoxLayout(); mr.setSpacing(8); mr.addWidget(lab("Mode", "body", MUTED))
         self.mode_btns = {}
-        for key, txt in (("dry-run", "Dry-run"), ("step", "Step"), ("live", "Live")):
-            b = SegButton(txt, 100); b.setChecked(key == mode); b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.mode_btns[key] = b; mr.addWidget(b)
-        mr.addSpacing(18); mr.addWidget(lab("Start with", "body", MUTED)); mr.addSpacing(8)
+        for key, txt, tip in (("dry-run", "Dry-run", "Read-only: nothing is clicked, copied, pasted or typed"),
+                              ("step", "Step", "Real actions; you confirm every paste and every Enter"),
+                              ("live", "Live", "Fully automatic until the round limit or Stop")):
+            b = SegButton(txt, 96, tip); b.group = "mode"; b.setChecked(key == mode); b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); self.mode_btns[key] = b; mr.addWidget(b)
+        mr.addSpacing(14); mr.addWidget(lab("Start with", "body", MUTED))
         self.start_btns = {}
-        for key in ("a", "b"):
-            b = SegButton("-", 120); b.clicked.connect(lambda _=False, k=key: self.set_start(k)); self.start_btns[key] = b; mr.addWidget(b)
+        for key, tip in (("a", "Begin by waiting for the source to finish"), ("b", "Begin by waiting for the target (its reply goes back to the source first)")):
+            b = SegButton("-", 100, tip); b.group = "start"; b.clicked.connect(lambda _=False, k=key: self.set_start(k)); self.start_btns[key] = b; mr.addWidget(b)
         mr.addStretch(); v.addLayout(mr)
-        rr = QHBoxLayout(); rr.addWidget(lab("Max rounds", "body", MUTED)); rr.addSpacing(8)
-        self.s_rounds = Stepper(1, 500, self.args.max_rounds or self.cfg["safety"]["max_rounds"]); rr.addWidget(self.s_rounds)
-        rr.addSpacing(18); self.l_modehint = lab("", "small", MUTED); rr.addWidget(self.l_modehint); rr.addStretch(); v.addLayout(rr)
-        lr = QHBoxLayout(); lr.addWidget(lab("Last text sent", "body", MUTED)); lr.addSpacing(8); self.l_last = lab("-", "small", TEXT); lr.addWidget(self.l_last, 1)
-        ob = GoldButton("Open rounds folder", False, 160, 30); ob.clicked.connect(lambda: self.open_path(os.path.join(self.home, "logs", "rounds"))); lr.addWidget(ob); v.addLayout(lr)
-        v.addStretch(); self.mode = mode; self.set_mode(mode); return w
+        self.l_modehint = lab("", "small", MUTED, wrap=True); v.addWidget(self.l_modehint)
+        rr = QHBoxLayout(); self.s_rounds = NumberBox(1, 500, self.args.max_rounds or self.cfg["safety"]["max_rounds"], 1, 0, "", "Max rounds")
+        rr.addWidget(lab("Max &rounds", "body", MUTED, buddy=self.s_rounds)); rr.addWidget(self.s_rounds); rr.addSpacing(14)
+        self.l_starthint = lab("", "small", MUTED, wrap=True); rr.addWidget(self.l_starthint, 1); v.addLayout(rr)
+        self.l_guards = lab("", "small", MUTED, wrap=True); v.addWidget(self.l_guards)
+        lr = QHBoxLayout(); lr.addWidget(lab("Last text sent", "body", MUTED)); self.l_last = lab("-", "small", TEXT); self.l_last.setWordWrap(True); lr.addWidget(self.l_last, 1)
+        self.b_open_last = GoldButton("Open", False, 80, 30, tip="Open the saved text")
+        self.b_open_last.clicked.connect(lambda: self.relay and self.relay.last_saved and self.open_path(self.relay.last_saved))
+        ob = GoldButton("Folder", False, 80, 30, tip="Open the folder with saved texts"); ob.clicked.connect(lambda: self.open_path(os.path.join(self.home, "logs", "rounds")))
+        lr.addWidget(self.b_open_last); lr.addWidget(ob); v.addLayout(lr)
+        v.addStretch(); self.mode = mode; self.start_role = self.start_role; return w
 
     def _settings_page(self):
-        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(8)
-        v.addWidget(lab("Settings", "h1", TEXT)); v.addWidget(lab("General settings are saved to config.json; the safety regex belongs to the selected profile. Applied the next time you press Start.", "small", MUTED)); v.addSpacing(6)
-        g = QGridLayout(); g.setHorizontalSpacing(18); g.setVerticalSpacing(10); self.fields = {}; self.field_labels = {}
-        c_ = self.cfg; wt = c_["waits"]
-        spec = [("poll", "Poll interval", Stepper(0.5, 30, c_["poll_interval_s"], 0.5, 1, " s")),
-                ("a_to", "A reply timeout", Stepper(1, 240, wt.get("a_timeout_s", 1800) / 60, 1, 0, " min")),
-                ("b_to", "B step timeout", Stepper(0.25, 48, wt.get("b_timeout_s", 14400) / 3600, 0.25, 2, " h")),
-                ("busy_to", "Wait for 'busy' after sending", Stepper(10, 600, wt["busy_start_timeout_s"], 10, 0, " s")),
-                ("stable", "Stable polls before 'done'", Stepper(1, 10, wt["stable_polls"], 1, 0))]
-        for i, (k, label, widget) in enumerate(spec):
-            l = lab(label, "body", MUTED); self.field_labels[k] = l; g.addWidget(l, i, 0); g.addWidget(widget, i, 1); self.fields[k] = widget
-        g.setColumnStretch(2, 1); v.addLayout(g); v.addSpacing(6)
-        self.l_regex = lab("", "body", MUTED); v.addWidget(self.l_regex)
-        self.e_regex = QLineEdit(); v.addWidget(self.e_regex)
-        v.addSpacing(8)
-        self.t_pixel = Toggle("Pixel cross-check of the blue send/stop button (profiles that use it)"); self.t_pixel.setChecked(c_["pixel_check"])
-        self.t_click = Toggle("Fall back to a real mouse click if Copy doesn't reach the clipboard"); self.t_click.setChecked(c_["uia"]["copy_click_fallback"])
-        self.t_value = Toggle("Fall back to UIA SetValue if Ctrl+V can't be verified"); self.t_value.setChecked(c_["uia"]["paste_value_fallback"])
-        for t in (self.t_pixel, self.t_click, self.t_value): v.addWidget(t)
-        v.addStretch(); return w
+        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(4, 6, 10, 6); v.setSpacing(8)
+        c_, wt, keys = self.cfg, self.cfg["waits"], hotkeys.keys_from_cfg(self.cfg)
+        v.addWidget(lab("Changes apply to the next Start. Save as defaults to keep them for next time.", "small", MUTED, wrap=True))
+        self.fields, self.field_labels, self.dirty_widgets = {}, {}, []
+
+        def section(title):
+            v.addSpacing(4); v.addWidget(lab(title, "h2", GOLD_HI)); g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(6); g.setColumnStretch(2, 1); v.addLayout(g); return g
+
+        def add(g, row, key, text, widget, tip=""):
+            l = lab(text, "body", MUTED, buddy=widget); self.field_labels[key] = l; g.addWidget(l, row, 0); g.addWidget(widget, row, 1)
+            if tip: widget.setToolTip(tip); l.setToolTip(tip)
+            self.fields[key] = widget; self.dirty_widgets.append(widget)
+
+        g = section("Timing")
+        add(g, 0, "poll", "Check every", NumberBox(0.5, 30, c_["poll_interval_s"], 0.5, 1, " s", "Check every"), "How often CPR looks at the windows.")
+        add(g, 1, "a_to", "Source may take up to", NumberBox(1, 1440, wt.get("a_timeout_s", 1800) / 60, 5, 0, " min", "Source timeout"), "CPR stops if the source hasn't finished by then.")
+        add(g, 2, "b_to", "Target may take up to", NumberBox(1, 2880, wt.get("b_timeout_s", 14400) / 60, 15, 0, " min", "Target timeout"), "CPR stops if the target hasn't finished by then.")
+        add(g, 3, "busy_to", "Time for the app to start working", NumberBox(10, 600, wt["busy_start_timeout_s"], 10, 0, " s", "Start working timeout"), "After sending, the app should start working within this time.")
+        add(g, 4, "stable", "Quiet checks before \u201cfinished\u201d", NumberBox(1, 10, wt["stable_polls"], 1, 0, "", "Quiet checks"), "How many checks in a row must show 'finished'.")
+        g = section("Safety")
+        self.e_regex, self.e_regex_ba = edit_line("", "blank = any text", "Text sent A to B must match"), edit_line("", "blank = any text", "Text sent B to A must match")
+        add(g, 0, "ab", "Text sent A \u2192 B must match", self.e_regex, "Pattern checked against the first 300 characters (saved in the profile).")
+        add(g, 1, "ba", "Text sent B \u2192 A must match", self.e_regex_ba, "Pattern checked against the first 300 characters (saved in the profile).")
+        add(g, 2, "max_chars", "Largest text to send", NumberBox(100, 1_000_000, c_["safety"]["max_chars"], 1000, 0, " characters", "Largest text"))
+        add(g, 3, "countdown", "Countdown before an auto-started Live run", NumberBox(0, 30, c_["safety"].get("autostart_countdown_s", 5), 1, 0, " s", "Countdown"))
+        self.t_sensitive = Toggle("Stop before sending text that looks like a password, key or card number"); self.t_sensitive.setChecked(c_["safety"].get("sensitive_guard", True))
+        self.t_user = Toggle("Live: wait while I'm using the keyboard or mouse"); self.t_user.setChecked(c_["safety"].get("pause_on_user_activity", True))
+        for t in (self.t_sensitive, self.t_user): v.addWidget(t); self.dirty_widgets.append(t)
+        g = section("Hotkeys")
+        self.key_edits, self.key_status = {}, {}
+        for i, (k, text, tip) in enumerate((("stop", "Stop", "Registered only while a run is active."), ("pause", "Pause / resume", "Registered only while a run is active."),
+                                             ("confirm", "Confirm (Step mode)", "Registered only while a Step prompt is waiting. Pause never confirms."),
+                                             ("start", "Start (optional)", "Opens the Target check from any app. Leave blank to keep it off."))):
+            e = edit_line(keys[k], "off" if k == "start" else "", text); e.setMaximumWidth(180); add(g, i, "key_" + k, text, e, tip)
+            st = lab("", "small", MUTED); g.addWidget(st, i, 2); self.key_edits[k], self.key_status[k] = e, st
+            e.textChanged.connect(self.check_key_fields)
+        tk = QHBoxLayout(); self.b_testkey = GoldButton("Test the stop key", False, 160, 32, tip="Press the stop key within 10 seconds to check that CPR receives it")
+        self.b_testkey.clicked.connect(self.test_stop_key); tk.addWidget(self.b_testkey); self.l_testkey = lab("", "small", MUTED); tk.addWidget(self.l_testkey, 1); v.addLayout(tk)
+        g = section("Privacy")
+        pv = c_["privacy"]
+        self.t_save_text = Toggle("Save each relayed text in logs\\rounds (lets you check what was sent)"); self.t_save_text.setChecked(pv["save_full_text"])
+        self.t_log_text = Toggle("Write the first line of each text to relay.log"); self.t_log_text.setChecked(pv["log_text_preview"])
+        self.t_restore = Toggle("Put my clipboard back after each transfer"); self.t_restore.setChecked(pv["restore_clipboard"])
+        self.t_history = Toggle("Keep relayed text out of clipboard history and cloud clipboard"); self.t_history.setChecked(pv["hide_from_clipboard_history"])
+        add(g, 0, "keep_days", "Delete saved texts after", NumberBox(0, 3650, pv["keep_days"], 1, 0, " days", "Delete saved texts after"), "0 = keep them.")
+        for t in (self.t_save_text, self.t_log_text, self.t_restore, self.t_history): v.addWidget(t); self.dirty_widgets.append(t)
+        dl_ = GoldButton("Delete saved texts now\u2026", False, 200, 32); dl_.clicked.connect(self.clear_rounds); v.addWidget(dl_, 0, Qt.AlignLeft)
+        v.addSpacing(4); v.addWidget(lab("Advanced", "h2", GOLD_HI))
+        self.t_pixel = Toggle("Also check the app's round send/stop button (only for profiles that use pixel checks)"); self.t_pixel.setChecked(c_["pixel_check"])
+        self.t_click = Toggle("If Copy doesn't reach the clipboard, click the Copy button with the mouse"); self.t_click.setChecked(c_["uia"]["copy_click_fallback"])
+        self.t_value = Toggle("If pasting can't be confirmed, fill the message box directly"); self.t_value.setChecked(c_["uia"]["paste_value_fallback"])
+        for t in (self.t_pixel, self.t_click, self.t_value): v.addWidget(t); self.dirty_widgets.append(t)
+        g = section("Display")
+        cur = {1.0: 0, 1.15: 1, 1.3: 2, 1.5: 3}.get(round(float(c_.get("ui", {}).get("text_scale", 1.0)), 2), 0)
+        self.cb_scale = combo(["100%", "115%", "130%", "150%"], cur, "Text size"); add(g, 0, "scale", "Text size", self.cb_scale, "Takes effect the next time CPR starts.")
+        sb = QHBoxLayout(); self.l_dirty = lab("", "small", GOLD_HI, wrap=True); sb.addWidget(self.l_dirty, 1)
+        rv = GoldButton("Revert", False, 100, 36); rv.clicked.connect(self.revert_settings); sb.addWidget(rv)
+        self.b_save = GoldButton("&Save as defaults", True, 170, 36); self.b_save.clicked.connect(self.save_settings); sb.addWidget(self.b_save)
+        v.addSpacing(6); v.addLayout(sb); v.addStretch()
+        for wdg in self.dirty_widgets:
+            for sig in ("valueChanged", "toggled", "textChanged", "currentIndexChanged"):
+                if hasattr(wdg, sig):
+                    getattr(wdg, sig).connect(self.mark_dirty); break
+        self._dirty = False; self.check_key_fields(); return w
 
     def _log_page(self):
-        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(8)
-        h = QHBoxLayout(); h.addWidget(lab("Log", "h1", TEXT)); h.addSpacing(12)
-        h.addWidget(lab("Also saved to " + os.path.join(self.home, "logs", "relay.log"), "small", MUTED)); h.addStretch()
+        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(4, 6, 4, 4); v.setSpacing(8)
+        h = QHBoxLayout(); h.addWidget(lab("Saved to " + os.path.join(self.home, "logs", "relay.log"), "small", MUTED), 1)
+        self.t_showtext = Toggle("Show window titles and text"); self.t_showtext.setChecked(False); h.addWidget(self.t_showtext)
+        cp = GoldButton("Copy log for sharing", False, 180, 30, tip="Copies the log with titles and message text hidden"); cp.clicked.connect(self.copy_log); h.addWidget(cp)
         ob = GoldButton("Open folder", False, 120, 30); ob.clicked.connect(lambda: self.open_path(os.path.join(self.home, "logs"))); h.addWidget(ob); v.addLayout(h)
-        self.log_view = QPlainTextEdit(); self.log_view.setFont(font("Cascadia Mono", 9.5)); self.log_view.setReadOnly(True); self.log_view.setMaximumBlockCount(3000); v.addWidget(self.log_view, 1); return w
+        self.log_view = QPlainTextEdit(); self.log_view.setFont(font("Cascadia Mono", 9.75)); self.log_view.setReadOnly(True); self.log_view.setMaximumBlockCount(3000)
+        self.log_view.setAccessibleName("Log"); v.addWidget(self.log_view, 1)
+        for lv, t in self.raw_log: self._append_log(lv, t)
+        self.t_showtext.toggled.connect(self.rerender_log); return w
+
+    # ---- tray, keys, misc
+    def _tray(self):
+        self.tray = None
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = QSystemTrayIcon(self.windowIcon(), self); self.tray.setToolTip(APP_TITLE)
+            m = QMenu(self); a1, a2 = QAction("Show CPR", self), QAction("Stop the run", self); a1.triggered.connect(self.bring_to_front); a2.triggered.connect(self.stop)
+            m.addAction(a1); m.addAction(a2); self.tray.setContextMenu(m); self.tray.activated.connect(lambda *_: self.bring_to_front()); self.tray.show()
+
+    def bring_to_front(self):
+        self.showNormal(); self.raise_(); self.activateWindow()
+
+    def update_keywarn(self):
+        ok, err = self.stop_status
+        self.keywarn.setText("" if ok else f"\u26a0 The stop key {hotkeys.label(self.keys['stop'])} isn't available ({err}). Change it in Settings \u203a Hotkeys. "
+                             "Until then, stop a run with the Stop button on the floating run bar.")
+        self.keywarn.setVisible(not ok)
+
+    def update_keys_hint(self):
+        k = self.keys
+        parts = [f"{hotkeys.label(k['stop'])} stop"] + ([f"{hotkeys.label(k['pause'])} pause"] if k["pause"] else []) + ([f"{hotkeys.label(k['confirm'])} confirm"] if k["confirm"] else [])
+        self.l_keys.setText("While running: " + " \u00b7 ".join(parts))
+
+    def register_idle_keys(self):
+        if self.keys.get("start"):
+            self.hk.register("start", self.keys["start"], self.ev_start.set)
+
+    def check_key_fields(self):
+        for k, e in self.key_edits.items():
+            try:
+                pk = hotkeys.parse(e.text()); txt, col = ("off" if pk is None else "\u2713 valid"), (MUTED if pk is None else GREEN)
+                if pk is None and k == "stop": txt, col = "\u2717 the stop key can't be off", RED
+            except ValueError as ex:
+                txt, col = "\u2717 " + str(ex), RED
+            self.key_status[k].setText(txt); self.key_status[k].setStyleSheet(f"color:{col.name()};background:transparent;")
+        sk = self.key_edits["stop"].text().strip()
+        if sk and hotkeys.label(sk) == hotkeys.label(self.keys["stop"]) and not self.stop_status[0]:
+            self.key_status["stop"].setText("\u2717 not available: " + self.stop_status[1]); self.key_status["stop"].setStyleSheet(f"color:{RED.name()};background:transparent;")
+
+    def test_stop_key(self):
+        if self.running(): return
+        spec = self.key_edits["stop"].text().strip(); got = threading.Event()
+        if not self.hk.register("_test", spec, got.set):
+            self.l_testkey.setText("\u2717 Can't use " + hotkeys.label(spec) + ": " + self.hk.status.get("_test", {}).get("error", "?")); self.hk.unregister("_test"); return
+        self.l_testkey.setText(f"Press {hotkeys.label(spec)} now (in any app)\u2026"); self.b_testkey.setEnabled(False); t0 = time.time()
+
+        def poll():
+            if got.is_set() or time.time() - t0 > 10:
+                self.hk.unregister("_test"); self.b_testkey.setEnabled(True)
+                ok = got.is_set(); self.l_testkey.setText(f"\u2713 Received {hotkeys.label(spec)}." if ok else "\u2717 Didn't receive it within 10 seconds.")
+                self.l_testkey.setStyleSheet(f"color:{(GREEN if ok else RED).name()};background:transparent;")
+                if ok and hotkeys.label(spec) == hotkeys.label(self.keys["stop"]): self.stop_status = (True, ""); self.update_keywarn()
+            else:
+                QTimer.singleShot(150, poll)
+        poll()
+
+    def about(self):
+        st = {k: v for k, v in self.hk.status.items()}
+        if "stop" not in st:
+            st["stop"] = dict(spec=self.keys["stop"], ok=self.stop_status[0], error="" if self.stop_status[0] else self.stop_status[1])
+        AboutDialog(self, self.home, st).exec()
+
+    def first_run(self):
+        if self.running(): return
+        d = FirstRunGuide(self, self.home, self.stop_status, self.cfg_path); ok = d.exec()
+        self.write_cfg(lambda c: c.setdefault("ui", {}).update(first_run_done=True))
+        if ok and d.made:
+            self.reload_profiles(d.made); self.profile_changed(); self.set_mode("dry-run"); self.flash("Profile saved. Running a Dry-run \u2014 nothing will be sent.", GREEN)
+            QTimer.singleShot(300, self.request_start)
+
+    def write_cfg(self, fn):
+        try:
+            c = json.load(open(self.cfg_path, encoding="utf-8")); fn(c)
+            json.dump(c, open(self.cfg_path, "w", encoding="utf-8"), indent=2); return True
+        except PermissionError:
+            self.flash("Couldn't save: the CPR folder is read-only. Move CPR to a folder you can write to (for example Documents).", RED)
+        except Exception as e:
+            self.flash(f"Couldn't save the settings: {e}", RED)
+        return False
 
     # ---- profiles
     def reload_profiles(self, select):
         self.cb_profile.blockSignals(True); self.cb_profile.clear()
-        names = profiles.list_profiles(self.home)
-        for n in names:
+        for n in profiles.list_profiles(self.home):
             try: self.cb_profile.addItem(profiles.load(self.home, n)["name"], n)
-            except Exception: self.cb_profile.addItem(n + " (unreadable)", n)
+            except Exception: self.cb_profile.addItem(n + " (can't be read)", n)
         i = self.cb_profile.findData(select); self.cb_profile.setCurrentIndex(max(i, 0)); self.cb_profile.blockSignals(False)
 
     def profile_changed(self):
@@ -746,42 +443,88 @@ class Window(QWidget):
             self.reload_profiles(self.profile["id"]); return
         pid = self.cb_profile.currentData()
         try:
-            self.cfg = R.load_cfg(self.cfg_path, profile=pid, home=self.home); self.profile = self.cfg["profile"]; self.apply_profile()
-            self.log.info("profile selected: %s", self.profile["name"])
+            self.cfg = R.load_cfg(self.cfg_path, profile=pid, home=self.home, strict=False); self.profile = self.cfg["profile"]; self.apply_profile()
+            self.log.info("profile selected: %s", self.profile["name"]); self.halt.hide(); self.reh_card.hide()
+            self.write_cfg(lambda c: c.setdefault("ui", {}).update(last_profile=pid))
         except Exception as e:
-            self.flash(f"Profile problem: {e}", RED); self.reload_profiles(self.profile["id"])
+            self.flash(f"This profile can't be read ({e}). Use Manage \u203a Restore the example profile, or fix the file in the profiles folder.", RED)
+            self.reload_profiles(self.profile["id"])
 
     def apply_profile(self):
         p, two = self.profile, self.profile["direction"] == "two_way"; a, b = p["a"], p["b"]
-        def pname(ep, role):
-            n = (ep.get("name") or "").strip()
-            return n if n and n.lower() != "app" else ("Source window" if role == "a" else "Target window")
-        self.p_a.set_names(pname(a, "a"), a.get("subtitle") or "")
-        self.p_b.set_names(pname(b, "b"), b.get("subtitle") or "")
-        arrow = "⇄" if two else "→"
-        self.l_sub.setText(f"Source {arrow} Target  ·  hands-free copy-paste relay between two windows")
-        desc = (p.get("description") or "Watches two app windows, copies the finished output from one and pastes it into the other, then back.")
-        self.l_desc.setText(desc + ("" if p["tested"] else "   [UNTESTED profile - use Dry-run, then Step]"))
-        self.tag.setText("" if p["tested"] else "● untested")
-        self.steps.set_names(["Source finishes", "Copy to target", "Target works", "Copy back to source"] if two
-                             else ["Source ready", "Copy to target", "Target received"])
-        self.start_btns["a"].setText("Source"); self.start_btns["b"].setText("Target")
-        self.start_btns["b"].setVisible(two)
-        if not two: self.set_start("a")
-        self.field_labels["a_to"].setText("Source reply timeout"); self.field_labels["b_to"].setText("Target step timeout")
-        self.l_regex.setText("Safety: text sent source → target must match (regex, blank = anything)"); self.e_regex.setText(p["a_to_b"]["must_match"])
-        for k, bt in self.start_btns.items(): bt.setChecked(k == self.start_role)
-        self.set_mode(self.mode)
+        self.p_a.set_names(a["name"] or "Source window", "Source (A)" + (" \u00b7 " + a["subtitle"] if a.get("subtitle") else ""))
+        self.p_b.set_names(b["name"] or "Target window", "Target (B)" + (" \u00b7 " + b["subtitle"] if b.get("subtitle") else ""))
+        arrow = "\u21c4" if two else "\u2192"
+        self.l_sub.setText(f"{a['name']} {arrow} {b['name']}")
+        self.l_desc.setText(p.get("description") or "Watches two app windows, copies the finished output from one and pastes it into the other.")
+        errs = profiles.validate(p); tested = profiles.is_tested(p)
+        self.tag.setText(("\u26a0 Needs attention: " + "; ".join(errs)) if errs else (("\u2713 " if tested else "\u25cb ") + profiles.tested_text(p)))
+        self.tag.setStyleSheet(f"color:{(RED if errs else GREEN if tested else GOLD).name()};background:transparent;")
+        self.steps.set_names([f"{a['name']} finishes", f"Copy to {b['name']}", f"{b['name']} works", f"Copy back to {a['name']}"] if two
+                             else [f"{a['name']} ready", f"Copy to {b['name']}", f"{b['name']} received"])
+        self.start_btns["a"].setText("Source"); self.start_btns["b"].setText("Target"); self.start_btns["b"].setVisible(two)
+        if not two: self.start_role = "a"
+        self.e_regex.blockSignals(True); self.e_regex_ba.blockSignals(True)
+        self.e_regex.setText(p["a_to_b"]["must_match"]); self.e_regex_ba.setText(p["b_to_a"]["must_match"]); self.e_regex_ba.setEnabled(two)
+        self.e_regex.blockSignals(False); self.e_regex_ba.blockSignals(False)
+        self.set_start(self.start_role); self.set_mode(self.mode); self.update_guards()
+
+    def update_guards(self):
+        two = self.profile["direction"] == "two_way"
+        ab, ba = self.e_regex.text() or "any text", self.e_regex_ba.text() or "any text"
+        self.l_guards.setText(f"Checks: A\u2192B must match \u201c{ab}\u201d" + (f" \u00b7 B\u2192A must match \u201c{ba}\u201d" if two else "")
+                              + f" \u00b7 at most {int(self.fields['max_chars'].value()):,} characters \u00b7 never the same text twice"
+                              + (" \u00b7 secrets check on" if self.t_sensitive.isChecked() else " \u00b7 secrets check off") + "  (change in Settings)")
 
     def new_profile(self):
-        p = profiles.normalize({"name": "New profile", "tested": False, "direction": "two_way", "description": "Watches two app windows, copies the finished output from one and pastes it into the other, then back.", "a": {"name": "Source window"}, "b": {"name": "Target window"}})
-        d = ProfileEditor(self, self.home, p, True); d.saved.connect(self.profile_saved); d.exec()
+        p = profiles.normalize({"name": "New profile", "direction": "two_way", "description": "", "a": {"name": "Source window"}, "b": {"name": "Target window"}})
+        d = ProfileEditor(self, self.home, p, True, self.cfg_path); d.saved.connect(self.profile_saved); d.exec()
 
     def edit_profile(self):
-        d = ProfileEditor(self, self.home, self.profile, False); d.saved.connect(self.profile_saved); d.exec()
+        d = ProfileEditor(self, self.home, self.profile, False, self.cfg_path); d.saved.connect(self.profile_saved); d.exec()
 
     def profile_saved(self, pid):
         self.reload_profiles(pid); self.profile_changed(); self.flash(f"Profile '{pid}' saved.", GREEN); self.log.info("profile saved: %s", pid)
+
+    def dup_profile(self):
+        name, ok = QInputDialog.getText(self, "Duplicate profile", "Name for the copy:", text=self.profile["name"] + " (copy)")
+        if ok and name.strip():
+            self.profile_saved(profiles.duplicate(self.home, self.profile["id"], name.strip()))
+
+    def rename_profile(self):
+        name, ok = QInputDialog.getText(self, "Rename profile", "New name:", text=self.profile["name"])
+        if ok and name.strip():
+            p = profiles.load(self.home, self.profile["id"]); p["name"] = name.strip(); profiles.save(self.home, p); self.profile_saved(p["id"])
+
+    def delete_profile(self):
+        pid = self.profile["id"]
+        if pid == profiles.DEFAULT_ID:
+            self.flash("The example profile can't be deleted.", GOLD_HI); return
+        extra = "\n\nShortcuts that start CPR with this profile will stop working." if pid == profiles.LOCAL_ID else ""
+        if QMessageBox.question(self, "Delete profile", f"Delete \u201c{self.profile['name']}\u201d? It is moved to profiles\\.deleted and can be restored from there.{extra}",
+                                QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) != QMessageBox.Yes:
+            return
+        profiles.delete(self.home, pid); self.reload_profiles(profiles.preferred_id(self.home)); self.profile_changed()
+        self.flash("Profile deleted (kept in profiles\\.deleted).", GOLD_HI)
+
+    def import_profile(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Import a profile", self.home, "Profiles (*.json)")
+        if not path: return
+        try:
+            p = profiles.normalize(json.load(open(path, encoding="utf-8"))); p.pop("tested_info", None)
+            p["id"] = profiles.unique_id(self.home, profiles.slug(p.get("name") or os.path.splitext(os.path.basename(path))[0]))
+            profiles.save(self.home, p); self.profile_saved(p["id"])
+        except Exception as e:
+            self.flash(f"Couldn't import that file: {e}", RED)
+
+    def export_profile(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Export the profile", os.path.join(os.path.expanduser("~"), self.profile["id"] + ".json"), "Profiles (*.json)")
+        if path:
+            try: shutil.copyfile(profiles.path_for(self.home, self.profile["id"]), path); self.flash("Profile exported.", GREEN)
+            except Exception as e: self.flash(f"Couldn't export: {e}", RED)
+
+    def restore_example(self):
+        profiles.save(self.home, profiles.DEFAULT_PROFILE); self.profile_saved(profiles.DEFAULT_ID)
 
     # ---- behaviour
     def open_path(self, p):
@@ -790,162 +533,410 @@ class Window(QWidget):
         except Exception as e: self.log.warning("could not open %s: %s", p, e)
 
     def set_mode(self, m):
-        if self.running(): m = self.mode
+        if self.running() or self.countdown_left: m = self.mode
         self.mode = m
         for k, b in self.mode_btns.items(): b.setChecked(k == m)
-        self.l_modehint.setText({"dry-run": "Read-only. Nothing is clicked, copied, pasted or typed.",
-                                 "step": "Real actions, but you confirm every paste and every Enter.",
-                                 "live": "Fully automatic. Press F9 any time to stop."}[m])
+        self.badge.set_mode(m); self.b_start.setText(MODE_VERB[m])
+        self.l_modehint.setText({"dry-run": "Dry-run: read-only. Nothing is clicked, copied, pasted or typed. Shows the text it would send.",
+                                 "step": "Step: real actions, but you confirm every paste and every Enter on the floating run bar.",
+                                 "live": "Live: fully automatic until the round limit or Stop. CPR shows a Target check first."}[m])
+        self.refresh_buttons()
 
     def set_start(self, k):
         if self.running(): k = self.start_role
         self.start_role = k
         for kk, b in self.start_btns.items(): b.setChecked(kk == k)
+        a, b = self.nA(), self.nB()
+        self.l_starthint.setText(f"First: wait for {a} to finish, then send its text to {b}." if k == "a"
+                                 else f"First: wait for {b} to finish, then send its text back to {a}.")
 
     def running(self): return self.thread is not None and self.thread.is_alive()
 
     def refresh_buttons(self):
-        run = self.running(); aw = bool(self.relay and self.relay.awaiting)
-        self.b_start.setEnabled(not run); self.b_stop.setEnabled(run); self.b_pause.setEnabled(run and not aw)
-        self.b_confirm.setEnabled(aw); self.b_save.setEnabled(True)
-        self.b_pause.setText("▶  Resume" if (self.relay and self.relay.paused) else "❚❚  Pause")
-        self.s_rounds.setEnabled(not run); self.cb_profile.setEnabled(not run); self.b_new.setEnabled(not run); self.b_edit.setEnabled(not run)
+        run = self.running(); aw = bool(self.relay and self.relay.awaiting and run); cd = bool(self.countdown_left); busy = run or cd
+        self.b_start.setEnabled(not busy); self.b_stop.setEnabled(busy); self.b_pause.setEnabled(run and not aw)
+        self.b_stop.kind = "danger" if busy else "outline"
+        self.b_start.kind = ("danger" if self.mode == "live" else "filled") if not busy else "outline"
+        self.b_confirm.setEnabled(aw); self.b_confirm.kind = "filled" if aw else "outline"
+        for b in (self.b_stop, self.b_start, self.b_confirm): b.update()
+        self.b_pause.setText("\u25b6  Resume" if (self.relay and self.relay.paused and run) else "\u275a\u275a  &Pause")
+        for w in (self.s_rounds, self.cb_profile, self.b_new, self.b_edit, self.b_manage, self.b_testkey): w.setEnabled(not busy)
+        for b in list(self.mode_btns.values()) + list(self.start_btns.values()): b.setEnabled(not busy)
+        self.b_open_last.setEnabled(bool(self.relay and self.relay.last_saved))
+
+    # ---- settings
+    def mark_dirty(self, *_):
+        self._dirty = True; self.show_dirty(); self.update_guards()
+
+    def show_dirty(self):
+        self.tabs.setTabText(1, "Settings \u25cf" if self._dirty else "Settings")
+        self.l_dirty.setText("Unsaved changes \u2014 they apply to the next Start. Save as defaults to keep them." if self._dirty else "")
+
+    def apply_settings(self, cfg):
+        """Settings tab values -> a loaded cfg (used by Start and by Save as defaults)."""
+        f = self.fields
+        cfg["poll_interval_s"] = float(f["poll"].value()); w = cfg.setdefault("waits", {})
+        w["a_timeout_s"] = int(f["a_to"].value() * 60); w["b_timeout_s"] = int(f["b_to"].value() * 60)
+        w["busy_start_timeout_s"] = int(f["busy_to"].value()); w["stable_polls"] = int(f["stable"].value())
+        s = cfg.setdefault("safety", {}); s["max_chars"] = int(f["max_chars"].value()); s["autostart_countdown_s"] = int(f["countdown"].value())
+        s["sensitive_guard"] = self.t_sensitive.isChecked(); s["pause_on_user_activity"] = self.t_user.isChecked()
+        cfg.setdefault("privacy", {}).update(save_full_text=self.t_save_text.isChecked(), log_text_preview=self.t_log_text.isChecked(),
+                                             restore_clipboard=self.t_restore.isChecked(), hide_from_clipboard_history=self.t_history.isChecked(),
+                                             keep_days=int(f["keep_days"].value()))
+        cfg["pixel_check"] = self.t_pixel.isChecked(); cfg["uia"]["copy_click_fallback"] = self.t_click.isChecked(); cfg["uia"]["paste_value_fallback"] = self.t_value.isChecked()
+        hk = cfg.setdefault("hotkeys", {})
+        for k, e in self.key_edits.items():
+            try:
+                hotkeys.parse(e.text()); hk[k] = e.text().strip()
+            except ValueError:
+                pass
+        hk.pop("start_pause", None)
+        if not hk.get("stop"): hk["stop"] = "F9"
+        cfg.setdefault("ui", {})["text_scale"] = [1.0, 1.15, 1.3, 1.5][self.cb_scale.currentIndex()]
+        return cfg
+
+    def profile_guards(self, p):
+        p = dict(p); p["a_to_b"] = {"must_match": self.e_regex.text()}; p["b_to_a"] = {"must_match": self.e_regex_ba.text()}; return p
 
     def save_settings(self):
+        for e in (self.e_regex, self.e_regex_ba):
+            try: re.compile(e.text())
+            except re.error as ex:
+                self.flash(f"That check pattern has an error ({ex}). Nothing was saved.", RED); return
+        if not self.write_cfg(self.apply_settings):
+            return
         try:
-            cfg = json.load(open(self.cfg_path, encoding="utf-8")); f = self.fields
-            cfg["poll_interval_s"] = f["poll"].value(); cfg["waits"]["a_timeout_s"] = int(f["a_to"].value() * 60)
-            cfg["waits"]["b_timeout_s"] = int(f["b_to"].value() * 3600); cfg["waits"]["busy_start_timeout_s"] = int(f["busy_to"].value())
-            cfg["waits"]["stable_polls"] = int(f["stable"].value()); cfg["safety"]["max_rounds"] = int(self.s_rounds.value())
-            cfg["pixel_check"] = self.t_pixel.isChecked(); cfg["uia"]["copy_click_fallback"] = self.t_click.isChecked()
-            cfg["uia"]["paste_value_fallback"] = self.t_value.isChecked()
-            json.dump(cfg, open(self.cfg_path, "w", encoding="utf-8"), indent=2)
             p = json.load(open(profiles.path_for(self.home, self.profile["id"]), encoding="utf-8"))
-            if p.get("a_to_b", {}).get("must_match", "") != self.e_regex.text():
-                p.setdefault("a_to_b", {})["must_match"] = self.e_regex.text(); profiles.save(self.home, p)
-            self.log.info("Settings saved to %s", self.cfg_path); self.flash("Settings saved.", GREEN)
+            if (p.get("a_to_b", {}).get("must_match", ""), p.get("b_to_a", {}).get("must_match", "")) != (self.e_regex.text(), self.e_regex_ba.text()):
+                profiles.save(self.home, self.profile_guards(p))
+            self.profile = profiles.load(self.home, self.profile["id"]); self.cfg["profile"] = self.profile
+        except PermissionError:
+            self.flash("Couldn't save the profile: the folder is read-only.", RED); return
         except Exception as e:
-            self.log.error("could not save settings: %s", e); self.flash(f"Could not save settings: {e}", RED)
+            self.flash(f"Couldn't save the profile checks: {e}", RED); return
+        self.keys = hotkeys.keys_from_cfg(json.load(open(self.cfg_path, encoding="utf-8")))
+        self.hk.unregister("start"); self.register_idle_keys(); self.stop_status = self.hk.probe(self.keys["stop"]); self.update_keywarn(); self.update_keys_hint()
+        self._dirty = False; self.show_dirty(); self.check_key_fields(); self.log.info("Settings saved to %s", self.cfg_path); self.flash("Settings saved.", GREEN)
+
+    def revert_settings(self):
+        if self.running(): return
+        if QMessageBox.question(self, "Revert settings", "Discard your unsaved changes?", QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) == QMessageBox.Yes:
+            self.cfg = R.load_cfg(self.cfg_path, profile=self.profile["id"], home=self.home, strict=False)
+            self.tabs.widget(1).setWidget(self._settings_page()); self.apply_profile(); self.show_dirty(); self.flash("Settings reverted.", GOLD_HI)
+
+    def clear_rounds(self):
+        d = os.path.join(self.home, "logs", "rounds")
+        n = len(os.listdir(d)) if os.path.isdir(d) else 0
+        if not n:
+            self.flash("There are no saved texts.", GOLD_HI); return
+        if QMessageBox.question(self, "Delete saved texts", f"Delete {n} saved text file(s) in logs\\rounds? This can't be undone.",
+                                QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) == QMessageBox.Yes:
+            for f in os.listdir(d):
+                try: os.remove(os.path.join(d, f))
+                except OSError: pass
+            self.flash("Saved texts deleted.", GREEN)
 
     def flash(self, text, color):
         self.l_status.setText(text); self.l_status.setStyleSheet(f"color:{color.name()};background:transparent;")
+        if color in (RED, GOLD_HI): announce(self.l_status, text)
 
-    def start(self, confirm=True):
-        if self.running(): return
-        if confirm and self.mode == "live":
-            m = QMessageBox(self); m.setWindowTitle("Start live relay?"); m.setIcon(QMessageBox.Warning)
-            m.setText("Live mode will copy, paste and press Enter in the source and target windows without asking. F9 stops it.")
-            m.setStandardButtons(QMessageBox.Yes | QMessageBox.Cancel); m.setDefaultButton(QMessageBox.Cancel)
-            if m.exec() != QMessageBox.Yes: return
+    # ---- run control
+    def build_run_cfg(self):
+        cfg = R.load_cfg(self.cfg_path, int(self.s_rounds.value()), profile=self.profile_guards(self.profile), home=self.home)
+        cfg = self.apply_settings(cfg); cfg["safety"]["max_rounds"] = int(self.s_rounds.value())
+        return cfg
+
+    def request_start(self):
+        """Start button / Ctrl+Enter / start hotkey / --autostart. Step and Live go through the Target check first."""
+        if self.running() or self.countdown_left: return
         try:
-            cfg = R.load_cfg(self.cfg_path, int(self.s_rounds.value()), profile=self.profile["id"], home=self.home)
+            cfg = self.build_run_cfg()
         except Exception as e:
-            self.flash(f"config/profile problem: {e}", RED); return
-        self.cfg = cfg; self.profile = cfg["profile"]; self.ev_stop.clear(); self.ev_toggle.clear(); self.result = None
-        self.relay = R.Relay(cfg, self.mode, self.log, self.ev_toggle, self.ev_stop, paused=False)
-        self.log.info("MODE=%s profile=%s start_at=%s max_rounds=%d", self.mode, self.profile["name"], self.start_role, cfg["safety"]["max_rounds"])
+            self.flash(f"The profile needs attention before it can run: {e}", RED); self.tabs.setCurrentIndex(0); return
+        self.keys = hotkeys.keys_from_cfg(cfg); pins = {}
+        if self.mode in ("step", "live"):
+            self.stop_status = self.hk.probe(self.keys["stop"]); self.update_keywarn()
+            d = TargetCheck(self, self.cfg_path, self.home, cfg["profile"], self.mode, cfg["safety"]["max_rounds"], self.stop_status, cfg)
+            if not d.exec():
+                self.flash("Not started. Nothing was sent.", MUTED); return
+            pins = d.pins
+            if self.mode == "live" and self.args.autostart and cfg["safety"].get("autostart_countdown_s", 5) > 0:
+                return self.start_countdown(cfg, pins)
+        self.begin(cfg, pins)
+
+    def start_countdown(self, cfg, pins):
+        self._pending = (cfg, pins); self.countdown_left = int(cfg["safety"].get("autostart_countdown_s", 5))
+        self.ev_stop.clear(); R.start_hotkeys(self.hk, cfg, self.ev_toggle, self.ev_stop)
+        self.hud.countdown(self.countdown_left)
+        self.flash(f"Live starts in {self.countdown_left} s \u2014 press Cancel or {hotkeys.label(self.keys['stop'])} to cancel.", GOLD_HI)
+        self.count_timer.start(1000); self.refresh_buttons()
+
+    def count_tick(self):
+        if self.ev_stop.is_set():
+            return self.cancel_countdown()
+        self.countdown_left -= 1
+        if self.countdown_left <= 0:
+            self.count_timer.stop(); self.countdown_left = 0; cfg, pins = self._pending; self.begin(cfg, pins, keys_done=True)
+        else:
+            self.hud.countdown(self.countdown_left)
+
+    def cancel_countdown(self):
+        self.count_timer.stop(); self.countdown_left = 0; self.ev_stop.clear()
+        for k in ("stop", "pause"): self.hk.unregister(k)
+        self.hud.stopped("Live start cancelled \u2014 nothing was sent.", ok=True); self.flash("Live start cancelled. Nothing was sent.", GOLD_HI); self.refresh_buttons()
+
+    def begin(self, cfg, pins, keys_done=False):
+        self.cfg = cfg; self.profile = cfg["profile"]
+        for e in (self.ev_stop, self.ev_toggle, self.ev_confirm, self.ev_skip): e.clear()
+        self.result, self.stopping = None, False; self.halt.hide(); self.reh_card.hide()
+        if not keys_done:
+            R.start_hotkeys(self.hk, cfg, self.ev_toggle, self.ev_stop)
+        self.relay = R.Relay(cfg, self.mode, self.log, self.ev_toggle, self.ev_stop, paused=False, ev_confirm=self.ev_confirm, ev_skip=self.ev_skip,
+                             pins=pins, hotkey_mgr=self.hk, allow_once=self.allow_once)
+        self.log.info("MODE=%s profile=%s start_at=%s max_rounds=%d stop key=%s", self.mode, self.profile["name"], self.start_role,
+                      cfg["safety"]["max_rounds"], "ready" if self.hk.is_ready("stop") else "NOT available")
         secs = self.args.seconds if self.mode == "dry-run" else 0
-        self.started_at = self.phase_since = time.time(); self.last_phase = "idle"
+        self.started_at = self.phase_since = time.time(); self.last_phase = "idle"; relay, start = self.relay, self.start_role
 
         def work():
             try:
                 import pythoncom; pythoncom.CoInitialize()
             except Exception: pass
-            reason = R.run_session(self.relay, self.start_role, secs)
-            self.done.emit(reason)
+            self.done.emit(R.run_session(relay, start, secs))
         self.thread = threading.Thread(target=work, daemon=True); self.thread.start()
-        self.flash(f"Running ({self.mode}).", GOLD_HI); self.refresh_buttons()
+        if self.mode != "dry-run":
+            self.hud.running()
+        self.flash({"dry-run": "Dry-run running \u2014 nothing will be sent.", "step": "Step run started \u2014 confirm each action on the run bar.",
+                    "live": "Live run started."}[self.mode], GOLD_HI)
+        self.refresh_buttons()
 
     def stop(self):
-        if self.running(): self.ev_stop.set()
+        if self.countdown_left:
+            return self.cancel_countdown()
+        if self.running():
+            self.ev_stop.set(); self.stopping = True; self.flash("Stopping\u2026 (finishing the current check)", GOLD_HI)
 
     def on_done(self, reason):
         self.result = reason
-        if reason and "F9" in reason: self.flash("Stopped (F9).", GOLD_HI)
-        elif reason: self.flash("Halted: " + reason, RED)
-        else: self.flash("Finished.", GREEN)
-        self.refresh_buttons()
+        for k in ("stop", "pause", "confirm"): self.hk.unregister(k)
+        r = self.relay; h = (r.halt if r else None) or {}; code = h.get("code")
+        names = r.names() if r else {"a": self.nA(), "b": self.nB()}
+        if self.mode == "dry-run" and r is not None and r.rehearsal:
+            self.show_rehearsal(r.rehearsal)
+        if self.mode == "step" and r is not None and r.completed_rounds >= 1 and os.path.exists(profiles.path_for(self.home, self.profile["id"])):
+            try:
+                profiles.mark_tested(self.home, self.profile["id"], r.completed_rounds); self.profile = profiles.load(self.home, self.profile["id"])
+                self.log.info("profile marked as tested (%d Step round(s) completed)", r.completed_rounds); self.apply_profile()
+            except Exception as e:
+                self.log.warning("could not mark the profile as tested: %s", e)
+        if reason:
+            ex = messages.explain(code, reason, names, h.get("progress"), h.get("extra"))
+            ok = code == "user_stop"
+            pr = h.get("progress") or {}
+            if ok and pr:
+                ex["body"] = "You pressed Stop. " + ("Enter was pressed, so the last text was sent." if pr.get("entered") is True else
+                                                     "The last text was pasted but Enter was not pressed \u2014 it is still in the message box." if pr.get("pasted") else
+                                                     "Nothing was pasted.")
+            self.halt.show_halt(ex, ok)
+            self.flash("Stopped by you." if ok else "Stopped: " + ex["title"] + ". See the report on the Relay tab.", GOLD_HI if ok else RED)
+            if self.mode != "dry-run":
+                self.hud.stopped(("\u25a0 Stopped by you" if ok else "\u26a0 Stopped: " + ex["title"]), ok)
+                QTimer.singleShot(8000, lambda: (not self.running()) and self.hud.hide())
+                if not ok: self.set_mode("dry-run")
+            if not ok:
+                QApplication.alert(self, 0)
+                if self.tray and not self.isActiveWindow():
+                    self.tray.showMessage(APP_NAME + " stopped", ex["title"] + ". " + ex["body"], QSystemTrayIcon.Warning, 8000)
+            self.tabs.setCurrentIndex(0)
+        else:
+            msg = "Finished: all rounds done." if self.mode != "dry-run" else "Dry-run finished. Nothing was sent."
+            self.flash(msg, GREEN)
+            if self.mode != "dry-run":
+                self.hud.stopped("\u2713 " + msg, True); QTimer.singleShot(6000, lambda: (not self.running()) and self.hud.hide())
+        self.stopping = False; self.register_idle_keys(); self.refresh_buttons()
         if self.args.seconds and not self.args.screenshot and self.mode == "dry-run": QTimer.singleShot(400, self.close)
 
+    def show_rehearsal(self, reh):
+        out = []
+        for role in ("a", "b"):
+            d = reh.get(role) or {}; nm = html.escape(self.profile[role]["name"])
+            if not d.get("found"):
+                out.append(f"<b>{nm}</b>: \u2717 {html.escape(d.get('error', 'not found'))}"); continue
+            line = f"<b>{nm}</b> \u2014 \u201c{html.escape(d['title'][:80])}\u201d"
+            if d.get("n", 1) > 1: line += f" <span style='color:#E6C882'>\u26a0 {d['n']} windows match</span>"
+            line += "<br>Message box: " + (("found, " + ("empty" if d["composer_empty"] else "has text")) if d["composer"] else "\u2717 not found")
+            if d["text"]:
+                line += f"<br>Would take {len(d['text']):,} characters: <span style='font-family:Cascadia Mono,Consolas,monospace'>{html.escape(d['preview'][:300])}</span><br>"
+                line += " \u00b7 ".join(("\u2713 " + html.escape(v["label"])) if v["ok"] else ("<span style='color:#F0786E'>\u2717 " + html.escape(v["label"]) + "</span>") for v in d["verdicts"])
+            else:
+                line += f"<br>Nothing to take right now ({html.escape(d['how'])})"
+            out.append(line)
+        self.reh_lines.setText("<br><br>".join(out)); self.reh_card.show()
+
+    def halt_action(self, k):
+        r = self.relay; h = (r.halt if r else None) or {}
+        if k == "open_log": self.open_path(os.path.join(self.home, "logs", "relay.log"))
+        elif k == "open_text" and (h.get("progress") or {}).get("saved"): self.open_path(h["progress"]["saved"])
+        elif k == "allow_once" and (h.get("extra") or {}).get("hash"):
+            self.allow_once.add(h["extra"]["hash"]); self.flash("Allowed once. Press Start to send it.", GOLD_HI); self.halt.hide()
+        elif k in ("pick_window", "edit_profile"): self.edit_profile()
+        elif k == "test_profile":
+            d = ProfileEditor(self, self.home, self.profile, False, self.cfg_path); d.saved.connect(self.profile_saved); QTimer.singleShot(200, d.test); d.exec()
+        elif k == "copy_details":
+            QApplication.clipboard().setText(f"{APP_TITLE} {__version__}\n{self.halt.title.text()}\n{self.halt.body.text()}\n{self.halt.did.text()}\n{h.get('reason', '')}")
+            self.flash("Details copied.", GREEN)
+
+    # ---- log
     def on_log(self, level, text):
+        self.raw_log.append((level, text)); self.raw_log = self.raw_log[-3000:]
+        if hasattr(self, "log_view"):  # lines logged while the window is still being built are shown once the Log tab exists
+            self._append_log(level, text)
+
+    def _append_log(self, level, text):
         col = {"WARNING": GOLD_HI, "ERROR": RED, "CRITICAL": RED}.get(level, TEXT)
+        if not self.t_showtext.isChecked(): text = redact(text)
         ts, rest = (text[:19], text[19:]) if len(text) > 20 else ("", text)
         self.log_view.appendHtml(f'<span style="color:{MUTED.name()}">{html.escape(ts)}</span>'
                                  f'<span style="color:{col.name()}">{html.escape(rest).replace("  ", "&nbsp;&nbsp;")}</span>')
 
+    def rerender_log(self):
+        self.log_view.clear()
+        for lv, t in self.raw_log: self._append_log(lv, t)
+
+    def copy_log(self):
+        QApplication.clipboard().setText("\n".join(redact(t) for _, t in self.raw_log)); self.flash("Log copied with titles and text hidden.", GREEN)
+
+    # ---- periodic refresh
     def phase_text(self, ph):
         A, B = self.nA(), self.nB()
-        return {"idle": "Idle", "watching": "Watching both windows (dry-run: nothing is sent)",
+        return {"idle": "Idle", "watching": "Watching both windows (Dry-run: nothing is sent)",
                 "wait_a": f"Waiting for {A} to finish", "to_b": f"Taking {A}'s text and pasting it into {B}",
                 "b_start": f"Waiting for {B} to start working", "wait_b": f"Waiting for {B} to finish",
                 "to_a": f"Taking {B}'s text and pasting it into {A}", "a_start": f"Waiting for {A} to start replying",
                 "a_change": f"Waiting for new text in {A}", "finished": "Finished all rounds"}.get(ph, ph)
 
     def tick(self):
-        if not self.running():  # F8 while idle starts a session; F9 while idle is ignored
-            if self.ev_toggle.is_set(): self.ev_toggle.clear(); self.start(confirm=True)
+        if not self.running() and not self.countdown_left:
+            if self.ev_start.is_set(): self.ev_start.clear(); self.bring_to_front(); self.request_start()
             if self.ev_stop.is_set(): self.ev_stop.clear()
         r = self.relay; look = r.last_look if r else {}; run = self.running()
-        self.p_a.show_look(look.get("a") if r else None, bool(self.profile["a"]["stop_text"]))
-        self.p_b.show_look(look.get("b") if r else None, bool(self.profile["b"]["stop_text"]))
+        self.p_a.show_look(look.get("a") if r else None, bool(self.profile["a"]["stop_text"]), run)
+        self.p_b.show_look(look.get("b") if r else None, bool(self.profile["b"]["stop_text"]), run)
         two = self.profile["direction"] == "two_way"
         ph = r.phase if (r and run) else "idle"
         if ph != self.last_phase: self.last_phase, self.phase_since = ph, time.time()
         txt = self.phase_text(ph)
-        if r and r.awaiting: txt = f"Waiting for your confirmation: {r.awaiting}"
-        elif r and r.paused and run: txt = "Paused - press F8 or Resume"
+        if r and run and r.awaiting: txt = "Waiting for you: confirm on the run bar (or the Confirm button)"
+        elif r and r.paused and run: txt = f"Paused \u2014 press Resume or {hotkeys.label(self.keys['pause'])}"
+        elif r and run and r.waiting_for_user: txt = "Waiting \u2014 you're using the keyboard or mouse; CPR types when you stop"
+        if self.stopping and run: txt = "Stopping\u2026"
         self.l_phase.setText(txt)
         step = ({"wait_a": 0, "a_start": 0, "to_b": 1, "b_start": 2, "wait_b": 2, "to_a": 3} if two else {"wait_a": 0, "a_change": 0, "to_b": 1}).get(ph, -1)
         self.steps.set_active(step)
         frac = ({"wait_a": 0.0, "to_b": 0.25, "b_start": 0.4, "wait_b": 0.5, "to_a": 0.75, "a_start": 0.9, "finished": 1.0} if two
                 else {"wait_a": 0.0, "to_b": 0.5, "a_change": 0.85, "finished": 1.0})
+        rtxt = ""
         if r and run and ph in frac:
-            n = max(1, r.cfg["safety"]["max_rounds"]); self.m_round.set_value(((r.round - 1) + frac[ph]) / n * 100); self.l_round.setText(f"Round {r.round} / {n}")
+            n = max(1, r.cfg["safety"]["max_rounds"]); rtxt = f"Round {r.round} / {n}"
+            self.m_round.set_value(((r.round - 1) + frac[ph]) / n * 100, f"round {r.round} of {n}"); self.l_round.setText(rtxt)
         elif not run: self.l_round.setText("Dry-run: no rounds" if self.mode == "dry-run" else "-")
         lim = {"wait_a": "a_timeout_s", "wait_b": "b_timeout_s", "b_start": "busy_start_timeout_s", "a_start": "busy_start_timeout_s", "a_change": "a_timeout_s"}.get(ph)
         if r and run and lim:
-            el, tot = time.time() - self.phase_since, r.w.get(lim, 1800); self.m_wait.set_value(el / tot * 100); self.l_wait.setText(f"{self.fmt(el)} / {self.fmt(tot)}")
+            el, tot = time.time() - self.phase_since, r.w.get(lim, 1800)
+            self.m_wait.set_value(el / tot * 100, f"{self.fmt(el)} of {self.fmt(tot)}"); self.l_wait.setText(f"{self.fmt(el)} / {self.fmt(tot)}")
         else: self.m_wait.set_value(0); self.l_wait.setText("-")
-        if r and r.last_saved: self.l_last.setText(os.path.relpath(r.last_saved, self.home) if r.last_saved.startswith(self.home) else r.last_saved)
+        if r and r.last_saved:
+            pv = (r.progress or {}).get("preview", "")
+            self.l_last.setText((pv[:160] if (pv and self.t_showtext.isChecked()) else "Saved") + f"  ({os.path.basename(r.last_saved)})")
         self.l_time.setText(f"Running {self.fmt(time.time() - self.started_at)}" if run else "")
+        if run and self.mode != "dry-run":
+            self.hud.set_run(self.mode, rtxt, txt, bool(r.paused), True)
+            self.hud.set_prompt(r.awaiting, self.keys["confirm"] if self.hk.is_ready("confirm") else "")
+            if r.awaiting and not getattr(self, "_alerted", False):
+                QApplication.alert(self, 0); self._alerted = True
+            if not r.awaiting: self._alerted = False
         self.refresh_buttons()
 
     @staticmethod
     def fmt(s):
-        s = int(s); h, m, s = s // 3600, s % 3600 // 60, s % 60
-        return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+        return R.fmt_dur(s)
 
     def paintEvent(self, _):
         QPainter(self).fillRect(self.rect(), BG)
 
     def closeEvent(self, e):
         if self.running():
+            if QMessageBox.question(self, "Stop and quit?", "A run is active. Stop it and quit CPR?", QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) != QMessageBox.Yes:
+                e.ignore(); return
             self.ev_stop.set(); self.thread.join(timeout=3)
+        if not self.args.screenshot:
+            g = self.geometry(); self.write_cfg(lambda c: c.setdefault("ui", {}).update(geometry=[g.x(), g.y(), g.width(), g.height()]))
+        self.hk.unregister_all(); self.hud.close()
+        if self.tray: self.tray.hide()
         e.accept()
+
+
+# ------------------------------------------------------------------ start-up
+_MUTEX = []
+
+
+def single_instance(home):
+    """True if this is the only CPR window for this folder; otherwise bring the other one to the front."""
+    if sys.platform != "win32":
+        return True
+    import hashlib
+    name = "Local\\CPR-" + hashlib.sha1(os.path.abspath(home).lower().encode()).hexdigest()[:12]
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    h = k32.CreateMutexW(None, False, name)
+    if ctypes.get_last_error() == 183:      # ERROR_ALREADY_EXISTS
+        hw = ctypes.windll.user32.FindWindowW(None, APP_TITLE)
+        if hw:
+            ctypes.windll.user32.ShowWindow(hw, 9); ctypes.windll.user32.SetForegroundWindow(hw)
+        return False
+    _MUTEX.append(h); return True
 
 
 def run(args, mode, home):
     try: ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("CopyPasteRelay.App")
     except Exception: pass
-    app = QApplication(sys.argv[:1]); app.setStyleSheet(QSS); app.setFont(font("Segoe UI", 9.5))
+    theme.HOME[0] = home
+    try: theme.SCALE[0] = float(json.load(open(args.config, encoding="utf-8")).get("ui", {}).get("text_scale", 1.0))
+    except Exception: pass
+    app = QApplication(sys.argv[:1]); app.setStyleSheet(theme.qss()); app.setFont(font("Segoe UI", 10.5)); app.setApplicationName(APP_NAME)
     ico = res("assets", "relay_icon.ico")
     if os.path.exists(ico): app.setWindowIcon(QIcon(ico))
+    if not args.screenshot and not single_instance(home):
+        return 0
     win = Window(args, mode, home); win.show(); dark_title_bar(win)
     tab = int(os.environ.get("CPR_TAB", "0"))  # dev aids for screenshots
-    if tab: win.tabs.cur = tab; win.tabs.update(); win.stack.setCurrentIndex(tab)
+    if tab: win.tabs.setCurrentIndex(tab)
+    size = os.environ.get("CPR_SIZE", "")
+    if "x" in size: win.resize(*[int(x) for x in size.split("x")])
+    if os.environ.get("CPR_DEMO") == "halt":
+        win.halt.show_halt(messages.explain("composer_not_empty", "destination composer is not empty (would clobber a draft)", {"a": win.nA(), "b": win.nB()},
+                                            {"src": "a", "dest": "b", "copied": True, "saved": "x"}))
     dlg = os.environ.get("CPR_DIALOG", "")
     if dlg:
         def open_dlg():
-            if dlg == "editor": d = ProfileEditor(win, home, win.profile, False)
+            if dlg == "editor": d = ProfileEditor(win, home, win.profile, False, args.config)
             elif dlg == "picker": d = WindowPicker(win)
+            elif dlg == "about": d = AboutDialog(win, home, win.hk.status)
+            elif dlg == "guide": d = FirstRunGuide(win, home, win.stop_status, args.config)
+            elif dlg == "target":
+                cfg = win.build_run_cfg()
+                d = TargetCheck(win, args.config, home, cfg["profile"], os.environ.get("CPR_MODE", "live"), cfg["safety"]["max_rounds"], win.stop_status, cfg)
+            elif dlg == "hud":
+                d = win.hud; d.running(); d.set_run("step", "Round 1 / 3", "Taking the source's text and pasting it into the target")
+                d.set_prompt(dict(action="paste", dest=win.nB(), title="Example target window", chars=1234, composer="Message",
+                                  preview=guards.preview("Here is the example text that would be pasted. It is shown so you can check it before anything is sent.")), "F7")
             else:
                 ro = os.environ.get("CPR_ROLE", "b"); f = detect.find_window(win.profile[ro]["window"])
                 d = ProbeDialog(win, f[0], f[1], win.profile[ro])
-            d.show(); QTimer.singleShot(int(float(os.environ.get("CPR_DIALOG_WAIT", "4")) * 1000), lambda: (d.grab().save(args.screenshot.replace(".png", f"_{dlg}.png")), d.close()))
+            d.show()
+            QTimer.singleShot(int(float(os.environ.get("CPR_DIALOG_WAIT", "4")) * 1000), lambda: (d.grab().save(args.screenshot.replace(".png", f"_{dlg}.png")), d.close()))
         QTimer.singleShot(300, open_dlg)
     if args.screenshot:
         def shot():
             win.grab().save(args.screenshot); win.log.info("screenshot saved: %s", args.screenshot); app.quit()
         QTimer.singleShot(int((args.seconds or 6) * 1000), shot)
-    sys.exit(app.exec())
-
+    return app.exec()
