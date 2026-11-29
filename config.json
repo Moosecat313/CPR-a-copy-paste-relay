@@ -39,12 +39,14 @@
     "banner_strip_above_button_px": [
       180,
       60
-    ],
-    "worked_regex": "Worked\\s+for\\s+\\d+\\s*[hms]"
+    ]
   },
   "hotkeys": {
-    "start_pause": "F8",
-    "stop": "F9"
+    "_note": "Stop and pause are registered only while a run is active, confirm only while a Step prompt waits. start is optional (opens the Target check); empty = off. Examples: F9, Ctrl+Alt+F9, Ctrl+Shift+S.",
+    "stop": "F9",
+    "pause": "F8",
+    "confirm": "F7",
+    "start": ""
   },
   "paths": {
     "log": "logs/relay.log",
@@ -72,7 +74,23 @@
   },
   "safety": {
     "max_rounds": 1,
-    "max_chars": 60000
+    "max_chars": 60000,
+    "sensitive_guard": true,
+    "pause_on_user_activity": true,
+    "autostart_countdown_s": 5
+  },
+  "privacy": {
+    "_note": "save_full_text: keep each relayed text in logs/rounds (deleted after keep_days; 0 = keep). log_text_preview: write the first line of each text to relay.log.",
+    "save_full_text": true,
+    "log_text_preview": false,
+    "keep_days": 30,
+    "restore_clipboard": true,
+    "hide_from_clipboard_history": true
+  },
+  "ui": {
+    "first_run_done": false,
+    "text_scale": 1.0,
+    "show_advanced": false
   },
   "_note": "Windows, composer/copy/busy rules and the A->B / B->A guards live in profiles\\*.json (example: default_two_way.json)."
 }

@@ -7,7 +7,38 @@ from pywinauto.keyboard import send_keys
 
 
 class Halt(Exception):
-    """Raised for any condition where the relay must stop (safety)."""
+    """Raised for any condition where the relay must stop (safety). `code` selects the plain-language
+    explanation in messages.py; `extra` carries details for it (who, n, detail)."""
+    def __init__(self, msg, code=None, **extra):
+        super().__init__(msg); self.code, self.extra = code, extra
+
+
+class Skip(Exception):
+    """Step mode: you chose Skip at the paste prompt; nothing was pasted."""
+
+
+PRIVATE = [True]      # mark relayed clipboard text 'not for clipboard history / cloud clipboard' (privacy setting)
+LAST_INJECT = [0.0]   # time of the last keystroke / click CPR itself sent (to tell your input from ours)
+
+
+def _mark():
+    LAST_INJECT[0] = time.time()
+
+
+def user_idle_s():
+    """Seconds since the last keyboard/mouse input of any kind (Windows GetLastInputInfo)."""
+    class LII(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+    li = LII(); li.cbSize = ctypes.sizeof(LII)
+    if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(li)):
+        return 999.0
+    return max(0.0, (ctypes.windll.kernel32.GetTickCount() - li.dwTime) / 1000.0)
+
+
+def user_active(within=2.0):
+    """True when YOU (not CPR) used the keyboard or mouse in the last `within` seconds."""
+    idle = user_idle_s(); last_input = time.time() - idle
+    return idle < within and last_input > LAST_INJECT[0] + 0.5
 
 
 class Item:
@@ -132,12 +163,13 @@ def stop_button(items, edit, regex):
     return None
 
 
-def current_banner(items, edit, gap_px, regex, copy_names=()):
+def current_banner(items, edit, gap_px, regex, copy_names=(), extra_item_regex=""):
     """Stop text counts only if it is near the composer or after every message item (not history).
-    'Message items' = Copy-type buttons / 'Worked for' buttons; apps without them use 'last text above the composer'."""
+    'Message items' = the profile's Copy-type buttons, plus buttons matching the profile's optional
+    'message_item_regex'; apps without them use 'last text above the composer'."""
     if not regex:
         return None
-    pats = [re.escape(x) for x in copy_names if x] + [r"Worked for.*"]
+    pats = [re.escape(x) for x in copy_names if x] + ([extra_item_regex] if extra_item_regex else [])
     last_msg = max((n for n, it in enumerate(items) if it.ctype == "Button" and
                     any(re.fullmatch(pt, it.name.strip(), re.I) for pt in pats)), default=-1)
     texts = _above_composer(items, edit)
@@ -163,10 +195,9 @@ def edit_text(edit):
 
 # ---------------------------------------------------------------- probe (read-only, for the GUI)
 PROBE_ROLES = [
-    ("composer", lambda it: it.ctype == "Edit"),
-    ("copy", lambda it: it.ctype == "Button" and re.search(r"copy", it.name, re.I)),
-    ("send/stop", lambda it: it.ctype == "Button" and re.search(r"\b(send|stop|submit|cancel|interrupt|generat|regenerate)\w*", it.name, re.I)),
-    ("voice/other", lambda it: it.ctype == "Button" and re.search(r"voice|dictat|mic\b|attach|add files", it.name, re.I)),
+    ("message box", lambda it: it.ctype == "Edit"),
+    ("copy button", lambda it: it.ctype == "Button" and re.search(r"copy", it.name, re.I)),
+    ("send/stop button", lambda it: it.ctype == "Button" and re.search(r"\b(send|stop|submit|cancel|interrupt|generat|regenerate)\w*", it.name, re.I)),
     ("message text", lambda it: it.ctype == "Text" and len(it.name.strip()) >= 20),
 ]
 
@@ -202,26 +233,94 @@ def clip_get():
     return ""
 
 
-def clip_set(text):
+_EXCLUDE = {}
+
+
+def _private_formats():
+    """Clipboard formats that ask Windows clipboard history, cloud clipboard and clipboard monitors to skip an entry."""
+    if not _EXCLUDE:
+        reg = ctypes.windll.user32.RegisterClipboardFormatW
+        _EXCLUDE.update(monitor=reg("ExcludeClipboardContentFromMonitorProcessing"),
+                        history=reg("CanIncludeInClipboardHistory"), cloud=reg("CanUploadToCloudClipboard"))
+    return _EXCLUDE
+
+
+def clip_set(text, private=None):
+    """Put text on the clipboard. private=True also marks it 'do not keep in clipboard history / cloud clipboard'."""
+    private = PRIVATE[0] if private is None else private
     for _ in range(10):
         try:
             win32clipboard.OpenClipboard()
             try:
                 win32clipboard.EmptyClipboard()
                 win32clipboard.SetClipboardData(win32con.CF_UNICODETEXT, text)
+                if private:
+                    try:
+                        f = _private_formats(); zero = b"\x00\x00\x00\x00"
+                        win32clipboard.SetClipboardData(f["history"], zero)
+                        win32clipboard.SetClipboardData(f["cloud"], zero)
+                        win32clipboard.SetClipboardData(f["monitor"], b"\x00")
+                    except Exception:
+                        pass
                 return
             finally:
                 win32clipboard.CloseClipboard()
         except Exception:
             time.sleep(0.1)
-    raise Halt("could not write the clipboard")
+    raise Halt("could not write the clipboard", code="clipboard")
+
+
+def clip_snapshot():
+    """What was on the clipboard before the relay touched it: dict(text, other) - other=True when there was
+    something besides text (an image, files), which CPR cannot put back."""
+    for _ in range(10):
+        try:
+            win32clipboard.OpenClipboard()
+            try:
+                fmts, f = [], 0
+                while True:
+                    f = win32clipboard.EnumClipboardFormats(f)
+                    if not f:
+                        break
+                    fmts.append(f)
+                text = win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT) if win32con.CF_UNICODETEXT in fmts else None
+                textish = {win32con.CF_UNICODETEXT, win32con.CF_TEXT, win32con.CF_OEMTEXT, win32con.CF_LOCALE}
+                return dict(text=text, other=any(x not in textish and x < 0xC000 for x in fmts))
+            finally:
+                win32clipboard.CloseClipboard()
+        except Exception:
+            time.sleep(0.1)
+    return None
+
+
+def clip_restore(snap, log=None):
+    """Put the earlier clipboard text back (kept out of clipboard history so it isn't duplicated there).
+    If there was no text before, empty the clipboard so the relayed text doesn't linger."""
+    if not snap:
+        return
+    try:
+        if snap.get("text") is not None:
+            clip_set(snap["text"], private=True)
+            if log: log.info("  clipboard restored to what you had before")
+        else:
+            win32clipboard.OpenClipboard()
+            try:
+                win32clipboard.EmptyClipboard()
+            finally:
+                win32clipboard.CloseClipboard()
+            if log: log.info("  clipboard emptied (it held %s before)", "an image or files that CPR can't put back" if snap.get("other") else "nothing")
+    except Exception as e:
+        if log: log.warning("  could not restore the clipboard: %s", e)
 
 
 # ---------------------------------------------------------------- actions
 def foreground(hwnd):
     """Bring a window to the foreground (restore if minimised). True if it ended up in front."""
+    if win32gui.GetForegroundWindow() == hwnd and not win32gui.IsIconic(hwnd):
+        return True
     if win32gui.IsIconic(hwnd):
         win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+    _mark()
     ctypes.windll.user32.keybd_event(0x12, 0, 0, 0)       # ALT tap lets SetForegroundWindow through
     ctypes.windll.user32.keybd_event(0x12, 0, 2, 0)
     try:
@@ -239,7 +338,7 @@ def copy_via(item, hwnd, wait_s, click_fallback, log):
     """Invoke a Copy button and return the clipboard text. Verifies the clipboard sequence number changed
     and the text is non-empty. Falls back to a real mouse click if Invoke did not change the clipboard."""
     if not foreground(hwnd):  # some apps only allow clipboard writes from a focused window
-        raise Halt("could not bring the source window to the foreground")
+        raise Halt("could not bring the source window to the foreground", code="foreground", who="src")
     seq0, prev = clip_seq(), clip_get()
 
     def changed():
@@ -251,18 +350,18 @@ def copy_via(item, hwnd, wait_s, click_fallback, log):
         return False
 
     try:
-        item.w.invoke()
+        _mark(); item.w.invoke()
         log.info("  invoked %s", item)
     except Exception as e:
         log.warning("  invoke failed (%r)", e)
     ok = changed()
     if not ok and click_fallback:
         log.warning("  clipboard unchanged after Invoke -> real mouse click on the Copy button")
-        item.w.click_input()
+        _mark(); item.w.click_input()
         ok = changed()
     text = clip_get()
     if not ok or not text.strip():
-        raise Halt("clipboard did not change / is empty after Copy")
+        raise Halt("clipboard did not change / is empty after Copy", code="copy_failed")
     if text == prev:
         log.warning("  copied text equals the previous clipboard text")
     return text
@@ -272,40 +371,50 @@ def _norm(s):
     return re.sub(r"\s+", " ", s).strip()
 
 
-def paste_text(win_hwnd, find_edit_fn, text, u, log, confirm, pixel_nonempty=None):
-    """Focus the composer, Ctrl+V, verify it took. Never sends Enter (see send_enter)."""
+def paste_text(win_hwnd, find_edit_fn, text, u, log, confirm, pixel_nonempty=None, progress=None):
+    """Focus the composer, Ctrl+V, verify it took. Never sends Enter (see send_enter).
+    confirm('paste', composer=...) may raise Skip (nothing pasted) or Halt (stopped)."""
     if not foreground(win_hwnd):
-        raise Halt("could not bring the destination window to the foreground")
+        raise Halt("could not bring the destination window to the foreground", code="foreground", who="dest")
     edit = find_edit_fn()
     if edit is None:
-        raise Halt("destination composer (Edit) not found")
+        raise Halt("destination composer (Edit) not found", code="no_composer")
     if edit_text(edit):
-        raise Halt("destination composer is not empty (would clobber a draft)")
+        raise Halt("destination composer is not empty (would clobber a draft)", code="composer_not_empty")
+    confirm("paste", composer=edit.name)
+    if not foreground(win_hwnd):          # you may have clicked elsewhere while the prompt was up
+        raise Halt("could not bring the destination window to the foreground", code="foreground", who="dest")
+    edit = find_edit_fn()
+    if edit is None:
+        raise Halt("destination composer (Edit) not found", code="no_composer")
+    if edit_text(edit):
+        raise Halt("destination composer is not empty (would clobber a draft)", code="composer_not_empty")
     if clip_get() != text:
         clip_set(text)
-        log.info("  clipboard had changed since the copy; re-set it to the relay text")
-    confirm(f"PASTE {len(text)} chars into '{edit.name}'")
-    edit.w.set_focus()
+        log.info("  clipboard set to the relay text")
+    _mark(); edit.w.set_focus()
     time.sleep(0.2)
     if win32gui.GetForegroundWindow() != win_hwnd:
-        raise Halt("destination window lost the foreground before paste")
+        raise Halt("destination window lost the foreground before paste", code="lost_focus")
     try:
         focused = edit.w.has_keyboard_focus()
     except Exception:
         focused = None
     log.info("  composer focused=%s; sending Ctrl+V", focused)
     if focused is False:
-        raise Halt("composer did not take keyboard focus")
-    send_keys("^v", pause=0.05)
+        raise Halt("composer did not take keyboard focus", code="no_focus")
+    _mark(); send_keys("^v", pause=0.05); _mark()
+    if progress is not None:
+        progress["pasted"] = "maybe"
     if _verify_text(find_edit_fn, text, u["paste_wait_s"], pixel_nonempty):
         return
     if u["paste_value_fallback"]:
         log.warning("  Ctrl+V not visible in composer -> trying UIA ValuePattern.SetValue")
         edit = find_edit_fn()
-        edit.w.iface_value.SetValue(text)
+        _mark(); edit.w.iface_value.SetValue(text)
         if _verify_text(find_edit_fn, text, u["paste_wait_s"], pixel_nonempty):
             return
-    raise Halt("paste could not be verified in the composer")
+    raise Halt("paste could not be verified in the composer", code="paste_unverified")
 
 
 def _verify_text(find_edit_fn, text, wait_s, pixel_nonempty):
@@ -322,10 +431,17 @@ def _verify_text(find_edit_fn, text, wait_s, pixel_nonempty):
 
 
 def send_enter(win_hwnd, find_edit_fn, u, log, confirm):
-    confirm("SEND (press Enter in the composer)")
+    confirm("send")
     if win32gui.GetForegroundWindow() != win_hwnd:
-        raise Halt("destination window lost the foreground before Enter")
-    send_keys("{ENTER}", pause=0.05)
+        if not foreground(win_hwnd):
+            raise Halt("destination window lost the foreground before Enter", code="lost_focus")
+        e = find_edit_fn()
+        if e is None:
+            raise Halt("destination composer (Edit) not found", code="no_composer")
+        _mark(); e.w.set_focus(); time.sleep(0.2)
+        if win32gui.GetForegroundWindow() != win_hwnd:
+            raise Halt("destination window lost the foreground before Enter", code="lost_focus")
+    _mark(); send_keys("{ENTER}", pause=0.05); _mark()
     end = time.time() + u["sent_wait_s"]
     while time.time() < end:
         e = find_edit_fn()
@@ -333,4 +449,4 @@ def send_enter(win_hwnd, find_edit_fn, u, log, confirm):
             log.info("  composer cleared -> message sent")
             return
         time.sleep(0.3)
-    raise Halt("composer still has text after Enter (not sent?)")
+    raise Halt("composer still has text after Enter (not sent?)", code="send_unverified")

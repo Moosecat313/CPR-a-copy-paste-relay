@@ -1,0 +1,5 @@
+"""Single source of the app name and version (shown in the title bar, About box and logs)."""
+APP_NAME = "CPR"
+APP_LONG = "Copy-Paste Relay"
+APP_TITLE = f"{APP_NAME} \u2014 {APP_LONG}"
+__version__ = "0.5.0"

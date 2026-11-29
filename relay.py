@@ -1,14 +1,16 @@
-r"""CopyPasteRelay v3. Relays between two windows described by a profile (A = source, B = target).
-Modes:  --dry-run (default, read-only) | --step (confirm each paste/send with F8) | --live.
-F8 = start/pause (or confirm in --step), F9 = stop. Uses UIA (pywinauto) to read/click, pixels as cross-check.
+r"""CPR - Copy-Paste Relay. Relays between two windows described by a profile (A = source, B = target).
+Modes:  --dry-run (default, read-only) | --step (you confirm each paste and each Enter) | --live.
+Hotkeys (config.json "hotkeys"): stop (F9) and pause (F8) are registered only while a run is active; confirm (F7)
+only while a Step prompt is waiting. Uses UI Automation (pywinauto) to read/click, pixels as a cross-check.
 Profiles in profiles\ describe the source and target windows. default_two_way.json is the shipped example; my_relay.json is used when present."""
-import argparse, ctypes, ctypes.wintypes as wt, hashlib, json, logging, os, re, sys, threading, time
-import detect, profiles, uia
-from uia import Halt
+import argparse, ctypes, hashlib, json, logging, logging.handlers, os, re, sys, threading, time
+import detect, guards, hotkeys, profiles, uia
+from uia import Halt, Skip
+from version import __version__
 
-# When frozen (PyInstaller onefile), data lives next to the exe or in D:\CopyPasteRelay
-# (the dist\ copy should still find the project config/refs/logs). Scripts use this file's folder.
-PROJECT_CANDIDATES = [os.environ.get("COPYPASTERELAY_HOME"), r"D:\CopyPasteRelay"]
+# When frozen (PyInstaller onefile), data lives next to the exe (or its parent folder, for a dist\ build).
+# COPYPASTERELAY_HOME overrides. Scripts use this file's folder.
+PROJECT_CANDIDATES = [os.environ.get("COPYPASTERELAY_HOME")]
 
 
 def app_dir():
@@ -32,19 +34,20 @@ def project_dir():
 
 
 HERE = project_dir()
-MOD_NOREPEAT, WM_HOTKEY = 0x4000, 0x0312
-VK = {"F8": 0x77, "F9": 0x78}
 OTHER = {"a": "b", "b": "a"}
+PRIVACY_DEFAULTS = {"save_full_text": True, "log_text_preview": False, "keep_days": 30, "restore_clipboard": True,
+                    "hide_from_clipboard_history": True}
+SAFETY_DEFAULTS = {"sensitive_guard": True, "pause_on_user_activity": True, "autostart_countdown_s": 5}
 
 
-def hotkey_thread(cfg, ev_toggle, ev_stop):
-    u = ctypes.windll.user32
-    u.RegisterHotKey(None, 1, MOD_NOREPEAT, VK[cfg["hotkeys"]["start_pause"]])
-    u.RegisterHotKey(None, 2, MOD_NOREPEAT, VK[cfg["hotkeys"]["stop"]])
-    msg = wt.MSG()
-    while u.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
-        if msg.message == WM_HOTKEY:
-            (ev_toggle if msg.wParam == 1 else ev_stop).set()
+def start_hotkeys(mgr, cfg, ev_pause, ev_stop, ev_confirm=None):
+    """Register the run hotkeys. Returns dict name -> (ok, error). The confirm key is registered separately
+    (only while a Step prompt waits), see Relay.confirm."""
+    keys = hotkeys.keys_from_cfg(cfg)
+    mgr.register("stop", keys["stop"], ev_stop.set)
+    if keys["pause"]:
+        mgr.register("pause", keys["pause"], ev_pause.set)
+    return {k: (v["ok"], v["error"]) for k, v in mgr.status.items()}
 
 
 def setup_log(path, console=True, extra=None):
@@ -55,7 +58,7 @@ def setup_log(path, console=True, extra=None):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S")
     log.setLevel(logging.INFO)
-    handlers = [logging.FileHandler(path, encoding="utf-8")]
+    handlers = [logging.handlers.RotatingFileHandler(path, maxBytes=2_000_000, backupCount=3, encoding="utf-8")]
     if console:
         handlers.append(logging.StreamHandler())
     if extra is not None:
@@ -66,26 +69,59 @@ def setup_log(path, console=True, extra=None):
     return log
 
 
+def prune_rounds(cfg, log=None):
+    """Delete saved round texts older than privacy.keep_days (0 = keep forever)."""
+    days = cfg.get("privacy", {}).get("keep_days", 30)
+    d = cfg["paths"]["rounds"]
+    if not days or not os.path.isdir(d):
+        return 0
+    cut, n = time.time() - days * 86400, 0
+    for f in os.listdir(d):
+        p = os.path.join(d, f)
+        try:
+            if os.path.isfile(p) and os.path.getmtime(p) < cut:
+                os.remove(p); n += 1
+        except OSError:
+            pass
+    if n and log:
+        log.info("removed %d saved round text(s) older than %d days", n, days)
+    return n
+
+
 class Relay:
-    def __init__(self, cfg, mode, log, ev_toggle, ev_stop, paused):
+    def __init__(self, cfg, mode, log, ev_toggle, ev_stop, paused, ev_confirm=None, ev_skip=None, pins=None,
+                 hotkey_mgr=None, allow_once=None):
         self.cfg, self.mode, self.log = cfg, mode, log
-        self.ev_toggle, self.ev_stop, self.paused = ev_toggle, ev_stop, paused
+        self.ev_toggle, self.ev_stop, self.paused = ev_toggle, ev_stop, paused      # ev_toggle = pause / resume
+        self.ev_confirm, self.ev_skip = ev_confirm or threading.Event(), ev_skip or threading.Event()
         self.u, self.w, self.s = cfg["uia"], cfg["waits"], cfg["safety"]
+        self.priv = {**PRIVACY_DEFAULTS, **cfg.get("privacy", {})}
+        self.s = {**SAFETY_DEFAULTS, **self.s}
+        uia.PRIVATE[0] = bool(self.priv["hide_from_clipboard_history"])
         self.ep, self.profile, self.two_way = cfg["ep"], cfg["profile"], cfg["two_way"]
         self.state_path = cfg["paths"]["state"]
         self.last_sent = json.load(open(self.state_path)) if os.path.exists(self.state_path) else {}
+        self.pins = dict(pins or {})          # role -> dict(hwnd, title, exe): the windows you confirmed
+        self.hk, self.allow_once = hotkey_mgr, set(allow_once or ())
         # read by the GUI (display only)
         self.phase, self.round, self.awaiting, self.last_saved = "idle", 0, None, None
-        self.last_look = {}
+        self.last_look, self.progress, self.halt, self.rehearsal = {}, {}, None, {}
+        self.completed_rounds, self.waiting_for_user = 0, False
         self.sig = {}                      # role -> (text signature, time it last changed)
 
     def nm(self, role):
         return self.ep[role]["name"]
 
+    def names(self):
+        return {"a": self.nm("a"), "b": self.nm("b")}
+
     # ---- control
+    def _stopped(self, where=""):
+        raise Halt("stopped by you" + where, code="user_stop")
+
     def checkpoint(self):
         if self.ev_stop.is_set():
-            raise Halt("F9 pressed")
+            self._stopped()
         if self.ev_toggle.is_set():
             self.ev_toggle.clear()
             self.paused = not self.paused
@@ -93,7 +129,7 @@ class Relay:
         while self.paused:
             time.sleep(0.2)
             if self.ev_stop.is_set():
-                raise Halt("F9 pressed")
+                self._stopped()
             if self.ev_toggle.is_set():
                 self.ev_toggle.clear(); self.paused = False; self.log.info("RESUMED")
 
@@ -102,30 +138,92 @@ class Relay:
         while time.time() < end:
             self.checkpoint(); time.sleep(min(0.2, max(end - time.time(), 0)))
 
-    def confirm(self, what):
+    def confirm(self, what, **info):
+        """Step mode: wait for Confirm (HUD button or the confirm key) / Skip / Stop. Pause never confirms.
+        `awaiting` (read by the HUD) says exactly what would happen: action, target window title, text preview."""
         if self.mode != "step":
             return
-        self.log.warning("STEP: about to %s. F8 = go, F9 = stop", what)
-        self.ev_toggle.clear()
-        self.awaiting = what
+        pr = self.progress
+        dest = pr.get("dest", "b")
+        info = dict(action=what, dest=self.nm(dest), title=pr.get("dest_title", ""), chars=pr.get("chars", 0),
+                    preview=pr.get("preview", ""), **info)
+        key = hotkeys.keys_from_cfg(self.cfg)["confirm"]
+        if self.hk and key:
+            self.hk.register("confirm", key, self.ev_confirm.set)
+        hint = f" ({hotkeys.label(key)})" if self.hk and self.hk.is_ready("confirm") else ""
+        self.log.warning("STEP: about to %s %s '%s'. Confirm%s to go, Stop to stop.",
+                         "paste into" if what == "paste" else "press Enter in", info["dest"], info["title"], hint)
+        self.ev_confirm.clear(); self.ev_skip.clear()
+        self.awaiting = info
         try:
-            while not self.ev_toggle.is_set():
+            while not self.ev_confirm.is_set():
                 if self.ev_stop.is_set():
-                    raise Halt("F9 pressed at step prompt")
+                    self._stopped(" at the step prompt")
+                if self.ev_skip.is_set() and what == "paste":
+                    self.log.info("STEP skipped - nothing pasted")
+                    raise Skip()
+                self.ev_toggle.clear()          # pause does nothing at a prompt (the prompt already waits)
                 time.sleep(0.1)
         finally:
             self.awaiting = None
-        self.ev_toggle.clear()
+            if self.hk:
+                self.hk.unregister("confirm")
+        self.ev_confirm.clear()
         self.log.info("STEP confirmed")
 
+    def wait_user_idle(self):
+        """Live mode: never type while you are using the keyboard or mouse; wait until you stop for 2 s."""
+        if self.mode != "live" or not self.s.get("pause_on_user_activity"):
+            return
+        told = False
+        while uia.user_active(2.0):
+            if not told:
+                self.log.info("waiting - you are using the keyboard or mouse (CPR types only when you stop for 2 s)"); told = True
+            self.waiting_for_user = True
+            self.sleep(0.5)
+        self.waiting_for_user = False
+
     # ---- reading (side-effect free)
+    def locate(self, role):
+        """The window for `role`. Halts when it is missing, ambiguous (live/step) or no longer the one you confirmed."""
+        ep, nm = self.ep[role], self.nm(role)
+        hits = detect.find_windows(ep["window"])
+        pin = self.pins.get(role)
+        if pin:
+            cur = next((h for h in hits if h["hwnd"] == pin["hwnd"]), None)
+            if cur is None:
+                info = detect.window_info(pin["hwnd"])
+                if not info["alive"]:
+                    raise Halt(f"{nm} window was closed", code="target_closed", who=nm)
+                if info["minimised"]:
+                    raise Halt(f"{nm} not found (minimised)", code="not_found", who=nm)
+                raise Halt(f"{nm} window changed: now {info['title']!r}, was {pin['title']!r}", code="target_changed", who=nm,
+                           detail=f"title is now \u201c{info['title'][:60]}\u201d")
+            if pin.get("exe") and cur["exe"] and cur["exe"].lower() != pin["exe"].lower():
+                raise Halt(f"{nm} window now belongs to another program ({os.path.basename(cur['exe'])})", code="target_changed",
+                           who=nm, detail="it belongs to another program now")
+            cur["n"] = len(hits)
+            return cur
+        if not hits:
+            raise Halt(f"{nm} not found", code="not_found", who=nm)
+        if len(hits) > 1 and self.mode != "dry-run":
+            raise Halt(f"{len(hits)} windows match {nm}: " + "; ".join(repr(h["title"][:50]) for h in hits[:3]),
+                       code="ambiguous", who=nm, n=len(hits))
+        best = dict(hits[0], n=len(hits))
+        if self.mode != "dry-run":
+            self.pins[role] = dict(hwnd=best["hwnd"], title=best["title"], exe=best["exe"])
+            self.log.info("%s: using window %r (%s)", nm, best["title"], os.path.basename(best["exe"]) or "?")
+        return best
+
     def look(self, role):
         ep = self.ep[role]
-        found = detect.find_window(ep["window"])
-        if not found:
-            self.last_look[role] = dict(state="not_found", title="", pix="-", stop=False, banner=None, time=time.time())
-            raise Halt(f"{ep['name']} not found")
-        hwnd, title = found
+        try:
+            w = self.locate(role)
+        except Halt as e:
+            self.last_look[role] = dict(state="not_found", title="", pix="-", stop=False, banner=None, time=time.time(),
+                                        n=0, error=str(e))
+            raise
+        hwnd, title = w["hwnd"], w["title"]
         items = uia.snapshot(hwnd, self.u["min_elements"])
         edit = uia.find_edit(items, ep["composer"]["edit_name"])
         stop = uia.stop_button(items, edit, ep["busy"]["stop_button_regex"])
@@ -134,13 +232,12 @@ class Relay:
             img = detect.capture(hwnd)
             pix, info = detect.composer_state(img, dict(idle=ep["pixel"]["idle_ref"], busy=ep["pixel"]["busy_ref"]), self.cfg)
             btn = dict(cx=info["btn"][0], cy=info["btn"][1], r=info["btn"][2]) if "btn" in info else None
-        # text-stability signal (generic 'done' fallback): changed text = still busy
+        # text-stability signal (generic 'done' fallback): changed text = still busy. The first look is NOT stable:
+        # the text has to stay unchanged for text_stable_polls checks first.
         sig, now = uia.text_signature(items, edit), time.time()
         poll = self.cfg["poll_interval_s"]
         prev = self.sig.get(role)
-        if prev is None:
-            self.sig[role] = (sig, now - ep["busy"]["text_stable_polls"] * poll)   # first sight counts as already stable
-        elif prev[0] != sig:
+        if prev is None or prev[0] != sig:
             self.sig[role] = (sig, now)
         stable_for = now - self.sig[role][1]
         if edit is None:
@@ -152,13 +249,14 @@ class Relay:
         else:
             state = "done" if pix in ("done", "n/a") else "unknown"
         banner = uia.current_banner(items, edit, self.u["banner_max_gap_px"], ep["stop_text"],
-                                    (ep["copy"]["button"], ep["copy"]["user_msg_copy"]))
+                                    (ep["copy"]["button"], ep["copy"]["user_msg_copy"]), ep.get("message_item_regex", ""))
         if not banner and ep["stop_text"] and ep["ocr_banner"] and img is not None and self.cfg["ocr"]["enabled"]:
             banner = detect.banner_ocr(img, btn, self.cfg, ep["stop_text"])["banner"]
-        self.last_look[role] = dict(state=state, title=title, pix=pix, stop=bool(stop), banner=banner, time=now,
-                                    composer_empty=not (edit and uia.edit_text(edit)), sig=sig)
-        return dict(name=role, hwnd=hwnd, title=title, items=items, edit=edit, state=state, pix=pix,
-                    stop=stop, banner=banner, info=info, sig=sig)
+        self.last_look[role] = dict(state=state, title=title, exe=w["exe"], pix=pix, stop=bool(stop), banner=banner, time=now,
+                                    composer_empty=not (edit and uia.edit_text(edit)), composer=edit.name if edit else None,
+                                    has_composer=edit is not None, sig=sig, n=w.get("n", 1), hwnd=hwnd)
+        return dict(name=role, hwnd=hwnd, title=title, exe=w["exe"], items=items, edit=edit, state=state, pix=pix,
+                    stop=stop, banner=banner, info=info, sig=sig, n=w.get("n", 1))
 
     def guard(self, have=None):
         """Hard stop if any endpoint shows a CURRENT stop-text banner (e.g. a usage-limit banner)."""
@@ -167,7 +265,7 @@ class Relay:
                 continue
             r = have if have and have["name"] == role else self.look(role)
             if r["banner"]:
-                raise Halt(f"{self.nm(role)} stop text: {r['banner']!r}")
+                raise Halt(f"{self.nm(role)} stop text: {r['banner']!r}", code="stop_text", who=self.nm(role), detail=r["banner"][:120])
 
     def wait_state(self, role, want, timeout, stable):
         t0, streak, last = time.time(), 0, None
@@ -183,11 +281,12 @@ class Relay:
             if streak >= stable:
                 return r
             if time.time() - t0 > timeout:
-                raise Halt(f"timeout waiting for {self.nm(role)} to become {want}")
+                raise Halt(f"timeout waiting for {self.nm(role)} to become {want}", code="timeout", who=self.nm(role),
+                           detail=f"waited {fmt_dur(timeout)} for it to {'finish' if want == 'done' else 'start working'}")
             self.sleep(self.cfg["poll_interval_s"])
 
     def wait_changed(self, role, timeout):
-        """One-way loops: wait until the source shows new text (its signature changes)."""
+        """Wait until the window shows new text (its signature changes)."""
         t0, base = time.time(), self.look(role)["sig"]
         self.log.info("waiting for new text in %s (timeout %ss)", self.nm(role), int(timeout))
         while True:
@@ -196,23 +295,41 @@ class Relay:
             if r["sig"] != base:
                 return r
             if time.time() - t0 > timeout:
-                raise Halt(f"timeout waiting for new text in {self.nm(role)}")
+                raise Halt(f"timeout waiting for new text in {self.nm(role)}", code="timeout", who=self.nm(role),
+                           detail=f"no new text for {fmt_dur(timeout)}")
             self.sleep(self.cfg["poll_interval_s"])
 
     # ---- actions
-    def check_text(self, src, dest, text):
-        if not text.strip():
-            raise Halt("text to send is empty")
-        if len(text) > self.s["max_chars"]:
-            raise Halt(f"text too long ({len(text)} chars)")
+    def verdicts(self, dest, text):
+        """Every text check, without raising: [dict(ok, code, label, detail)]."""
+        out = []
+        def add(ok, code, label, detail=""):
+            out.append(dict(ok=bool(ok), code=code, label=label, detail=detail))
+        add(text.strip(), "empty", "Not empty")
+        add(len(text) <= self.s["max_chars"], "too_long", f"Under the size limit ({len(text):,} / {self.s['max_chars']:,} characters)",
+            f"{len(text):,} characters, limit {self.s['max_chars']:,}")
         rx = self.profile["a_to_b" if dest == "b" else "b_to_a"]["must_match"]
-        if rx and not re.search(rx, text[:300]):
-            raise Halt(f"text for {self.nm(dest)} does not match /{rx}/ - not the expected kind of message?")
+        if rx:
+            add(re.search(rx, text[:300]), "guard", "Matches your check for this direction", rx)
         h = hashlib.sha1(text.strip().encode("utf-8")).hexdigest()
-        key = f"{self.profile['id']}:{dest}"
-        if self.last_sent.get(key) == h:
-            raise Halt(f"same text would be sent to {self.nm(dest)} twice in a row")
-        return h, key
+        same = self.last_sent.get(f"{self.profile['id']}:{dest}") == h and h not in self.allow_once
+        add(not same, "same_text", "Not the same as the last text sent")
+        if self.s.get("sensitive_guard"):
+            found = guards.sensitive_findings(text)
+            add(not found or h in self.allow_once, "sensitive", "Doesn't look like a secret", " and ".join(found))
+        return out
+
+    def check_text(self, src, dest, text):
+        h = hashlib.sha1(text.strip().encode("utf-8")).hexdigest()
+        for v in self.verdicts(dest, text):
+            if not v["ok"]:
+                raw = {"empty": "text to send is empty", "too_long": f"text too long ({len(text)} chars)",
+                       "guard": f"text for {self.nm(dest)} does not match /{v['detail']}/ - not the expected kind of message?",
+                       "same_text": f"same text would be sent to {self.nm(dest)} twice in a row",
+                       "sensitive": f"text from {self.nm(src)} looks like it contains {v['detail']}"}[v["code"]]
+                raise Halt(raw, code=v["code"], detail=v["detail"], hash=h)
+        self.allow_once.discard(h)
+        return h, f"{self.profile['id']}:{dest}"
 
     def pick_source_text(self, src, r):
         """Return the text to relay from `src`, using its copy mode (Copy button via clipboard, or UIA text)."""
@@ -220,40 +337,72 @@ class Relay:
         if cp["mode"] == "last_text":
             text, why = uia.last_text(r["items"], r["edit"], cp)
             if text is None:
-                raise Halt(f"{self.nm(src)}: {why}")
+                raise Halt(f"{self.nm(src)}: {why}", code="no_text", detail=why)
             self.log.info("ACTION read text from %s via UIA (%s)", self.nm(src), why)
             return text
         item, why = (uia.last_writing_copy if cp["mode"] == "after_label" else uia.last_reply_copy)(r["items"], cp)
         if item is None:
-            raise Halt(f"{self.nm(src)}: {why}")
+            raise Halt(f"{self.nm(src)}: {why}", code="no_text", detail=why)
+        self.wait_user_idle()
         self.log.info("ACTION copy from %s: %s", self.nm(src), item)
         return uia.copy_via(item, r["hwnd"], self.w["copy_wait_s"], self.u["copy_click_fallback"], self.log)
 
     def transfer(self, src, dest, rnd):
-        """Take text from src, paste + Enter into dest."""
-        r = self.look(src)
-        text = self.pick_source_text(src, r)
-        digest, key = self.check_text(src, dest, text)
-        os.makedirs(self.cfg["paths"]["rounds"], exist_ok=True)
-        path = os.path.join(self.cfg["paths"]["rounds"], f"{time.strftime('%Y%m%d-%H%M%S')}_r{rnd}_to_{profiles.slug(self.nm(dest))}.txt")
-        open(path, "w", encoding="utf-8").write(text)
-        self.last_saved = path
-        self.log.info("  took %d chars, saved to %s; first line: %r", len(text), path, text.strip().splitlines()[0][:100])
-        d = self.look(dest)
-        if d["state"] == "busy":
-            raise Halt(f"{self.nm(dest)} is busy; refusing to paste")
-        self.guard()
-        spec = self.ep[dest]
-        find = lambda: uia.find_edit(uia.snapshot(d["hwnd"], self.u["min_elements"]), spec["composer"]["edit_name"])
-        nonempty = None
-        if self.cfg["pixel_check"] and spec["pixel"]["enabled"]:
-            nonempty = lambda: self.look(dest)["info"].get("idle_score", 1) < self.cfg["button"]["idle_template_threshold"]
-        self.log.info("ACTION paste into %s", self.nm(dest))
-        uia.paste_text(d["hwnd"], find, text, self.u, self.log, self.confirm, nonempty)
-        self.log.info("ACTION send Enter in %s", self.nm(dest))
-        uia.send_enter(d["hwnd"], find, self.u, self.log, self.confirm)
-        self.last_sent[key] = digest
-        json.dump(self.last_sent, open(self.state_path, "w"))
+        """Take text from src, paste + Enter into dest. self.progress records what was done (for the halt report)."""
+        pr = self.progress = dict(src=src, dest=dest, round=rnd, copied=False, pasted=False, entered=False, saved=None,
+                                  chars=0, preview="", dest_title="", time=time.time())
+        snap = uia.clip_snapshot() if self.priv["restore_clipboard"] else None
+        try:
+            r = self.look(src)
+            text = self.pick_source_text(src, r)
+            pr.update(copied=True, chars=len(text), preview=guards.preview(text))
+            digest, key = self.check_text(src, dest, text)
+            if self.priv["save_full_text"]:
+                os.makedirs(self.cfg["paths"]["rounds"], exist_ok=True)
+                path = os.path.join(self.cfg["paths"]["rounds"], f"{time.strftime('%Y%m%d-%H%M%S')}_r{rnd}_to_{profiles.slug(self.nm(dest))}.txt")
+                open(path, "w", encoding="utf-8").write(text)
+                self.last_saved = pr["saved"] = path
+            first = text.strip().splitlines()[0][:100] if self.priv["log_text_preview"] else "(hidden - see Settings > Privacy)"
+            self.log.info("  took %d chars%s; first line: %r", len(text), f", saved to {pr['saved']}" if pr["saved"] else "", first)
+            d = self.look(dest)
+            pr["dest_title"] = d["title"]
+            if d["state"] == "busy":
+                raise Halt(f"{self.nm(dest)} is busy; refusing to paste", code="dest_busy")
+            self.guard()
+            spec = self.ep[dest]
+            find = lambda: uia.find_edit(uia.snapshot(d["hwnd"], self.u["min_elements"]), spec["composer"]["edit_name"])
+            nonempty = None
+            if self.cfg["pixel_check"] and spec["pixel"]["enabled"]:
+                nonempty = lambda: self.look(dest)["info"].get("idle_score", 1) < self.cfg["button"]["idle_template_threshold"]
+            self.wait_user_idle()
+            self.log.info("ACTION paste into %s", self.nm(dest))
+            uia.paste_text(d["hwnd"], find, text, self.u, self.log, self.confirm, nonempty, progress=pr)
+            pr["pasted"] = True
+            self.log.info("ACTION send Enter in %s", self.nm(dest))
+            try:
+                uia.send_enter(d["hwnd"], find, self.u, self.log, self.confirm)
+            except Halt as e:
+                if e.code == "send_unverified":
+                    pr["entered"] = "maybe"
+                raise
+            pr["entered"] = True
+            self.last_sent[key] = digest
+            json.dump(self.last_sent, open(self.state_path, "w"))
+        finally:
+            if snap is not None and pr["copied"]:
+                uia.clip_restore(snap, self.log)
+
+    def relay_once(self, src, dest, rnd, timeout):
+        """transfer(), but a Step-mode Skip waits for new text in src and offers it again."""
+        while True:
+            try:
+                return self.transfer(src, dest, rnd)
+            except Skip:
+                self.log.info("skipped by you - waiting for new text in %s", self.nm(src))
+                self.phase = "a_change" if src == "a" else "wait_b"
+                self.wait_changed(src, timeout)
+                self.wait_state(src, "done", timeout, self.w["stable_polls"])
+                self.phase = "to_b" if dest == "b" else "to_a"
 
     def run_loop(self, start_at):
         rounds, w = self.s["max_rounds"], self.w
@@ -265,7 +414,7 @@ class Relay:
                 self.phase = "wait_a"
                 self.wait_state("a", "done", ta, w["stable_polls"])
                 self.phase = "to_b"
-                self.transfer("a", "b", n)
+                self.relay_once("a", "b", n, ta)
                 if self.two_way:
                     self.phase = "b_start"
                     self.wait_state("b", "busy", w["busy_start_timeout_s"], 1)
@@ -273,42 +422,69 @@ class Relay:
                 self.phase = "wait_b"
                 self.wait_state("b", "done", tb, w["stable_polls"])
                 self.phase = "to_a"
-                self.transfer("b", "a", n)
+                self.relay_once("b", "a", n, tb)
+                self.completed_rounds = n
                 self.phase = "a_start"
                 self.wait_state("a", "busy", w["busy_start_timeout_s"], 1)
-            elif n < rounds:
-                self.phase = "a_change"
-                self.wait_changed("a", ta)
+            else:
+                self.completed_rounds = n
+                if n < rounds:
+                    self.phase = "a_change"
+                    self.wait_changed("a", ta)
         self.phase = "finished"
         self.log.info("max_rounds (%d) reached - stopping.", rounds)
 
     # ---- dry run
+    def preview_text(self, role, r):
+        """Read-only guess of the text the next transfer would take (Copy is never pressed in Dry-run)."""
+        cp, items = self.ep[role]["copy"], r["items"]
+        if cp["mode"] == "last_text":
+            t, why = uia.last_text(items, r["edit"], cp)
+            return t, (f"read directly ({why})" if t else why), True
+        item, why = (uia.last_writing_copy if cp["mode"] == "after_label" else uia.last_reply_copy)(items, cp)
+        if not item:
+            return None, why, False
+        t, _ = uia.last_text(items, r["edit"], dict(cp, min_chars=1))
+        return t, f"Copy button found ({item.name!r}); preview read directly, Copy is not pressed in Dry-run", False
+
     def rehearse(self):
-        """Resolve every target read-only and say what the live loop would do. Touches nothing."""
+        """Resolve every target read-only and say what the live loop would do. Touches nothing.
+        Fills self.rehearsal for the GUI: per role window, message box, text preview and guard verdicts."""
         L = self.log
         L.info("DRY-RUN rehearsal for profile '%s' (nothing is clicked, copied, pasted or typed)", self.profile["name"])
         self.phase = "watching"
-        looks = {}
+        looks, reh = {}, {}
         for r in ("a", "b"):
             try:
                 looks[r] = self.look(r)
             except Halt as e:
                 L.warning("%s - will keep watching and pick it up when it appears", e)
+                reh[r] = dict(found=False, error=str(e))
         for role, r in looks.items():
+            if r["n"] > 1:
+                L.warning("%s: %d windows match - Step and Live will refuse to start until you choose one", self.nm(role), r["n"])
             L.info("%s %r: state=%s pixel=%s stop_btn=%s composer=%s empty=%s", self.nm(role), r["title"], r["state"],
                    r["pix"], r["stop"], r["edit"], not (r["edit"] and uia.edit_text(r["edit"])))
             if self.ep[role]["stop_text"]:
                 L.info("%s current stop-text banner: %s", self.nm(role), r["banner"] or "none")
-            cp, items = self.ep[role]["copy"], r["items"]
-            if cp["mode"] == "last_text":
-                t, why = uia.last_text(items, r["edit"], cp); desc = f"UIA text ({why})" if t else f"-- nothing now: {why}"
+            text, how, exact = self.preview_text(role, r)
+            dest = OTHER[role]
+            ver = self.verdicts(dest, text) if text else []
+            if text:
+                L.info("WOULD take %d chars from %s (%s)", len(text), self.nm(role), how)
+                for v in ver:
+                    L.info("  check %-38s %s", v["label"], "ok" if v["ok"] else "WOULD STOP (" + (v["detail"] or v["code"]) + ")")
             else:
-                item, why = (uia.last_writing_copy if cp["mode"] == "after_label" else uia.last_reply_copy)(items, cp)
-                desc = str(item) if item else f"-- nothing now: {why}"
-            L.info("WOULD take text from %s via %s", self.nm(role), desc)
+                L.info("WOULD take text from %s: nothing now (%s)", self.nm(role), how)
+            reh[role] = dict(found=True, title=r["title"], exe=r["exe"], n=r["n"], state=r["state"],
+                             composer=(r["edit"].name or "(unnamed)") if r["edit"] else None,
+                             composer_empty=not (r["edit"] and uia.edit_text(r["edit"])),
+                             text=text or "", preview=guards.preview(text or ""), how=how, exact=exact, verdicts=ver,
+                             banner=r["banner"], time=time.time())
         if len(looks) == 2:
             L.info("WOULD paste into %s Edit %s then Enter%s", self.nm("b"), looks["b"]["edit"],
                    f"; into {self.nm('a')} Edit {looks['a']['edit']} then Enter" if self.two_way else " (one-way profile)")
+        self.rehearsal = reh
 
     def watch(self, seconds):
         t0, last = time.time(), {}
@@ -332,8 +508,14 @@ class Relay:
             self.sleep(self.cfg["poll_interval_s"])
 
 
+def fmt_dur(s):
+    s = int(s); h, m, s = s // 3600, s % 3600 // 60, s % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
 def run_session(relay, start_at, seconds=0):
-    """Run one session in the current thread (CLI or GUI worker). Returns None, or the HALT reason."""
+    """Run one session in the current thread (CLI or GUI worker). Returns None, or the HALT reason.
+    relay.halt = dict(code, reason, extra, progress, time) describes a halt for the GUI's halt report."""
     log = relay.log
     reason = None
     try:
@@ -345,22 +527,32 @@ def run_session(relay, start_at, seconds=0):
             relay.run_loop(start_at)
     except Halt as e:
         reason = str(e)
-        log.critical("HALT: %s", e)
+        relay.halt = dict(code=e.code, reason=reason, extra=dict(e.extra), progress=dict(relay.progress), time=time.time())
+        if e.code == "user_stop":
+            pr = relay.progress
+            log.warning("STOPPED by you. %s", "Nothing was in progress." if not pr else
+                        f"Last transfer: copied={bool(pr.get('copied'))} pasted={pr.get('pasted')} Enter={bool(pr.get('entered'))}.")
+        else:
+            log.critical("HALT: %s", e)
     except Exception as e:
         reason = f"unexpected error: {e!r}"
+        relay.halt = dict(code="internal", reason=reason, extra={}, progress=dict(relay.progress), time=time.time())
         log.exception("unexpected error - halting")
     relay.phase = "idle"
     log.info("Stopped.")
     return reason
 
 
-def load_cfg(path, max_rounds=None, profile=None, home=None):
-    """config.json + a profile (name in profiles\\, or a path to a .json file, or an already-loaded dict)."""
-    cfg = json.load(open(path))
+def load_cfg(path, max_rounds=None, profile=None, home=None, strict=True):
+    """config.json + a profile (name in profiles\\, or a path to a .json file, or an already-loaded dict).
+    strict=False skips profile validation (the GUI can still show and edit an incomplete profile)."""
+    cfg = json.load(open(path, encoding="utf-8"))
     if max_rounds:
         cfg["safety"]["max_rounds"] = max_rounds
+    cfg["safety"] = {**SAFETY_DEFAULTS, **cfg.get("safety", {})}
+    cfg["privacy"] = {**PRIVACY_DEFAULTS, **cfg.get("privacy", {})}
     p = profile if isinstance(profile, dict) else profiles.load(home or HERE, profile or profiles.preferred_id(home or HERE))
-    return profiles.compile_cfg(cfg, p)
+    return profiles.compile_cfg(cfg, p, strict)
 
 
 def resolve_role(token, cfg):
@@ -388,17 +580,19 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--dry-run", action="store_true", help="default: read-only rehearsal + state watcher")
-    g.add_argument("--step", action="store_true", help="live, but F8 confirms every paste and every Enter")
+    g.add_argument("--step", action="store_true", help="real actions, but you confirm every paste and every Enter")
     g.add_argument("--live", action="store_true", help="fully automatic")
     ap.add_argument("--config", default=os.path.join(HERE, "config.json"))
     ap.add_argument("--profile", default=None, help="profile name in profiles\\ or a path to a .json (default: my_relay if present, else default_two_way)")
     ap.add_argument("--start-at", default="a", help="a | b | source | target | an endpoint display name")
     ap.add_argument("--max-rounds", type=int, help="override safety.max_rounds")
-    ap.add_argument("--autostart", action="store_true", help="GUI: start immediately; CLI: don't wait for F8")
+    ap.add_argument("--autostart", action="store_true", help="GUI: open the Target check right away (Live: then a 5 s countdown); CLI: don't wait for the pause key")
+    ap.add_argument("--version", action="version", version=f"CPR {__version__}")
     ap.add_argument("--seconds", type=float, default=0, help="dry-run: stop watching after N seconds")
     ap.add_argument("--cli", action="store_true", help="text mode in a console instead of the GUI")
     ap.add_argument("--screenshot", help="GUI: save a PNG of the window after --seconds (default 6) and exit")
     a = ap.parse_args()
+    a.profile_explicit = a.profile is not None
     if sys.stdout is None:  # windowed exe has no console streams
         sys.stdout = sys.stderr = open(os.devnull, "w")
     os.chdir(HERE)
@@ -410,16 +604,31 @@ def main():
     attach_console()
     cfg = load_cfg(a.config, a.max_rounds, a.profile)
     log = setup_log(cfg["paths"]["log"])
-    log.info("project dir: %s  (frozen=%s)  profile: %s", HERE, getattr(sys, "frozen", False), cfg["profile"]["name"])
+    log.info("CPR %s  project dir: %s  (frozen=%s)  profile: %s", __version__, HERE, getattr(sys, "frozen", False), cfg["profile"]["name"])
     os.makedirs(os.path.dirname(cfg["paths"]["state"]), exist_ok=True)
-    ev_toggle, ev_stop = threading.Event(), threading.Event()
-    threading.Thread(target=hotkey_thread, args=(cfg, ev_toggle, ev_stop), daemon=True).start()
-    relay = Relay(cfg, mode, log, ev_toggle, ev_stop, paused=not a.autostart)
+    prune_rounds(cfg, log)
+    ev_pause, ev_stop, ev_confirm = threading.Event(), threading.Event(), threading.Event()
+    mgr = hotkeys.HotkeyManager(log)
+    keys = hotkeys.keys_from_cfg(cfg)
+    start_hotkeys(mgr, cfg, ev_pause, ev_stop)
+    if mode != "dry-run" and not mgr.is_ready("stop"):
+        log.warning("the stop key %s is NOT available (%s) - stop with Ctrl+C in this console or close it",
+                    hotkeys.label(keys["stop"]), mgr.status.get("stop", {}).get("error", "?"))
+    relay = Relay(cfg, mode, log, ev_pause, ev_stop, paused=not a.autostart, ev_confirm=ev_confirm, hotkey_mgr=mgr)
     start_at = resolve_role(a.start_at, cfg)
     log.info("MODE=%s start_at=%s max_rounds=%d. %s", mode, start_at, cfg["safety"]["max_rounds"],
-             "Running." if a.autostart else "Paused - F8 to start, F9 to stop.")
-    run_session(relay, start_at, a.seconds)
+             "Running." if a.autostart else f"Paused - {hotkeys.label(keys['pause'])} to start, {hotkeys.label(keys['stop'])} to stop.")
+    n = int(cfg["safety"].get("autostart_countdown_s", 5)) if (a.autostart and mode == "live") else 0
+    for i in range(n, 0, -1):
+        log.warning("LIVE starts in %d s - press %s to cancel", i, hotkeys.label(keys["stop"]))
+        time.sleep(1)
+        if ev_stop.is_set():
+            log.info("cancelled before anything was sent"); return
+    try:
+        run_session(relay, start_at, a.seconds)
+    finally:
+        mgr.unregister_all()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main() or 0)

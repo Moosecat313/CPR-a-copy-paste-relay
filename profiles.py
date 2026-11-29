@@ -1,18 +1,20 @@
 """Profiles: JSON descriptions of the two windows to relay between (A = source, B = target) and how to read
 each one. profiles\\<id>.json is the source of truth. The shipped example is default_two_way.json (regenerated
 from DEFAULT_PROFILE if the file is missing). A local profiles\\my_relay.json, if present, is preferred."""
-import copy, json, os, re
+import copy, hashlib, json, os, re, shutil, time
+from guards import is_wildcard
 
 EP_DEFAULTS = {
     "name": "App", "subtitle": "",
-    "window": {"title_regex": [".*"], "require_exe_contains": "", "exclude_exe_contains": ""},
+    "window": {"title_regex": [], "require_exe_contains": "", "exclude_exe_contains": ""},
     "composer": {"edit_name": ""},
     "copy": {"mode": "last_text", "label": "Writing", "button": "Copy", "user_msg_copy": "Copy message",
              "require_after_last_user_msg": True, "min_chars": 20, "block_gap_px": 0},
     "busy": {"method": "text_stable", "stop_button_regex": "", "text_stable_polls": 5},
     "pixel": {"enabled": False, "idle_ref": "", "busy_ref": ""},
-    "stop_text": "", "ocr_banner": False,
+    "stop_text": "", "ocr_banner": False, "message_item_regex": "",
 }
+SIDE = {"a": "Source window (A)", "b": "Target window (B)"}
 
 STOP_RE = r"\bstop\b|cancel|interrupt"
 
@@ -29,7 +31,7 @@ DEFAULT_PROFILE = {
         "copy": {"mode": "after_label", "label": "Writing", "button": "Copy", "user_msg_copy": "Copy message",
                  "require_after_last_user_msg": True},
         "busy": {"method": "pixel", "stop_button_regex": STOP_RE},
-        "pixel": {"enabled": True, "idle_ref": "refs/source_idle_button.png", "busy_ref": "refs/source_busy_button.png"},
+        "pixel": {"enabled": True, "idle_ref": "refs/source_idle_button.png", "busy_ref": ""},
     },
     "b": {
         "name": "Target window", "subtitle": "Target window",
@@ -37,7 +39,7 @@ DEFAULT_PROFILE = {
         "composer": {"edit_name": "Prompt"},
         "copy": {"mode": "last_button", "button": "Copy", "user_msg_copy": "Copy message"},
         "busy": {"method": "pixel", "stop_button_regex": STOP_RE},
-        "pixel": {"enabled": True, "idle_ref": "refs/target_idle_button.png", "busy_ref": "refs/target_busy_button.png"},
+        "pixel": {"enabled": True, "idle_ref": "refs/target_idle_button.png", "busy_ref": ""},
         "stop_text": r"usage\s+limit", "ocr_banner": True,
     },
     "a_to_b": {"must_match": ""},
@@ -70,6 +72,7 @@ def normalize(p):
             p[r]["window"]["title_regex"] = [p[r]["window"]["title_regex"]]
     p.setdefault("a_to_b", {}); p.setdefault("b_to_a", {})
     p["a_to_b"].setdefault("must_match", ""); p["b_to_a"].setdefault("must_match", "")
+    p["tested"] = is_tested(p)          # computed from tested_info; never a hand-set flag
     return p
 
 
@@ -78,6 +81,11 @@ def validate(p):
     if p.get("direction") not in ("two_way", "one_way"): errs.append("direction must be two_way or one_way")
     for r in ("a", "b"):
         ep = p[r]
+        pats = [x for x in ep["window"]["title_regex"] if (x or "").strip()]
+        if not pats:
+            errs.append(f"{SIDE[r]}: no window chosen yet - use 'Pick window'")
+        elif any(is_wildcard(x) for x in pats) and not ep["window"]["require_exe_contains"].strip():
+            errs.append(f"{SIDE[r]}: the window pattern matches every window - pick the window again or add a program filter")
         for rx in list(ep["window"]["title_regex"]) + [ep["stop_text"], ep["busy"]["stop_button_regex"]]:
             try: re.compile(rx or "")
             except re.error as e: errs.append(f"{ep['name']}: bad regex {rx!r}: {e}")
@@ -127,10 +135,64 @@ def save(home, p):
     return path
 
 
-def compile_cfg(cfg, profile):
-    """Attach a normalised profile to a loaded config.json dict."""
+def fingerprint(p):
+    """Hash of the parts of a profile that decide WHERE text goes; a Step test is only valid for this fingerprint."""
+    keep = {r: {k: p[r][k] for k in ("window", "composer", "copy", "busy")} for r in ("a", "b")}
+    keep["direction"] = p.get("direction")
+    return hashlib.sha1(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def is_tested(p):
+    """Tested = a Step run finished at least one full round with these exact window/message-box settings."""
+    t = p.get("tested_info") or {}
+    return bool(t.get("fp") and t["fp"] == fingerprint(p))
+
+
+def tested_text(p):
+    t = p.get("tested_info") or {}
+    if is_tested(p):
+        return f"Tested: Step run on {t.get('at', '?')} ({t.get('rounds', 1)} round{'s' if t.get('rounds', 1) != 1 else ''})"
+    if t.get("fp"):
+        return "Not tested since the windows or message boxes were changed"
+    return "Not tested yet - run Dry-run, then Step"
+
+
+def mark_tested(home, pid, rounds):
+    p = load(home, pid)
+    p["tested_info"] = dict(at=time.strftime("%Y-%m-%d %H:%M"), rounds=int(rounds), fp=fingerprint(p))
+    p["tested"] = True
+    save(home, p)
+    return p
+
+
+def delete(home, pid):
+    """Move a profile to profiles/.deleted/ (recoverable). The shipped example can't be deleted."""
+    if pid == DEFAULT_ID:
+        raise ValueError("the example profile can't be deleted")
+    src = path_for(home, pid); d = os.path.join(profiles_dir(home), ".deleted"); os.makedirs(d, exist_ok=True)
+    dst = os.path.join(d, f"{pid}_{time.strftime('%Y%m%d-%H%M%S')}.json")
+    shutil.move(src, dst)
+    return dst
+
+
+def duplicate(home, pid, new_name):
+    p = load(home, pid); p["name"] = new_name; p["id"] = unique_id(home, slug(new_name))
+    p.pop("tested_info", None); p["tested"] = False
+    save(home, p)
+    return p["id"]
+
+
+def unique_id(home, base):
+    pid, n = base, 2
+    while os.path.exists(path_for(home, pid)):
+        pid, n = f"{base}_{n}", n + 1
+    return pid
+
+
+def compile_cfg(cfg, profile, strict=True):
+    """Attach a normalised profile to a loaded config.json dict (strict: refuse an invalid profile)."""
     cfg = copy.deepcopy(cfg); p = normalize(profile); errs = validate(p)
-    if errs: raise ValueError("; ".join(errs))
+    if errs and strict: raise ValueError("; ".join(errs))
     cfg["profile"], cfg["ep"], cfg["two_way"] = p, {"a": p["a"], "b": p["b"]}, p["direction"] == "two_way"
     return cfg
 

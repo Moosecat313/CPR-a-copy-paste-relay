@@ -25,29 +25,48 @@ def exe_of(hwnd):
         k32.CloseHandle(h)
 
 
-def find_window(spec):
-    """Return (hwnd, title) of the biggest visible, non-minimised window matching spec, else None."""
-    hits = []
+def _matches(h, spec):
+    title = win32gui.GetWindowText(h)
+    if not title or not any(re.search(p, title) for p in spec.get("title_regex") or []):
+        return None
+    exe = exe_of(h)
+    if spec.get("require_exe_contains") and spec["require_exe_contains"].lower() not in exe.lower():
+        return None
+    if spec.get("exclude_exe_contains") and spec["exclude_exe_contains"].lower() in exe.lower():
+        return None
+    return title, exe
+
+
+def find_windows(spec):
+    """Every visible, non-minimised window matching spec: [dict(hwnd, title, exe, area)], biggest first. Read-only."""
+    hits, own = [], os.getpid()
 
     def cb(h, _):
         if not win32gui.IsWindowVisible(h) or win32gui.IsIconic(h):
             return
-        title = win32gui.GetWindowText(h)
-        if not title or not any(re.search(p, title) for p in spec["title_regex"]):
+        if win32process.GetWindowThreadProcessId(h)[1] == own:
             return
-        exe = exe_of(h)
-        if spec.get("require_exe_contains") and spec["require_exe_contains"] not in exe:
-            return
-        if spec.get("exclude_exe_contains") and spec["exclude_exe_contains"] in exe:
-            return
-        l, t, r, b = win32gui.GetWindowRect(h)
-        hits.append(((r - l) * (b - t), h, title))
+        m = _matches(h, spec)
+        if m:
+            l, t, r, b = win32gui.GetWindowRect(h)
+            hits.append(dict(hwnd=h, title=m[0], exe=m[1], area=(r - l) * (b - t)))
 
     win32gui.EnumWindows(cb, None)
-    if not hits:
-        return None
-    _, h, title = max(hits)
-    return h, title
+    return sorted(hits, key=lambda w: -w["area"])
+
+
+def find_window(spec):
+    """(hwnd, title) of the biggest matching window, else None (see find_windows for all of them)."""
+    hits = find_windows(spec)
+    return (hits[0]["hwnd"], hits[0]["title"]) if hits else None
+
+
+def window_info(hwnd):
+    """dict(alive, title, exe, visible, minimised) for one window handle. Read-only."""
+    if not win32gui.IsWindow(hwnd):
+        return dict(alive=False, title="", exe="", visible=False, minimised=False)
+    return dict(alive=True, title=win32gui.GetWindowText(hwnd), exe=exe_of(hwnd),
+                visible=bool(win32gui.IsWindowVisible(hwnd)), minimised=bool(win32gui.IsIconic(hwnd)))
 
 
 def capture(hwnd):
@@ -189,23 +208,21 @@ def ocr_lines(img_bgr, scale=2):
 
 
 def banner_ocr(img, btn, cfg, regex):
-    """OCR the strip just above the composer for `regex` (e.g. the usage-limit banner) and the 'Worked for' line."""
+    """OCR the strip just above the composer for `regex` (e.g. a usage-limit banner)."""
     o = cfg["ocr"]
     if not o["enabled"] or btn is None:
-        return dict(banner=None, worked_for=None)
+        return dict(banner=None)
     top, bottom = o["above_button_px"]
     y0, y1 = max(btn["cy"] - top, 0), max(btn["cy"] - bottom, 1)
     lines = ocr_lines(img[y0:y1], o["scale"])
     s_top, s_bot = o["banner_strip_above_button_px"]
     sy0, sy1 = btn["cy"] - s_top, btn["cy"] - s_bot
-    banner = worked = None
+    banner = None
     for text, a, b in lines:
         ymid = y0 + (a + b) / 2
         if regex and re.search(regex, text, re.I) and sy0 <= ymid <= sy1:
             banner = text
-        if re.search(o["worked_regex"], text, re.I):
-            worked = text  # lowest one wins (lines are top-to-bottom)
-    return dict(banner=banner, worked_for=worked)
+    return dict(banner=banner)
 
 
 def annotate(img, btn, strip=None):
@@ -220,7 +237,7 @@ def annotate(img, btn, strip=None):
 
 
 # ---------------------------------------------------------------- window list (for the GUI picker)
-def list_windows(exclude_titles=("Copy Paste Relay", "Program Manager")):
+def list_windows(exclude_titles=("Program Manager",)):
     """Visible top-level windows worth relaying to/from: [dict(hwnd, title, exe, size)]. Read-only."""
     out = []
     dwm = ctypes.windll.dwmapi
@@ -229,7 +246,7 @@ def list_windows(exclude_titles=("Copy Paste Relay", "Program Manager")):
         if not win32gui.IsWindowVisible(h):
             return
         title = win32gui.GetWindowText(h).strip()
-        if not title or title in exclude_titles:
+        if not title or title in exclude_titles or win32process.GetWindowThreadProcessId(h)[1] == os.getpid():
             return
         if win32gui.GetWindowLong(h, win32con.GWL_EXSTYLE) & win32con.WS_EX_TOOLWINDOW:
             return
@@ -242,3 +259,11 @@ def list_windows(exclude_titles=("Copy Paste Relay", "Program Manager")):
 
     win32gui.EnumWindows(cb, None)
     return sorted(out, key=lambda w: (os.path.basename(w["exe"]).lower(), w["title"].lower()))
+
+
+def window_rect(hwnd):
+    """(left, top, right, bottom) in physical pixels, or None."""
+    try:
+        return win32gui.GetWindowRect(hwnd)
+    except Exception:
+        return None

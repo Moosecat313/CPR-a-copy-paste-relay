@@ -34,10 +34,11 @@
     "pixel": {
       "enabled": true,
       "idle_ref": "refs/source_idle_button.png",
-      "busy_ref": "refs/source_busy_button.png"
+      "busy_ref": ""
     },
     "stop_text": "",
-    "ocr_banner": false
+    "ocr_banner": false,
+    "message_item_regex": ""
   },
   "b": {
     "name": "Target window",
@@ -69,10 +70,11 @@
     "pixel": {
       "enabled": true,
       "idle_ref": "refs/target_idle_button.png",
-      "busy_ref": "refs/target_busy_button.png"
+      "busy_ref": ""
     },
     "stop_text": "usage\\s+limit",
-    "ocr_banner": true
+    "ocr_banner": true,
+    "message_item_regex": ""
   },
   "a_to_b": {
     "must_match": ""
