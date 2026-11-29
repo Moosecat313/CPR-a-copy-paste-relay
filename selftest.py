@@ -1,7 +1,7 @@
 """Harmless end-to-end test: runs the REAL relay code (--live) against fake windows with profiles written to a temp dir.
 Fake windows: RelayFake-Source / RelayFake-Target (labelled box + last Copy button) and RelayFake-Chat (generic text window).
-Never touches any real app. Overwrites the clipboard while it runs. Usage: python selftest.py"""
-import copy, hashlib, json, os, shutil, subprocess, sys, time
+Never touches any real app. Uses the clipboard while it runs (and checks that it is put back). Usage: python selftest.py"""
+import copy, hashlib, json, logging, os, shutil, subprocess, sys, threading, time
 import detect, profiles, uia
 
 HERE = os.path.dirname(os.path.abspath(__file__)); os.chdir(HERE)
@@ -12,7 +12,7 @@ cfg["pixel_check"] = False
 cfg["uia"]["min_elements"] = 0
 cfg["poll_interval_s"] = 0.5
 cfg["waits"].update(busy_start_timeout_s=20, stable_polls=2, a_timeout_s=60, b_timeout_s=60)
-cfg["safety"].update(max_rounds=2)
+cfg["safety"].update(max_rounds=2, autostart_countdown_s=0, pause_on_user_activity=False)
 cfg["ocr"]["enabled"] = False
 cfg["paths"].update(log=f"{LOGS}/relay.log", rounds=f"{LOGS}/rounds", state=f"{LOGS}/state.json")
 json.dump(cfg, open(f"{LOGS}/config.json", "w"), indent=1)
@@ -34,6 +34,8 @@ prof("default_fake", source, target, "two_way", must="Step")
 prof("onewaygen", chat, target, "one_way")
 prof("twowaygen", chat, target, "two_way")
 prof("guardprof", chat, target, "one_way", must="^NEVERMATCH$")
+amb = copy.deepcopy(chat); amb["window"]["title_regex"] = ["^RelayFake-(Source|Chat)$"]
+prof("ambiguous", amb, target, "one_way")
 
 ps = subprocess.Popen(["powershell", "-STA", "-NoProfile", "-File", "selftest/fake_apps.ps1"])
 time.sleep(7)
@@ -85,7 +87,9 @@ try:
     check("guard HALT and nothing pasted", "HALT" in out and read("target_received.txt") == n0)
     reset_state()
     print("--- 6) one-way generic (text-stable source -> last-button target)")
+    uia.clip_set("CPR-SELFTEST-CLIPBOARD", private=False)
     out = relay("onewaygen", "--live", "--max-rounds", "1"); print(out[-900:])
+    check("your clipboard is put back after the transfer", uia.clip_get() == "CPR-SELFTEST-CLIPBOARD")
     check("target received the generic chat text", "first message from the generic chat window" in read("target_received.txt"))
     check("one-way never pasted into the source", read("chat_received.txt") == "")
     check("one-way ended on max_rounds", "max_rounds (1) reached" in out)
@@ -96,6 +100,35 @@ try:
     check("generic chat received a target report", "Final report" in ch)
     check("target received the chat's echo reply on round 2", "Echo reply" in cx)
     check("two-way generic ended on max_rounds", "max_rounds (2) reached" in out)
+    print("--- 8) two windows match one side: Live refuses instead of guessing")
+    n0 = read("target_received.txt")
+    out = relay("ambiguous", "--live", "--max-rounds", "1"); print(out[-500:])
+    check("ambiguous match HALTs and nothing is pasted", "windows match" in out and "HALT" in out and read("target_received.txt") == n0)
+    print("--- 9) Step mode in-process: the prompt names the target window and previews the text; pause never confirms")
+    reset_state(); time.sleep(8)
+    import relay as R
+    rcfg = R.load_cfg(f"{LOGS}/config.json", 1, profile=f"{LOGS}/onewaygen.json", home=HERE)
+    lg = logging.getLogger("selftest-step"); lg.addHandler(logging.StreamHandler(sys.stdout)); lg.setLevel(logging.INFO)
+    evp, evs, evc = threading.Event(), threading.Event(), threading.Event()
+    rr = R.Relay(rcfg, "step", lg, evp, evs, False, ev_confirm=evc)
+    prompts, paused_ok = [], []
+    def answer():
+        while not evs.is_set():
+            aw = rr.awaiting
+            if aw and (not prompts or prompts[-1] is not aw):
+                prompts.append(aw); evp.set(); time.sleep(0.6); paused_ok.append(rr.awaiting is aw); evc.set()
+            time.sleep(0.1)
+    th = threading.Thread(target=answer, daemon=True); th.start()
+    n0 = read("target_received.txt")
+    reason = R.run_session(rr, "a"); evs.set(); th.join(2)
+    check("step run finished one round", reason is None and rr.completed_rounds == 1)
+    check("two prompts (paste, then Enter)", [p["action"] for p in prompts] == ["paste", "send"])
+    check("prompt shows the target window title", all(p["title"] == "RelayFake-Target" for p in prompts))
+    check("pause key did not confirm", all(paused_ok))
+    got = read("target_received.txt")[len(n0):]
+    check("target received the text after confirmation", bool(got.strip()))
+    norm = lambda t: " ".join(t.replace("\u23ce", " ").replace("\u2026", " ").split())
+    check("prompt previews the text that was then pasted", bool(prompts) and len(prompts[0]["preview"]) > 10 and norm(prompts[0]["preview"])[:30] in norm(got))
 finally:
     open(f"{LOGS}/quit.flag", "w").close(); time.sleep(1.5); ps.kill()
 print("ALL PASS" if ok else "SOME FAILED"); sys.exit(0 if ok else 1)

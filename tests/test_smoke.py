@@ -2,7 +2,7 @@
 
 Run:  python tests/test_smoke.py
 The live end-to-end test against fake windows is selftest.py (needs an interactive desktop)."""
-import copy, json, os, sys, tempfile
+import copy, json, os, re, sys, tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,7 +30,7 @@ def raises(fn, exc):
 
 
 # ---- every module imports (catches syntax errors, missing dependencies and packaging mistakes)
-for mod in ("detect", "uia", "profiles", "relay", "gui"):
+for mod in ("version", "guards", "messages", "hotkeys", "detect", "uia", "profiles", "relay", "theme", "hud", "dialogs", "gui"):
     try:
         __import__(mod)
         check(f"import {mod}", True)
@@ -39,6 +39,9 @@ for mod in ("detect", "uia", "profiles", "relay", "gui"):
 
 # ---- shipped profile
 shipped = json.load(open(os.path.join(ROOT, "profiles", "default_two_way.json"), encoding="utf-8"))
+import version as _v
+_cl = re.search(r"^## \[(\d+\.\d+\.\d+)\]", open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read(), re.M)
+check("version.py matches the first numbered CHANGELOG heading", _cl and _cl.group(1) == _v.__version__)
 check("shipped profile validates", profiles.validate(profiles.normalize(shipped)) == [])
 check("shipped profile matches the built-in default", profiles.normalize(shipped) == profiles.normalize(profiles.DEFAULT_PROFILE))
 check("shipped example uses placeholder titles", all("App" in rx for r in ("a", "b") for rx in shipped[r]["window"]["title_regex"]))
@@ -53,10 +56,16 @@ check("rejects an unknown busy method", bool(mutated(lambda p: p["b"]["busy"].up
 check("rejects a bad title regex", bool(mutated(lambda p: p["a"]["window"].update(title_regex=["("]))))
 check("rejects a bad must_match regex", bool(mutated(lambda p: p["a_to_b"].update(must_match="["))))
 check("accepts a one-way profile", mutated(lambda p: p.update(direction="one_way")) == [])
+check("rejects a side with no window chosen", bool(mutated(lambda p: p["a"]["window"].update(title_regex=[]))))
+check("rejects a match-everything title pattern", bool(mutated(lambda p: p["b"]["window"].update(title_regex=[".*"], require_exe_contains=""))))
+check("rejects an empty / anchor-only title pattern", bool(mutated(lambda p: p["a"]["window"].update(title_regex=["^"], require_exe_contains=""))))
+check("allows a broad pattern when a program filter is set", mutated(lambda p: p["b"]["window"].update(title_regex=[".*"], require_exe_contains="app.exe")) == [])
+check("the default endpoint has no window pattern", profiles.EP_DEFAULTS["window"]["title_regex"] == [])
 
 # ---- normalisation fills defaults and keeps a single regex string usable
 minimal = profiles.normalize({"name": "Mini", "a": {"window": {"title_regex": "^X$"}}})
 check("normalize fills defaults", minimal["b"]["copy"]["mode"] == "last_text" and minimal["id"] == "mini")
+check("an incomplete profile is reported, not silently matched to any window", bool(profiles.validate(minimal)))
 check("normalize wraps a string regex in a list", minimal["a"]["window"]["title_regex"] == ["^X$"])
 
 # ---- load / save / preferred profile in a throw-away home
@@ -69,17 +78,143 @@ with tempfile.TemporaryDirectory() as home:
     check("a local my_relay profile is preferred", profiles.preferred_id(home) == profiles.LOCAL_ID)
     check("saved profile loads back", profiles.load(home, profiles.LOCAL_ID)["name"] == "Mine")
     check("missing profile raises", raises(lambda: profiles.load(home, "does_not_exist"), FileNotFoundError))
+    # tested is computed: a Step round marks it, changing a window pattern clears it, the flag can't be hand-set
+    ex = copy.deepcopy(profiles.DEFAULT_PROFILE); ex.update(id="t1", tested=True); profiles.save(home, ex)
+    check("a hand-set tested flag is ignored", profiles.load(home, "t1")["tested"] is False)
+    profiles.mark_tested(home, "t1", 2)
+    check("a Step round marks the profile tested", profiles.is_tested(profiles.load(home, "t1")))
+    t1 = profiles.load(home, "t1"); t1["b"]["window"]["title_regex"] = ["^Other App$"]; profiles.save(home, t1)
+    check("changing the target window clears tested", not profiles.is_tested(profiles.load(home, "t1")))
+    dup = profiles.duplicate(home, "t1", "Copy of t1")
+    check("duplicate makes a new untested profile", dup != "t1" and not profiles.is_tested(profiles.load(home, dup)))
+    moved = profiles.delete(home, dup)
+    check("delete keeps a recoverable copy", os.path.exists(moved) and dup not in profiles.list_profiles(home))
+    check("the example profile can't be deleted", raises(lambda: profiles.delete(home, profiles.DEFAULT_ID), ValueError))
 
 # ---- the shipped config.json works with the shipped profile
 import relay  # noqa: E402
 cfg = relay.load_cfg(os.path.join(ROOT, "config.json"), profile=copy.deepcopy(shipped))
 check("config.json + profile compile", cfg["two_way"] is True and set(cfg["ep"]) == {"a", "b"})
 check("dry-run safety defaults", cfg["safety"]["max_rounds"] >= 1 and cfg["safety"]["max_chars"] > 0)
-check("hotkeys are F8 / F9", cfg["hotkeys"] == {"start_pause": "F8", "stop": "F9"})
+import hotkeys  # noqa: E402
+keys = hotkeys.keys_from_cfg(cfg)
+check("hotkeys: stop F9, pause F8, confirm F7, start off", keys == {"stop": "F9", "pause": "F8", "confirm": "F7", "start": ""})
+check("pause and confirm are different keys", keys["pause"] != keys["confirm"])
+check("old config layout still works", hotkeys.keys_from_cfg({"hotkeys": {"start_pause": "F6", "stop": "F10"}})["pause"] == "F6")
+check("hotkey parse F9", hotkeys.parse("F9") == (0, 0x78))
+check("hotkey parse Ctrl+Alt+S", hotkeys.parse("ctrl+alt+s") == (0x3, ord("S")))
+check("hotkey parse rejects a bare letter", raises(lambda: hotkeys.parse("s"), ValueError))
+check("hotkey parse rejects junk", raises(lambda: hotkeys.parse("Ctrl+Banana"), ValueError))
+check("hotkey label", hotkeys.label("ctrl+shift+f9") == "Ctrl+Shift+F9" and hotkeys.label("") == "off")
+check("config has privacy and safety defaults", cfg["privacy"]["restore_clipboard"] and cfg["safety"]["sensitive_guard"])
 
 # ---- guards that need no windows
-import uia  # noqa: E402
+import uia, guards, messages  # noqa: E402
 check("whitespace is normalised for paste verification", uia._norm("a \n  b\t c") == "a b c")
+check("secret: password assignment", guards.sensitive_findings("password: hunter2abc") != [])
+check("secret: private key block", guards.sensitive_findings("-----BEGIN RSA PRIVATE KEY-----") != [])
+check("secret: card number (Luhn)", guards.sensitive_findings("card 4111 1111 1111 1111") != [])
+check("secret: ordinary text passes", guards.sensitive_findings("Step 1A - please review the plan and reply with notes.") == [])
+check("preview collapses lines and cuts", guards.preview("a\nb" + "x" * 400, 20).startswith("a \u23ce b") and guards.preview("x" * 400, 20).endswith("\u2026"))
+check("wildcard detection", guards.is_wildcard(".*") and guards.is_wildcard("") and not guards.is_wildcard("^Target App$"))
+JARGON = ("composer", "uia", "setvalue", "foreground", "edit)", "exception", "traceback")
+bad = [k for k in messages.TEXT if any(j in (messages.TEXT[k][0] + messages.TEXT[k][1]).lower() for j in JARGON)]
+check("halt messages use plain language", bad == [])
+ex_ = messages.explain("paste_unverified", "x", {"a": "Writer", "b": "Reviewer"}, {"src": "a", "dest": "b", "copied": True, "pasted": "maybe"})
+check("halt report says what was and wasn't done", any("Writer" in d for d in ex_["did"]) and any("couldn't confirm" in d for d in ex_["did"]) and "Didn't press Enter" in ex_["did"][2])
+check("every halt code has a message", all(c_ in messages.TEXT for c_ in ("user_stop", "ambiguous", "target_changed", "sensitive", "same_text", "not_found")))
+
+# ---- the engine without real windows: ambiguity, pinning, Step confirm / skip, pause never confirms
+import threading, time  # noqa: E402
+import detect  # noqa: E402
+import logging  # noqa: E402
+log = logging.getLogger("smoke"); log.addHandler(logging.NullHandler())
+with tempfile.TemporaryDirectory() as tmp:
+    c2 = copy.deepcopy(cfg); c2["paths"]["state"] = os.path.join(tmp, "state.json"); c2["paths"]["rounds"] = os.path.join(tmp, "rounds")
+    two = [dict(hwnd=1, title="Target App", exe="app.exe", area=10), dict(hwnd=2, title="Target App", exe="app.exe", area=5)]
+    orig_fw, orig_wi = detect.find_windows, detect.window_info
+    detect.find_windows = lambda spec: list(two)
+    detect.window_info = lambda h: dict(alive=True, title="Something else", exe="app.exe", visible=True, minimised=False)
+    try:
+        r = relay.Relay(c2, "live", log, threading.Event(), threading.Event(), False)
+        try:
+            r.locate("b"); amb = None
+        except uia.Halt as e:
+            amb = e.code
+        check("live refuses when two windows match", amb == "ambiguous")
+        rd = relay.Relay(c2, "dry-run", log, threading.Event(), threading.Event(), False)
+        check("dry-run uses the biggest match and reports the count", rd.locate("b")["hwnd"] == 1 and rd.locate("b")["n"] == 2)
+        rp = relay.Relay(c2, "live", log, threading.Event(), threading.Event(), False, pins={"b": dict(hwnd=2, title="Target App", exe="app.exe")})
+        check("a confirmed window is used even when another matches", rp.locate("b")["hwnd"] == 2)
+        two.pop(1)
+        try:
+            rp.locate("b"); ch = None
+        except uia.Halt as e:
+            ch = e.code
+        check("halts when the confirmed window changes", ch == "target_changed")
+    finally:
+        detect.find_windows, detect.window_info = orig_fw, orig_wi
+    # Step confirm
+    evp, evs, evc, evk = threading.Event(), threading.Event(), threading.Event(), threading.Event()
+    rs = relay.Relay(c2, "step", log, evp, evs, False, ev_confirm=evc, ev_skip=evk)
+    rs.progress = dict(dest="b", dest_title="Target App", chars=12, preview="hello there")
+    seen = {}
+    def answer(ev, delay=0.4):
+        time.sleep(delay); seen["aw"] = dict(rs.awaiting or {}); evp.set(); time.sleep(0.4); seen["still"] = rs.awaiting is not None; ev.set()
+    threading.Thread(target=answer, args=(evc,), daemon=True).start()
+    rs.confirm("paste", composer="Message")
+    check("Step prompt shows target title and text preview", seen["aw"].get("title") == "Target App" and seen["aw"].get("preview") == "hello there")
+    check("pause does not confirm a Step prompt", seen["still"] is True)
+    threading.Thread(target=answer, args=(evk,), daemon=True).start()
+    check("Skip at the paste prompt raises Skip", raises(lambda: rs.confirm("paste"), uia.Skip))
+    threading.Thread(target=answer, args=(evs,), daemon=True).start()
+    try:
+        rs.confirm("send"); code = None
+    except uia.Halt as e:
+        code = e.code
+    check("Stop at the prompt halts as stopped-by-you", code == "user_stop")
+    # text checks
+    rv = relay.Relay(c2, "live", log, threading.Event(), threading.Event(), False)
+    v = {x["code"]: x["ok"] for x in rv.verdicts("b", "api_key = abcdef123456")}
+    check("the secrets check flags a key", v.get("sensitive") is False)
+    try:
+        rv.check_text("a", "b", "api_key = abcdef123456"); hc = None
+    except uia.Halt as e:
+        hc = e
+    check("check_text halts with an allow-once hash", hc is not None and hc.code == "sensitive" and hc.extra.get("hash"))
+    rv2 = relay.Relay(c2, "live", log, threading.Event(), threading.Event(), False, allow_once={hc.extra["hash"]})
+    check("allow once lets that exact text through", rv2.check_text("a", "b", "api_key = abcdef123456")[0] == hc.extra["hash"])
+
+# ---- GUI (offscreen): every button is keyboard reachable and named; the run bar never takes focus
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtWidgets import QApplication, QAbstractButton  # noqa: E402
+import argparse, shutil  # noqa: E402
+import gui, theme  # noqa: E402
+app = QApplication.instance() or QApplication([])
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
+    for f in ("config.json",):
+        shutil.copy(os.path.join(ROOT, f), home)
+    shutil.copytree(os.path.join(ROOT, "profiles"), os.path.join(home, "profiles"), ignore=shutil.ignore_patterns("my_*.json"))
+    cj = json.load(open(os.path.join(home, "config.json"))); cj["paths"] = {k: os.path.join(home, v) for k, v in cj["paths"].items() if k != "_note"}
+    cj["ui"]["first_run_done"] = True; json.dump(cj, open(os.path.join(home, "config.json"), "w"))
+    args = argparse.Namespace(config=os.path.join(home, "config.json"), profile=profiles.DEFAULT_ID, profile_explicit=True, start_at="a",
+                              max_rounds=None, autostart=False, seconds=0, screenshot=None)
+    theme.HOME[0] = ROOT
+    w = gui.Window(args, "dry-run", home)
+    btns = [b for b in w.findChildren(QAbstractButton) if b.isVisibleTo(w) or True]
+    check("all buttons take keyboard focus", all(b.focusPolicy() & Qt.TabFocus for b in btns if not isinstance(b, type(None))))
+    check("all buttons have an accessible name", all((b.accessibleName() or b.text()).strip() for b in btns))
+    check("window title has the product name", w.windowTitle().startswith("CPR"))
+    check("minimum size fits small screens", w.minimumWidth() <= 800 and w.minimumHeight() <= 600)
+    check("run bar never takes focus", bool(w.hud.windowFlags() & Qt.WindowDoesNotAcceptFocus) and all(b.focusPolicy() == Qt.NoFocus for b in w.hud.findChildren(QAbstractButton)))
+    check("Start says what it starts", "Dry-run" in w.b_start.text())
+    w.set_mode("live"); check("Live start button is the danger style", w.b_start.kind == "danger" and "Live" in w.b_start.text())
+    w.fields["poll"].setValue(3.0); check("an edited setting is marked unsaved", w._dirty and "\u25cf" in w.tabs.tabText(1))
+    check("unsaved settings apply to the next Start", w.build_run_cfg()["poll_interval_s"] == 3.0)
+    w.hk.unregister_all(); w.hud.close(); w.close()
+    import logging  # noqa: E402
+    for h in list(logging.getLogger("relay").handlers):  # release relay.log so the temp folder can be removed on Windows
+        h.close(); logging.getLogger("relay").removeHandler(h)
 
 print("ALL PASS" if not failures else f"{len(failures)} FAILED")
 sys.exit(1 if failures else 0)

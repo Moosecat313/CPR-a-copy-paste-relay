@@ -1,7 +1,7 @@
 ﻿# Three fake windows (source, target, and a generic chat) used to test the relay without touching real apps.
 # Controls are added in the same order the UIA tree should list them (top to bottom).
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$dir = "D:\CopyPasteRelay\logs_selftest"
+$dir = Join-Path (Split-Path -Parent $PSScriptRoot) "logs_selftest"
 New-Item -ItemType Directory -Force $dir | Out-Null
 function New-Ctl($form, $type, $name, $text, $x, $y, $w, $h) {
   $c = New-Object $type; $c.Text = $text; $c.AccessibleName = $name; $c.Location = New-Object Drawing.Point($x,$y); $c.Size = New-Object Drawing.Size($w,$h)
