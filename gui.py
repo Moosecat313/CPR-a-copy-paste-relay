@@ -1206,7 +1206,7 @@ def dev_aids(win, args, home):
             p = picker.pick(root, [root, win.hud], lambda hit: None, hit_test=lambda x, y: detect.window_at(x, y, own_pid=own))
 
             def grab():
-                m = px(90); area = (max(r[0] - m, 0), max(r[1] - m, 0), r[2] + m, r[3] + m)
+                m = px(10); area = (max(r[0] - m, 0), max(r[1] - m, 0), r[2] + m, r[3] + m)
                 detect.capture_screen(area).to_png(args.screenshot.replace(".png", "_hover.png"))
                 hit = p.hit; p.finish(None)
                 if hit:
