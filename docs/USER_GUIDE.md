@@ -268,3 +268,14 @@ Treat these files as private. More in [PRIVACY.md](PRIVACY.md).
 
 ## Responsible use
 CPR sends keystrokes and text on your behalf. Use it only with your own apps and accounts, watch the first Live runs with *Ask me before each paste* on, start with *Max rounds* 1, and respect each app's terms of service and usage limits; some services forbid automation. Read [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) and the [disclaimer](../README.md#disclaimer).
+
+
+## Additional v0.7.0 interface examples
+
+These current examples use the shipped example profile and show no real conversation or private path.
+
+| Windows high contrast | Settings | Profile editor |
+|---|---|---|
+| ![Windows high contrast](screenshots/relay_high_contrast.png) | ![Settings cards](screenshots/settings.png) | ![Profile editor](screenshots/profile_editor.png) |
+
+The generated icon-size comparison is retained in the [historical snapshot](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/docs/screenshots/lw_icons.png); regenerate it using `tools/icon_sheet.py` when needed.
