@@ -13,7 +13,7 @@ Watches one window, copies its finished output, pastes it into another window, a
 </p>
 
 <p align="center">
-  <a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.6.0">Download v0.6.0</a> (0.7.0 is not released yet) ·
+  <a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.7.0">Download v0.7.0</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#security">Security</a> ·
   <a href="#how-to-use">How to use</a> ·
@@ -74,7 +74,7 @@ before any Live run it shows a **Target check**: exactly which two windows will 
   | Light grey | `#A3A3A3` | 163 | secondary text, borders |
   | Yellow | `#FFD60A` | 203 | focus ring, selected choice, warnings (with ⚠), the waiting prompt |
   | White | `#FFFFFF` | 255 | text, the main button, the logo |
-- **Small:** one exe of about 16 MB (0.6 was about 106 MB). No Qt, OpenCV or NumPy: the window is tkinter (part of Python) and the screen capture and button check are plain Python with Windows calls.
+- **Small:** one exe of about 16 MB (0.6 was about 106 MB). No large GUI toolkit or image libraries: the window is tkinter (part of Python) and the screen capture and button check are plain Python with Windows calls.
 - **Local only:** no network calls, no telemetry, no account. See [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Architecture
@@ -121,13 +121,13 @@ The code is split so that the decisions are separate from the Windows plumbing:
 | `hotkeys.py` | Global hotkeys with checked registration and status (`RegisterHotKey`). |
 | `guards.py`, `messages.py` | Text checks (secrets, previews, match-everything patterns) and the plain-language halt explanations. |
 | `uia.py` | UI Automation element snapshots and lookups (composer, Copy buttons, last text, Stop button, banner), clipboard helpers, foreground handling, paste and Enter with verification. |
-| `detect.py` | Window listing and matching, the window under a point, `PrintWindow` capture, blue send/stop button detection and glyph test, template match (plain Python, no OpenCV / NumPy), Windows OCR for the banner strip. |
+| `detect.py` | Window listing and matching, the window under a point, `PrintWindow` capture, blue send/stop button detection and glyph test, template match (plain Python), Windows OCR for the banner strip. |
 | `pngio.py` | A small PNG reader and writer (reference images, the logo, screenshots). |
 | `profiles.py` | Profile defaults, normalisation, validation, load / save, and compiling a profile into the run configuration. |
 | `version.py` | App name and version (shown in About and `--version`). |
 | `capture_refs.py`, `uia_probe.py` | Helpers: save reference crops of the send button; dump the UI tree of a profile's windows (read-only). |
 | `selftest.py`, `selftest/` | End-to-end test against fake windows (never a real app). |
-| `assets/`, `tools/` | The one-colour logo `logo_mono.png` (made from the original artwork `relay_logo.jpg` by `tools/make_logo_mono.py`), the black and white icons `relay_icon.ico`, `icon_<n>.png` and `logo_small_<n>.png` (made by `tools/make_icons.py`; `tools/icon_sheet.py` draws them in colour, greyscale and 1-bit), and `tokens.json`. The tools need Pillow; CPR doesn't. |
+| `assets/`, `tools/` | The one-colour logo `logo_mono.png` (made from the original artwork `relay_logo.jpg` by `tools/make_logo_mono.py`), the black and white icons `relay_icon.ico`, `icon_<n>.png` and `logo_small_<n>.png` (made by `tools/make_icons.py`; `tools/icon_sheet.py` draws them in colour, greyscale and 1-bit), and `tokens.json`. The tools need an extra imaging package (see `requirements.txt`); CPR doesn't. |
 
 More detail, the loop phases and the thread model are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -189,12 +189,12 @@ The screenshots are from v0.7.0 at 100 % scaling. They show only CPR windows wit
 - Two apps whose message box and reply are visible to Windows UI Automation (most desktop and browser apps are; some custom-drawn apps are not)
 
 ## Install
-1. Download **CopyPasteRelay-0.6.0.zip** from the [v0.6.0 release](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.6.0).
+1. Download **CopyPasteRelay-0.7.0.zip** from the [v0.7.0 release](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.7.0).
 2. Verify the download (optional but recommended). In PowerShell:
    ```powershell
-   Get-FileHash .\CopyPasteRelay-0.6.0.zip -Algorithm SHA256
+   Get-FileHash .\CopyPasteRelay-0.7.0.zip -Algorithm SHA256
    ```
-   It must match the SHA-256 listed for that file in the [release notes](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.6.0).
+   It must match the SHA-256 listed for that file in the [release notes](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.7.0).
 3. Unzip anywhere, for example `C:\Tools\CopyPasteRelay`, and keep `config.json`, `profiles\`, `refs\` and `docs\` next to `CopyPasteRelay.exe`. **Help** opens the guides in `docs\`, or the online guide when they are missing.
 4. Run `CopyPasteRelay.exe`. It opens in **Dry-run**. Pick or edit a profile, press **Start**, and read what it reports.
 

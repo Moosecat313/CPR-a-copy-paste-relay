@@ -4,9 +4,9 @@ All notable changes to CPR — Copy-Paste Relay are documented here. Only the la
 
 ## [Unreleased]
 
-## [0.7.0] - not yet released
+## [0.7.0] - 2026-12-04
 
-A smaller, simpler CPR. The app is now high contrast only, the window is drawn with tkinter (part of Python) instead of Qt, and image detection is plain Python, so the exe is much smaller. Step mode is merged into Live, and CPR can now wait for you when an app needs a click.
+A smaller, simpler CPR. The app is now high contrast only, the window is drawn with tkinter (part of Python) instead of a large third-party GUI toolkit, and image detection is plain Python, so the exe is much smaller. Step mode is merged into Live, and CPR can now wait for you when an app needs a click.
 
 ### Added
 - **Pick with mouse.** Next to each window (Source A and Target B) in the main view, the profile editor and the setup guide. CPR hides itself and shows a crosshair. The window under the pointer gets a yellow outline and a tooltip with its title and program. Click to choose it; Esc or a right-click cancels. The pick saves the exact title and the program name, never a match-everything pattern, then shows how many windows match ("✓ Matches 1 window"). Choose from list… does the same with the keyboard; the mouse picker is optional.
@@ -33,12 +33,12 @@ A smaller, simpler CPR. The app is now high contrast only, the window is drawn w
 - **New icons in the palette:** the exe, window, taskbar and Desktop shortcut icon is white on a black disc, with no gradient or gold, in 16, 20, 24, 32, 40, 48, 64 and 256 px. Up to 64 px it is a simplified, pixel-aligned design (ring, compass points, clipboard and page) so it stays crisp; every size reads the same in colour, greyscale and 1-bit monochrome. The header and run bar logos use the same small design in the text colour.
 - **New look in tkinter / ttk:** flat buttons with a 2 px yellow focus ring, 1 px card borders, 4 / 8 px spacing, segmented selectors, On / Off switches, Unicode symbols and the system font with a type scale. Minimum window 640 × 480.
 - **Modes:** *Dry-run* (safe preview) and *Live* (the main Start). `--step` still works: it means `--live --ask`. A profile is marked tested after a Live round with Ask me before each paste on.
-- **Smaller exe:** about 16 MB instead of about 106 MB. Qt (PySide6), OpenCV, NumPy and Pillow are no longer used. Screen capture, the round-button check, the template match and the PNG files are done in plain Python with ctypes. The detection gives the same results as before on the test images.
+- **Smaller exe:** about 16 MB instead of about 106 MB. The large GUI toolkit and the image libraries are no longer used. Screen capture, the round-button check, the template match and the PNG files are done in plain Python with ctypes. The detection gives the same results as before on the test images.
 
 ### Removed
 - The Light / Dark / System theme choice, Mica and rounded corners, and the themed logo variants and their files (`logo_dark.png`, `logo_light.png`, `relay_logo_header.png`; `ui.theme` and `ui.mica` in `config.json` are ignored).
 - The tray icon (tkinter has none). When CPR stops with a problem or waits for you, its taskbar button flashes instead.
-- Screen-reader announcements and accessible names on CPR's own drawn controls are reduced: tkinter doesn't expose them to screen readers the way Qt did. Every control still has visible text and works from the keyboard.
+- Screen-reader announcements and accessible names on CPR's own drawn controls are reduced: tkinter doesn't expose them to screen readers the way the old toolkit did. Every control still has visible text and works from the keyboard.
 
 ## [0.6.0] - 2026-11-28
 
@@ -199,7 +199,7 @@ A usability and safety release, based on a full UX review. The headline: CPR now
 ### Added
 - PyInstaller one-file, windowed `CopyPasteRelay.exe` (theme assets bundled; `config.json` is still read from the project folder).
 - Desktop shortcuts for Live (`--live --autostart --max-rounds 10`) and Step (`--step --autostart --max-rounds 1`).
-- PySide6 GUI: Relay / Settings / Log tabs, live status panels, loop tracker, F8 / F9, Start / Pause / Confirm / Stop.
+- GUI: Relay / Settings / Log tabs, live status panels, loop tracker, F8 / F9, Start / Pause / Confirm / Stop.
 
 ### Changed
 - `--cli` keeps the previous console mode; the windowed exe attaches a console when `--cli` is used.
@@ -220,8 +220,8 @@ A usability and safety release, based on a full UX review. The headline: CPR now
 - Windows OCR on the banner strip above the button.
 - Config file, F8 / F9 hotkeys and a timestamped log at `logs/relay.log`.
 
-[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.6.0...HEAD
-[0.7.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.6.0...HEAD
-[0.6.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.6.0
+[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.7.0
+[0.6.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/667da4edd19f03fe7fdce8501835901243a091d5
 [0.5.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/a96179725f14ed618132c9afd15b04d5a7802cc2...3befbcf31df06723afa735acb595b4f7f3301c37
 [0.4.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/a96179725f14ed618132c9afd15b04d5a7802cc2

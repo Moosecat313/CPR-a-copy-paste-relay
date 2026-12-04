@@ -6,8 +6,6 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
-      pyside:
-        patterns: ["PySide6*", "shiboken6"]
       winrt:
         patterns: ["winrt-*"]
       build:

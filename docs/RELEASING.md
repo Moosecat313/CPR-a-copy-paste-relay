@@ -4,7 +4,7 @@
 2. Update the download links in `README.md` (the release tag and the `CopyPasteRelay-x.y.z.zip` name), the supported version in `SECURITY.md`, and the screenshots in `docs\screenshots\` if the look changed (CPR windows and example windows only).
 3. Push to `main` and wait for **CI** and **CodeQL** to pass.
 4. Download the `CopyPasteRelay-win-x64` artifact from the CI run. It contains:
-   - `CopyPasteRelay-<version>.zip` – the exe plus `config.json`, `profiles\default_two_way.json`, `refs\*.png` and `README.md`,
+   - `CopyPasteRelay-<version>.zip` – the exe plus `config.json`, `profiles\default_two_way.json`, `refs\*.png`, `README.md`, `CHANGELOG.md` and the guides in `docs\`,
    - `CopyPasteRelay.exe` – the same exe on its own,
    - `SHA256SUMS.txt`.
 
@@ -25,7 +25,7 @@ One-line summary of the release.
 ### Downloads
 | File | Contents |
 |---|---|
-| `CopyPasteRelay-X.Y.Z.zip` | Windows x64: the exe with `config.json`, example profile and `refs\` (unzip, then run the exe) |
+| `CopyPasteRelay-X.Y.Z.zip` | Windows x64: the exe with `config.json`, example profile, `refs\` and the guides in `docs\` (unzip, then run the exe) |
 | `CopyPasteRelay.exe` | The exe alone (needs `config.json` next to it) |
 | `SHA256SUMS.txt` | SHA-256 of the files above |
 

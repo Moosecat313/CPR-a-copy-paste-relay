@@ -91,9 +91,8 @@
     "first_run_done": false,
     "text_scale": 1.0,
     "show_advanced": false,
-    "theme": "system",
     "reduce_motion": false,
-    "_theme_note": "theme: system (follows Windows), light or dark. High contrast is used automatically when it is on in Windows. reduce_motion turns off CPR's short animations."
+    "_note": "reduce_motion turns off CPR's short animations. CPR is always high contrast; when high contrast is on in Windows it uses the Windows colours."
   },
   "_note": "Windows, composer/copy/busy rules and the A->B / B->A guards live in profiles\\*.json (example: default_two_way.json)."
 }
