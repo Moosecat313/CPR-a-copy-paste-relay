@@ -1202,13 +1202,18 @@ def dev_aids(win, args, home):
             if not hits: win.log.warning("demo: no window titled %r", title); return
             r = detect.window_rect(hits[0]["hwnd"]); cx, cy = (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
             ctypes.windll.user32.SetCursorPos(cx, cy)
+            # a plain backdrop (CPR's own window, so the picker ignores it) right under the picked window, so nothing
+            # else on the screen ends up in the shot
+            m = px(24); bd = tk.Toplevel(root); bd.overrideredirect(True); bd.configure(bg=C["bg"])
+            bd.geometry(f"{r[2] - r[0] + 2 * m}x{r[3] - r[1] + 2 * m}+{r[0] - m}+{r[1] - m}"); bd.update_idletasks()
+            u32 = ctypes.windll.user32; u32.SetWindowPos(u32.GetAncestor(bd.winfo_id(), 2), hits[0]["hwnd"], 0, 0, 0, 0, 0x13)
             own = os.getpid()
             p = picker.pick(root, [root, win.hud], lambda hit: None, hit_test=lambda x, y: detect.window_at(x, y, own_pid=own))
 
             def grab():
-                m = px(10); area = (max(r[0] - m, 0), max(r[1] - m, 0), r[2] + m, r[3] + m)
+                area = (max(r[0] - m, 0), max(r[1] - m, 0), r[2] + m, r[3] + m)
                 detect.capture_screen(area).to_png(args.screenshot.replace(".png", "_hover.png"))
-                hit = p.hit; p.finish(None)
+                hit = p.hit; p.finish(None); bd.destroy()
                 if hit:
                     spec = picker.spec_for(hit); panel = win.p_a if role == "a" else win.p_b
                     panel.set_match(*picker.match_text(spec, detect.find_windows(spec)))
