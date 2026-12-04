@@ -24,9 +24,9 @@ binaries, hiddenimports = [], [
     "winrt.windows.foundation", "winrt.windows.foundation.collections",
 ]
 for pkg in ("winrt", "comtypes"):
-    d, b, h = collect_all(pkg)
+    d, b, h = collect_all(pkg, filter_submodules=lambda m: ".test" not in m)
     datas += d; binaries += b; hiddenimports += h
-hiddenimports += collect_submodules("pywinauto")
+hiddenimports += collect_submodules("pywinauto", filter=lambda m: not m.startswith("pywinauto.linux"))
 
 a = Analysis(
     ["relay.py"],
@@ -35,7 +35,7 @@ a = Analysis(
     hookspath=WINRT_HOOKS,
     hooksconfig={}, runtime_hooks=[],
     excludes=["PySide6", "shiboken6", "PyQt5", "PyQt6", "cv2", "numpy", "PIL", "matplotlib", "scipy", "pandas",
-              "IPython", "jupyter", "pytest", "lib2to3", "pydoc_data", "tkinter.test", "idlelib", "turtledemo", "turtle"],
+              "IPython", "jupyter", "pytest", "comtypes.test", "lib2to3", "pydoc_data", "tkinter.test", "idlelib", "turtledemo", "turtle"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
