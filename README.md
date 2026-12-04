@@ -9,7 +9,7 @@
 
 CPR watches two selected Windows applications, reads a completed reply, and transfers text to the other application's message box. A two-way profile can relay the reply back. It uses Windows UI Automation with optional pixel and OCR checks, not an AI model or a service-specific API. It is intended for authorized, user-controlled workflows.
 
-**Current release — v0.8.0 (December 4, 2026): Effortless connections.** Pick two windows, preview the connection, start the relay. Published Windows x64 executable: 19,137,675 bytes; packaged zip: 19,285,122 bytes (SHA-256 in SHA256SUMS.txt on the release page). v0.7.0 was 19,081,907 bytes; builds before 0.7 were about 106 MB. Python 3.12, tkinter, no new dependencies. These are release and repository observations, not an independent Windows runtime certification.
+**Current release — v0.8.0 (December 4, 2026): Effortless connections.** Pick two windows, preview the connection, start the relay. Windows x64 executable of about 19.1 MB; exact sizes and SHA-256 are in SHA256SUMS.txt on the release page. v0.7.0 was 19,081,907 bytes; builds before 0.7 were about 106 MB. Python 3.12, tkinter, no new dependencies. These are release and repository observations, not an independent Windows runtime certification.
 
 <p align="center"><img src="docs/screenshots/home.png" alt="CPR home screen: App A, the direction arrows, App B and the next step" width="540"></p>
 
