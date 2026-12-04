@@ -2,7 +2,7 @@
 Run while a window is idle:   python capture_refs.py idle [profile]
 Run while it is generating:   python capture_refs.py busy [profile]   (state must really be busy)
 Saved to each endpoint's pixel.idle_ref / pixel.busy_ref path from the profile (default: my_relay if present, else default_two_way)."""
-import json, os, sys, cv2
+import json, os, sys
 import detect, profiles
 
 label = sys.argv[1] if len(sys.argv) > 1 else "idle"
@@ -22,5 +22,5 @@ for role in ("a", "b"):
     if not btn:
         print(name, "button not found"); continue
     m = int(btn["r"] * 0.7)  # inner glyph only, so a stop square scores low
-    cv2.imwrite(os.path.join(home, path), img[btn["cy"] - m:btn["cy"] + m, btn["cx"] - m:btn["cx"] + m])
+    img.crop(btn["cx"] - m, btn["cy"] - m, btn["cx"] + m, btn["cy"] + m).to_png(os.path.join(home, path))
     print(name, "saved", path, "glyph", detect.classify_glyph(btn, cfg["button"]))

@@ -1,7 +1,8 @@
 r"""CPR - Copy-Paste Relay. Relays between two windows described by a profile (A = source, B = target).
-Modes:  --dry-run (default, read-only) | --step (you confirm each paste and each Enter) | --live.
-Hotkeys (config.json "hotkeys"): stop (F9) and pause (F8) are registered only while a run is active; confirm (F7)
-only while a Step prompt is waiting. Uses UI Automation (pywinauto) to read/click, pixels as a cross-check.
+Modes:  --dry-run (default, read-only) | --live (copies and pastes by itself) | --live --ask (you confirm each paste
+and each Enter; --step is an alias for it). While a run waits for you (paused, or a hand-off), Continue goes on.
+Hotkeys (config.json "hotkeys"): stop (F9) and pause (F8) are registered only while a run is active; confirm /
+Continue (F7) only while a prompt or a hand-off is waiting, or the run is paused. Uses UI Automation (pywinauto) to read/click, pixels as a cross-check.
 Profiles in profiles\ describe the source and target windows. default_two_way.json is the shipped example; my_relay.json is used when present."""
 import argparse, ctypes, hashlib, json, logging, logging.handlers, os, re, sys, threading, time
 import detect, guards, hotkeys, profiles, uia
@@ -90,8 +91,13 @@ def prune_rounds(cfg, log=None):
 
 class Relay:
     def __init__(self, cfg, mode, log, ev_toggle, ev_stop, paused, ev_confirm=None, ev_skip=None, pins=None,
-                 hotkey_mgr=None, allow_once=None):
+                 hotkey_mgr=None, allow_once=None, ask=None, wait_for_me=None):
+        if mode == "step":                    # 0.6 name: Live with "Ask me before each paste" on
+            mode, ask = "live", True
         self.cfg, self.mode, self.log = cfg, mode, log
+        run = cfg.get("run", {})
+        self.ask = bool(run.get("ask_before_paste", False) if ask is None else ask)          # today's Step behaviour
+        self.wait_for_me = bool(cfg["profile"].get("wait_for_me", True) if wait_for_me is None else wait_for_me)
         self.ev_toggle, self.ev_stop, self.paused = ev_toggle, ev_stop, paused      # ev_toggle = pause / resume
         self.ev_confirm, self.ev_skip = ev_confirm or threading.Event(), ev_skip or threading.Event()
         self.u, self.w, self.s = cfg["uia"], cfg["waits"], cfg["safety"]
@@ -120,18 +126,65 @@ class Relay:
         raise Halt("stopped by you" + where, code="user_stop")
 
     def checkpoint(self):
+        """Stop / pause point. While paused you can use any window (CPR does nothing); Continue (the confirm key or the
+        run bar) or the pause key resumes."""
         if self.ev_stop.is_set():
             self._stopped()
         if self.ev_toggle.is_set():
             self.ev_toggle.clear()
             self.paused = not self.paused
-            self.log.info("%s", "PAUSED" if self.paused else "RESUMED")
-        while self.paused:
-            time.sleep(0.2)
-            if self.ev_stop.is_set():
-                self._stopped()
-            if self.ev_toggle.is_set():
-                self.ev_toggle.clear(); self.paused = False; self.log.info("RESUMED")
+            self.log.info("%s", "PAUSED - do what you need, then Continue" if self.paused else "RESUMED")
+        if not self.paused:
+            return
+        self.ev_confirm.clear(); reg = self._reg_continue()
+        try:
+            while self.paused:
+                time.sleep(0.2)
+                if self.ev_stop.is_set():
+                    self._stopped()
+                if self.ev_toggle.is_set() or self.ev_confirm.is_set():
+                    self.ev_toggle.clear(); self.ev_confirm.clear(); self.paused = False; self.log.info("RESUMED")
+        finally:
+            if reg: self.hk.unregister("confirm")
+
+    def _reg_continue(self):
+        """Register the confirm key (Continue) while CPR waits for you. True if it was registered here."""
+        key = hotkeys.keys_from_cfg(self.cfg)["confirm"]
+        if self.hk and key and self.mode != "dry-run":
+            self.hk.register("confirm", key, self.ev_confirm.set); return True
+        return False
+
+    def continue_key(self):
+        key = hotkeys.keys_from_cfg(self.cfg)["confirm"]
+        return key if (self.hk and key and self.hk.is_ready("confirm")) else ""
+
+    def hand_off(self, role, kind, why, note="", skippable=True):
+        """Hand the run over to you: CPR waits (it clicks and types nothing) until you press Continue, Skip or Stop.
+        kind: 'step' (a hand-off step in the profile) or 'timeout' (no done signal in time). Returns 'continue' or 'skip'.
+        The run bar shows: Waiting for you: do the action in <window>, then press Continue."""
+        nm = self.nm(role)
+        try:
+            title = self.last_look.get(role, {}).get("title") or ""
+        except Exception:
+            title = ""
+        self.awaiting = dict(action="handoff", kind=kind, dest=nm, role=role, title=title, why=why, note=note, skippable=skippable)
+        self.ev_confirm.clear(); self.ev_skip.clear(); reg = self._reg_continue()
+        k = self.continue_key()
+        self.log.warning("WAITING FOR YOU: %s. Do the action in %s, then press Continue%s. Skip goes on without waiting; Stop stops.",
+                         why, nm, f" ({hotkeys.label(k)})" if k else "")
+        try:
+            while True:
+                if self.ev_stop.is_set():
+                    self._stopped(" while waiting for you")
+                if self.ev_confirm.is_set():
+                    self.log.info("CONTINUE pressed - CPR checks %s again", nm); return "continue"
+                if self.ev_skip.is_set() and skippable:
+                    self.log.info("SKIP pressed - going on without waiting for %s", nm); return "skip"
+                self.ev_toggle.clear()          # pause does nothing here (CPR is already waiting)
+                time.sleep(0.1)
+        finally:
+            self.awaiting = None; self.ev_confirm.clear(); self.ev_skip.clear()
+            if reg: self.hk.unregister("confirm")
 
     def sleep(self, s):
         end = time.time() + s
@@ -139,9 +192,10 @@ class Relay:
             self.checkpoint(); time.sleep(min(0.2, max(end - time.time(), 0)))
 
     def confirm(self, what, **info):
-        """Step mode: wait for Confirm (HUD button or the confirm key) / Skip / Stop. Pause never confirms.
-        `awaiting` (read by the HUD) says exactly what would happen: action, target window title, text preview."""
-        if self.mode != "step":
+        """Ask me before each paste (0.6 Step mode): wait for Confirm (run bar or the confirm key) / Skip / Stop.
+        Pause never confirms. `awaiting` (read by the run bar) says exactly what would happen: action, target window
+        title, text preview."""
+        if self.mode != "live" or not self.ask:
             return
         pr = self.progress
         dest = pr.get("dest", "b")
@@ -173,7 +227,7 @@ class Relay:
 
     def wait_user_idle(self):
         """Live mode: never type while you are using the keyboard or mouse; wait until you stop for 2 s."""
-        if self.mode != "live" or not self.s.get("pause_on_user_activity"):
+        if self.mode != "live" or self.ask or not self.s.get("pause_on_user_activity"):
             return
         told = False
         while uia.user_active(2.0):
@@ -281,8 +335,13 @@ class Relay:
             if streak >= stable:
                 return r
             if time.time() - t0 > timeout:
+                what = "finish" if want == "done" else "start working"
+                if self.wait_for_me and self.mode == "live":
+                    if self.hand_off(role, "timeout", f"CPR couldn't see {self.nm(role)} {what} within {fmt_dur(timeout)}") == "skip":
+                        return r
+                    t0, streak = time.time(), 0; continue
                 raise Halt(f"timeout waiting for {self.nm(role)} to become {want}", code="timeout", who=self.nm(role),
-                           detail=f"waited {fmt_dur(timeout)} for it to {'finish' if want == 'done' else 'start working'}")
+                           detail=f"waited {fmt_dur(timeout)} for it to {what}")
             self.sleep(self.cfg["poll_interval_s"])
 
     def wait_changed(self, role, timeout):
@@ -295,6 +354,10 @@ class Relay:
             if r["sig"] != base:
                 return r
             if time.time() - t0 > timeout:
+                if self.wait_for_me and self.mode == "live":
+                    if self.hand_off(role, "timeout", f"CPR saw no new text in {self.nm(role)} for {fmt_dur(timeout)}") == "skip":
+                        return r
+                    t0 = time.time(); continue
                 raise Halt(f"timeout waiting for new text in {self.nm(role)}", code="timeout", who=self.nm(role),
                            detail=f"no new text for {fmt_dur(timeout)}")
             self.sleep(self.cfg["poll_interval_s"])
@@ -374,6 +437,13 @@ class Relay:
             nonempty = None
             if self.cfg["pixel_check"] and spec["pixel"]["enabled"]:
                 nonempty = lambda: self.look(dest)["info"].get("idle_score", 1) < self.cfg["button"]["idle_template_threshold"]
+            ho = spec.get("hand_off", {})
+            if ho.get("when") == "before_paste":
+                if self.hand_off(dest, "step", f"the profile asks you to act in {self.nm(dest)} before CPR pastes", ho.get("note", "")) == "skip":
+                    raise Skip()
+                d = self.look(dest); pr["dest_title"] = d["title"]; self.guard()
+                if d["state"] == "busy":
+                    raise Halt(f"{self.nm(dest)} is busy; refusing to paste", code="dest_busy")
             self.wait_user_idle()
             self.log.info("ACTION paste into %s", self.nm(dest))
             uia.paste_text(d["hwnd"], find, text, self.u, self.log, self.confirm, nonempty, progress=pr)
@@ -388,12 +458,14 @@ class Relay:
             pr["entered"] = True
             self.last_sent[key] = digest
             json.dump(self.last_sent, open(self.state_path, "w"))
+            if ho.get("when") == "after_send":
+                self.hand_off(dest, "step", f"the profile asks you to act in {self.nm(dest)} after sending", ho.get("note", ""), skippable=False)
         finally:
             if snap is not None and pr["copied"]:
                 uia.clip_restore(snap, self.log)
 
     def relay_once(self, src, dest, rnd, timeout):
-        """transfer(), but a Step-mode Skip waits for new text in src and offers it again."""
+        """transfer(), but a Skip at the paste prompt (or a hand-off step) waits for new text in src and offers it again."""
         while True:
             try:
                 return self.transfer(src, dest, rnd)
@@ -580,8 +652,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--dry-run", action="store_true", help="default: read-only rehearsal + state watcher")
-    g.add_argument("--step", action="store_true", help="real actions, but you confirm every paste and every Enter")
-    g.add_argument("--live", action="store_true", help="fully automatic")
+    g.add_argument("--live", action="store_true", help="copy and paste by itself (the main run)")
+    g.add_argument("--step", action="store_true", help="alias for --live --ask (kept for old shortcuts and scripts)")
+    ap.add_argument("--ask", action="store_true", help="Live: ask me before each paste and each Enter")
     ap.add_argument("--config", default=os.path.join(HERE, "config.json"))
     ap.add_argument("--profile", default=None, help="profile name in profiles\\ or a path to a .json (default: my_relay if present, else default_two_way)")
     ap.add_argument("--start-at", default="a", help="a | b | source | target | an endpoint display name")
@@ -597,7 +670,8 @@ def main():
         sys.stdout = sys.stderr = open(os.devnull, "w")
     os.chdir(HERE)
     a.profile = a.profile or profiles.preferred_id(HERE)
-    mode = "live" if a.live else "step" if a.step else "dry-run"
+    mode = "live" if (a.live or a.step) else "dry-run"
+    a.ask = bool(a.ask or a.step)
     if not a.cli:
         import gui
         return gui.run(a, mode, HERE)
@@ -611,12 +685,13 @@ def main():
     mgr = hotkeys.HotkeyManager(log)
     keys = hotkeys.keys_from_cfg(cfg)
     start_hotkeys(mgr, cfg, ev_pause, ev_stop)
+    ev_skip = threading.Event()
     if mode != "dry-run" and not mgr.is_ready("stop"):
         log.warning("the stop key %s is NOT available (%s) - stop with Ctrl+C in this console or close it",
                     hotkeys.label(keys["stop"]), mgr.status.get("stop", {}).get("error", "?"))
-    relay = Relay(cfg, mode, log, ev_pause, ev_stop, paused=not a.autostart, ev_confirm=ev_confirm, hotkey_mgr=mgr)
+    relay = Relay(cfg, mode, log, ev_pause, ev_stop, paused=not a.autostart, ev_confirm=ev_confirm, ev_skip=ev_skip, hotkey_mgr=mgr, ask=a.ask)
     start_at = resolve_role(a.start_at, cfg)
-    log.info("MODE=%s start_at=%s max_rounds=%d. %s", mode, start_at, cfg["safety"]["max_rounds"],
+    log.info("MODE=%s%s start_at=%s max_rounds=%d. %s", mode, " (ask before each paste)" if relay.ask else "", start_at, cfg["safety"]["max_rounds"],
              "Running." if a.autostart else f"Paused - {hotkeys.label(keys['pause'])} to start, {hotkeys.label(keys['stop'])} to stop.")
     n = int(cfg["safety"].get("autostart_countdown_s", 5)) if (a.autostart and mode == "live") else 0
     for i in range(n, 0, -1):

@@ -1,164 +1,222 @@
 """Run bar: a small always-on-top window shown while a run is active. It never takes keyboard focus from the
-window CPR is typing into (clicks work, focus stays put). Shows the mode, round and current action, and has
-Pause and Stop. In Step mode it shows exactly what would happen next (target window title + text preview)
-with Confirm / Skip / Stop. Before an auto-started Live run it shows a countdown with Cancel."""
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QFont, QFontMetrics, QGuiApplication, QPainter, QPen
-from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+window CPR is typing into (WS_EX_NOACTIVATE: clicks work, focus stays put). It shows the mode, the round and the
+current action, with Pause and Stop (Stop is the largest target). With "Ask me before each paste" on it shows
+exactly what would happen next (target window title + text preview) with Paste / Skip / Stop. When CPR waits for
+you (a hand-off step, a timeout with "Wait for me" on, or a pause) it says what to do and offers Continue.
+Before an auto-started Live run it shows a countdown with Cancel. High contrast colours only (theme.C)."""
+import ctypes, sys
+import tkinter as tk
 import theme
-from theme import (CAUTION, MUTED, RB, STATE, STATUS_BG, TEXT, GoldButton, announce, draw_glyph, lab, motion_ms, preview_label, qc,
-                   rounded, set_role, type_font)
+from theme import C, F, px, lab, Button
 import hotkeys
 
-# mode -> (status role in the main window, icon, word). The run bar draws the same badge in gold on navy.
-BADGE = {"live": ("caution", "dot", "Live"), "step": ("info", "step", "Step"), "dry-run": ("neutral", "eye", "Dry-run")}
+# mode -> (symbol, word). The badge is an outlined chip: the word and the symbol carry the meaning, not colour.
+BADGE = {"live": ("\u25cf", "Live"), "dry-run": ("\u25cb", "Dry-run"), "ask": ("\u25cf", "Live \u00b7 Ask")}
 
 
-class Badge(QWidget):
-    """Mode badge: icon + word, never colour alone. brand=True draws it in the run bar colours."""
-    def __init__(self, brand=False):
-        super().__init__(); self.brand, self.mode = brand, "dry-run"; self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.set_mode("dry-run")
+class Badge(tk.Frame):
+    """Mode badge: symbol + word. Live is filled (white on black inverted), Dry-run is an outline."""
+    def __init__(self, parent, bg=None):
+        self.pbg = bg or C["bg"]
+        super().__init__(parent, bg=C["line"], bd=0)
+        self.l = tk.Label(self, font=F["strong"], padx=px(10), pady=px(2), bd=0); self.l.pack(padx=1, pady=1)
+        self.mode = "dry-run"; self.set_mode("dry-run")
 
     def set_mode(self, m):
-        self.mode = m if m in BADGE else "dry-run"; self.setAccessibleName(f"Mode: {BADGE[self.mode][2]}"); self.updateGeometry(); self.update()
+        self.mode = m if m in BADGE else "dry-run"; sym, word = BADGE[self.mode]
+        live = self.mode != "dry-run"
+        self.configure(bg=C["text"] if live else C["line"])
+        self.l.configure(text=f"{sym} {word}", bg=C["text"] if live else self.pbg, fg=C["bg"] if live else C["text"])
+        self.a11y = f"Mode: {word}"
 
-    def text(self): return BADGE[self.mode][2]
-
-    def _font(self):
-        f = type_font("caption"); f.setWeight(QFont.DemiBold); return f
-
-    def sizeHint(self):
-        fm = QFontMetrics(self._font()); return QSize(fm.horizontalAdvance(self.text()) + int(40 * theme.SCALE[0]), int(24 * theme.SCALE[0]))
-
-    def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); role, ic, word = BADGE[self.mode]
-        r = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1); hc = STATE["mode"] == "hc"
-        if self.brand and not hc:
-            if self.mode == "live": bg, fg, st = qc(RB["goldHi"]), qc(RB["onGold"]), None
-            elif self.mode == "step": bg, fg, st = qc(RB["card"]), qc(RB["goldHi"]), qc(RB["goldHi"])
-            else: bg, fg, st = qc(RB["card"]), qc(RB["text2"]), qc(RB["border"])
-        else:
-            bg, fg, st = qc(STATUS_BG[role]), qc(role), (qc(role) if hc else qc(role, 110))
-        p.setBrush(bg); p.setPen(QPen(st, 1) if st is not None else Qt.NoPen); p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
-        f = self._font(); fm = QFontMetrics(f); isz = int(12 * theme.SCALE[0]); tw = fm.horizontalAdvance(word); x = (self.width() - tw - isz - 6) / 2
-        draw_glyph(p, QRectF(x, 0, isz, self.height()), ic, fg, 11)
-        p.setPen(fg); p.setFont(f); p.drawText(QRectF(x + isz + 6, 0, tw + 2, self.height()), Qt.AlignVCenter | Qt.AlignLeft, word)
+    def text(self): return BADGE[self.mode][1]
 
 
-class RunHud(QWidget):
-    confirm = Signal()
-    skip = Signal()
-    stop = Signal()
-    pause = Signal()
-    show_main = Signal()
+def elide(text, font, width):
+    """Cut text with an ellipsis to fit width pixels."""
+    if font.measure(text) <= width:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if font.measure(text[:mid] + "\u2026") <= width: lo = mid
+        else: hi = mid - 1
+    return text[:lo].rstrip() + "\u2026"
 
-    def __init__(self):
-        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
-        self.setAttribute(Qt.WA_ShowWithoutActivating); self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setWindowTitle("CPR run bar"); self.setAccessibleName("CPR run bar"); self.setObjectName("cprRunBar"); self._drag, self._placed = None, False
-        v = QVBoxLayout(self); v.setContentsMargins(16, 12, 16, 12); v.setSpacing(8)
-        top = QHBoxLayout(); top.setSpacing(8)
-        self.logo = theme.LogoMark(28, brand=True, clickable=True, tip="Show the CPR window")      # gold on navy (one colour in high contrast)
-        self.logo.setAccessibleName("Show the CPR window"); self.logo.clicked.connect(self.show_main.emit); top.addWidget(self.logo, 0, Qt.AlignVCenter)
-        self.badge = Badge(brand=True); top.addWidget(self.badge)
-        self.l_round = lab("", "small", MUTED); top.addWidget(self.l_round)
-        self.l_action = theme.ElideLabel("", "body", TEXT); top.addWidget(self.l_action, 1)     # cut with … (full text in the tooltip)
-        self.b_pause = GoldButton("\u275a\u275a  Pause", False, 96, 36, brand=True)
-        self.b_stop = GoldButton("\u25a0  Stop", False, 128, 44, kind="danger", brand=True)       # the largest target on the bar, in every theme
-        self.b_show = GoldButton("Details", False, 80, 36, brand=True); self.b_close = GoldButton("\u2715", False, 36, 36, tip="Hide the run bar", brand=True)
-        self.b_close.setAccessibleName("Hide the run bar")
-        for b in (self.b_pause, self.b_stop, self.b_show, self.b_close):
-            b.setFocusPolicy(Qt.NoFocus); top.addWidget(b)       # the bar never takes focus; keys stay with your window
-        v.addLayout(top)
-        self.prompt = QWidget(); pv = QVBoxLayout(self.prompt); pv.setContentsMargins(0, 4, 0, 0); pv.setSpacing(4)
-        self.l_what = lab("", "h2", CAUTION, wrap=True); pv.addWidget(self.l_what)
-        self.l_title = lab("", "mono", TEXT, wrap=True); pv.addWidget(self.l_title)
-        self.l_preview = preview_label(""); self.l_preview.setMinimumHeight(64); self.l_preview.setMaximumHeight(120)
-        pv.addWidget(self.l_preview)
-        pr = QHBoxLayout(); self.l_keys = lab("", "small", MUTED); pr.addWidget(self.l_keys); pr.addStretch()
-        self.b_skip = GoldButton("Skip", False, 80, 36, tip="Don't paste this text; wait for the next one", brand=True)
-        self.b_confirm = GoldButton("\u2713  Paste", True, 120, 36, brand=True)
-        for b in (self.b_skip, self.b_confirm):
-            b.setFocusPolicy(Qt.NoFocus); pr.addWidget(b)
-        pv.addLayout(pr); v.addWidget(self.prompt); self.prompt.hide()
-        self.b_confirm.clicked.connect(self.confirm.emit); self.b_skip.clicked.connect(self.skip.emit)
-        self.b_stop.clicked.connect(self.stop.emit); self.b_pause.clicked.connect(self.pause.emit)
-        self.b_show.clicked.connect(self.show_main.emit); self.b_close.clicked.connect(self.hide)
-        self.setFixedWidth(int(700 * min(theme.SCALE[0], 1.3))); self._mode, self._key = "dry-run", None
-        self._fade = QPropertyAnimation(self, b"windowOpacity", self); self._fade.setEasingCurve(QEasingCurve(QEasingCurve.OutCubic))
 
-    # ---- state
-    def set_run(self, mode, round_text, action, paused=False, running=True):
-        self._mode = mode; self.badge.set_mode(mode); self.l_round.setText(round_text)
-        self.l_action.setText(action)
-        self.b_pause.setText("\u25b6  Resume" if paused else "\u275a\u275a  Pause")
-        self.b_pause.setVisible(running); self.b_stop.setVisible(running); self.b_close.setVisible(not running)
+class RunHud(tk.Toplevel):
+    def __init__(self, master, on_confirm, on_skip, on_stop, on_pause, on_show_main):
+        super().__init__(master)
+        self.withdraw(); self.overrideredirect(True); self.attributes("-topmost", True)
+        self.title("CPR run bar"); self.a11y = "CPR run bar"
+        self._drag, self._placed, self._mode, self._key, self._full = None, False, "dry-run", None, ""
+        self.cb = dict(confirm=on_confirm, skip=on_skip, stop=on_stop, pause=on_pause, show=on_show_main)
+        self.edge = tk.Frame(self, bg=C["text"]); self.edge.pack(fill="both", expand=True)
+        self.inner = tk.Frame(self.edge, bg=C["bg"]); self.inner.pack(fill="both", expand=True, padx=px(2), pady=px(2))
+        top = tk.Frame(self.inner, bg=C["bg"]); top.pack(fill="x", padx=px(12), pady=(px(8), px(8)))
+        self.logo = tk.Label(top, image=theme.logo_image(self, px(28)), bg=C["bg"], cursor="hand2", bd=0)
+        self.logo.pack(side="left", padx=(0, px(8))); self.logo.bind("<Button-1>", lambda e: on_show_main()); theme.tip(self.logo, "Show the CPR window")
+        self.badge = Badge(top); self.badge.pack(side="left", padx=(0, px(8)))
+        self.l_round = lab(top, "", "caption", "muted"); self.l_round.pack(side="left", padx=(0, px(8)))
+        self.right = tk.Frame(top, bg=C["bg"]); self.right.pack(side="right")
+        self.b_close = Button(self.right, "\u2715", self.hide, kind="subtle", name="Hide the run bar", tipt="Hide the run bar", takefocus=False, pad=(8, 6))
+        self.b_show = Button(self.right, "Details", on_show_main, takefocus=False, pad=(10, 6), tipt="Show the CPR window")
+        self.b_stop = Button(self.right, "\u25a0  Stop", on_stop, kind="danger", takefocus=False, big=True, pad=(20, 8), name="Stop the run")
+        self.b_pause = Button(self.right, "\u275a\u275a  Pause", on_pause, takefocus=False, pad=(12, 6))
+        self._layout(True)
+        self.l_action = lab(top, "", "body"); self.l_action.pack(side="left", fill="x", expand=True)
+        theme.tip(self.l_action, "")
+        # the prompt: ask-before-paste, hand-off and pause
+        self.prompt = tk.Frame(self.inner, bg=C["bg"])
+        tk.Frame(self.prompt, bg=C["accent"], height=px(2)).pack(fill="x")              # the yellow rule: CPR is waiting for you
+        pv = tk.Frame(self.prompt, bg=C["bg"]); pv.pack(fill="x", padx=px(12), pady=(px(8), px(8)))
+        self.l_what = lab(pv, "", "h2", "caution", wrap=True); self.l_what.pack(fill="x")
+        self.l_title = lab(pv, "", "mono", wrap=True); self.l_title.pack(fill="x", pady=(px(4), 0))
+        self.l_why = lab(pv, "", "body", "muted", wrap=True); self.l_why.pack(fill="x", pady=(px(4), 0))
+        self.pbox = tk.Frame(pv, bg=C["line"]); self.pbox.pack(fill="x", pady=(px(8), 0))
+        self.l_preview = tk.Text(self.pbox, height=4, wrap="word", font=F["mono"], bg=C["bg"], fg=C["text"], bd=0, highlightthickness=0,
+                                 padx=px(8), pady=px(6), takefocus=0, cursor="arrow")
+        self.l_preview.pack(fill="x", padx=1, pady=1)
+        pr = tk.Frame(pv, bg=C["bg"]); pr.pack(fill="x", pady=(px(8), 0))
+        self.l_keys = lab(pr, "", "caption", "muted"); self.l_keys.pack(side="left")
+        self.b_confirm = Button(pr, "\u2713  Paste", on_confirm, kind="primary", takefocus=False, pad=(16, 6))
+        self.b_skip = Button(pr, "Skip", on_skip, takefocus=False, pad=(12, 6), tipt="Don't do this; go on without it")
+        self.b_confirm.pack(side="right"); self.b_skip.pack(side="right", padx=(0, px(8)))
+        for w in (self.inner, top, self.l_round, self.l_action):
+            w.bind("<ButtonPress-1>", self._press, add="+"); w.bind("<B1-Motion>", self._move, add="+")
+        self.width = px(int(720 * min(theme.STATE["scale"], 1.3)))
+        self._styled = False
 
-    def set_prompt(self, info, confirm_key=""):
-        """info = Relay.awaiting dict, or None to hide the prompt."""
-        if not info:
-            if self.prompt.isVisible():
-                self.prompt.hide(); self.adjustSize()
-            self._key = None; return
-        key = (info.get("action"), info.get("title"), info.get("chars"))
-        if key == self._key:
+    # ---- window style: topmost, never activated, not in the taskbar
+    def _no_activate(self):
+        if self._styled or sys.platform != "win32":
             return
-        self._key = key
-        paste = info.get("action") == "paste"
-        self.l_what.setText(("Paste %s characters into %s?" % (f"{info.get('chars', 0):,}", info.get("dest", "the target"))) if paste
-                            else f"Press Enter (send) in {info.get('dest', 'the target')}?")
-        self.l_title.setText("Window: \u201c%s\u201d   \u00b7   message box: %s" % (info.get("title", "?"), info.get("composer") or "(found)"))
-        self.l_preview.setText(info.get("preview") or "(no preview)"); self.l_preview.setVisible(bool(info.get("preview")))
-        self.b_confirm.setText("\u2713  Paste" if paste else "\u2713  Send"); self.b_skip.setVisible(paste)
-        self.l_keys.setText(f"{hotkeys.label(confirm_key)} = confirm" if confirm_key else "Use the buttons to confirm")
-        self.prompt.show(); self.adjustSize(); self.show(); self.raise_()
-        announce(self.l_what, self.l_what.text())
+        try:
+            u = ctypes.windll.user32; h = theme.hwnd_of(self)
+            GWL_EXSTYLE = -20; WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST = 0x08000000, 0x80, 0x8
+            get = getattr(u, "GetWindowLongPtrW", u.GetWindowLongW); put = getattr(u, "SetWindowLongPtrW", u.SetWindowLongW)
+            get.restype = put.restype = ctypes.c_ssize_t; get.argtypes = [ctypes.c_void_p, ctypes.c_int]; put.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+            put(h, GWL_EXSTYLE, get(h, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
+            self._styled = True
+        except Exception:
+            pass
 
-    def countdown(self, secs):
-        self.badge.set_mode("live"); self.l_round.setText("")
-        self.l_action.setText(f"Live starts in {secs} s \u2014 nothing is sent before then")
-        self.b_pause.hide(); self.b_stop.setText("\u2715  Cancel"); self.b_stop.show(); self.b_close.hide(); self.prompt.hide()
-        self.adjustSize(); self.place(); self.show(); self.raise_()
+    def show(self):
+        """Show without taking focus, fading in (167 ms) unless animations are off."""
+        was = self.winfo_viewable()
+        self.update_idletasks(); self._no_activate(); self._fit()
+        if not was:
+            fade = theme.motion_on()
+            if fade: self.attributes("-alpha", 0.0)
+            self.deiconify(); self.lift(); self._no_activate()
+            if fade:
+                steps = [0.25, 0.5, 0.75, 0.9, 1.0]
+                for i, a in enumerate(steps): self.after(int(167 * (i + 1) / len(steps)), lambda a=a: self.attributes("-alpha", a))
+            else:
+                self.attributes("-alpha", 1.0)
+        self.attributes("-topmost", True)
 
-    def stopped(self, title, ok=False):
-        self.prompt.hide(); self.b_pause.hide(); self.b_stop.hide(); self.b_close.show(); self.b_stop.setText("\u25a0  Stop")
-        self.l_action.setText(title); set_role(self.l_action, "caution" if ok else "critical")
-        self.adjustSize(); self.show(); self.raise_(); announce(self.l_action, title)
+    def hide(self):
+        self.withdraw()
 
-    def running(self):
-        set_role(self.l_action, TEXT); self.b_stop.setText("\u25a0  Stop")
-        self.place(); self.show()
-
-    def showEvent(self, e):
-        """Fade in (167 ms, decelerate) unless animations are off in Windows or in Settings."""
-        super().showEvent(e); ms = motion_ms("normal")
-        if ms:
-            self._fade.stop(); self._fade.setDuration(ms); self._fade.setStartValue(0.0); self._fade.setEndValue(1.0); self._fade.start()
-        else:
-            self.setWindowOpacity(1.0)
+    def _fit(self):
+        self.update_idletasks()
+        h = self.inner.winfo_reqheight() + px(4)
+        self.geometry(f"{self.width}x{h}")
+        self._set_action(self._full)
 
     def place(self):
         if self._placed:
             return
-        g = QGuiApplication.primaryScreen().availableGeometry(); self.adjustSize()
-        self.move(g.x() + (g.width() - self.width()) // 2, g.y() + 12); self._placed = True
+        sw = self.winfo_screenwidth(); self.update_idletasks()
+        self.geometry(f"+{(sw - self.width) // 2}+{px(12)}"); self._placed = True
+
+    # ---- state
+    def _set_action(self, text):
+        self._full = text; self.update_idletasks()
+        room = max(px(80), self.l_action.winfo_width() or (self.width - px(480)))
+        self.l_action.configure(text=elide(text, F["body"], room)); self.l_action.tip_text = text
+
+    def set_run(self, mode, round_text, action, paused=False, running=True, ask=False):
+        self._mode = mode; self.badge.set_mode("ask" if (mode == "live" and ask) else mode); self.l_round.configure(text=round_text)
+        self._set_action(action)
+        self.b_pause.set_text("\u25b6  Resume" if paused else "\u275a\u275a  Pause")
+        self._layout(running)
+        self.edge.configure(bg=C["accent"] if self.prompt.winfo_manager() else C["text"])
+
+    def _layout(self, running):
+        """Right side of the bar: Pause, Stop (largest), Details, and Hide only when no run is active."""
+        for b in (self.b_pause, self.b_stop, self.b_show, self.b_close): b.pack_forget()
+        for b in ((self.b_pause, self.b_stop) if running else ()) + (self.b_show,) + (() if running else (self.b_close,)):
+            b.pack(side="left", padx=(px(8), 0))
+
+    def _prompt(self, what, title, why, preview, confirm_text, skip, key_text):
+        self.l_what.configure(text=what); self.l_title.configure(text=title)
+        self.l_why.configure(text=why); self.l_why.pack_configure() if why else None
+        if why and not self.l_why.winfo_manager(): self.l_why.pack(fill="x", pady=(px(4), 0), before=self.pbox)
+        if not why and self.l_why.winfo_manager(): self.l_why.pack_forget()
+        self.l_preview.configure(state="normal"); self.l_preview.delete("1.0", "end"); self.l_preview.insert("1.0", preview or ""); self.l_preview.configure(state="disabled")
+        if preview and not self.pbox.winfo_manager(): self.pbox.pack(fill="x", pady=(px(8), 0), after=self.l_why if why else self.l_title)
+        if not preview and self.pbox.winfo_manager(): self.pbox.pack_forget()
+        self.b_confirm.set_text(confirm_text)
+        if skip and not self.b_skip.winfo_manager(): self.b_skip.pack(side="right", padx=(0, px(8)))
+        if not skip and self.b_skip.winfo_manager(): self.b_skip.pack_forget()
+        self.l_keys.configure(text=key_text)
+        if not self.prompt.winfo_manager(): self.prompt.pack(fill="x")
+        self.edge.configure(bg=C["accent"]); self.place(); self.show()
+
+    def set_prompt(self, info, confirm_key="", paused=False, pause_key=""):
+        """info = Relay.awaiting (ask-before-paste or hand-off), or None. paused=True shows the pause prompt."""
+        ck = hotkeys.label(confirm_key) if confirm_key else ""
+        if not info and paused:
+            key = ("paused",)
+            if key != self._key:
+                self._key = key
+                self._prompt("Paused \u2014 CPR does nothing until you continue",
+                             "Use any window: click what you need, then press Continue" + (f" ({ck})" if ck else "") + (f" or {hotkeys.label(pause_key)}" if pause_key else "") + ".",
+                             "", "", "\u25b6  Continue", False, (f"{ck} = Continue" if ck else "Use the buttons to continue"))
+            return
+        if not info:
+            if self.prompt.winfo_manager():
+                self.prompt.pack_forget(); self.edge.configure(bg=C["text"]); self._fit()
+            self._key = None; return
+        key = (info.get("action"), info.get("title"), info.get("chars"), info.get("why"))
+        if key == self._key:
+            return
+        self._key = key; dest = info.get("dest", "the target")
+        if info.get("action") == "handoff":
+            self._prompt(f"Waiting for you: do the action in {dest}, then press Continue" + (f" ({ck})" if ck else ""),
+                         "Window: \u201c%s\u201d" % (info.get("title") or "?"),
+                         ("Why: " + info.get("why", "")) + (f"\nWhat to do: {info['note']}" if info.get("note") else "") +
+                         "\nCPR never clicks for you. Continue checks the window again" + ("; Skip goes on without waiting." if info.get("skippable", True) else "."),
+                         "", "\u25b6  Continue", info.get("skippable", True), (f"{ck} = Continue" if ck else "Use the buttons to continue"))
+        else:
+            paste = info.get("action") == "paste"
+            self._prompt(("Paste %s characters into %s?" % (f"{info.get('chars', 0):,}", dest)) if paste else f"Press Enter (send) in {dest}?",
+                         "Window: \u201c%s\u201d   \u00b7   message box: %s" % (info.get("title", "?"), info.get("composer") or "(found)"), "",
+                         info.get("preview") or "", "\u2713  Paste" if paste else "\u2713  Send", paste,
+                         (f"{ck} = confirm" if ck else "Use the buttons to confirm"))
+
+    def countdown(self, secs):
+        self.badge.set_mode("live"); self.l_round.configure(text="")
+        self.b_stop.set_text("\u2715  Cancel"); self.set_run("live", "", f"Live starts in {secs} s \u2014 nothing is sent before then", False, True)
+        self.b_pause.pack_forget()
+        if self.prompt.winfo_manager(): self.prompt.pack_forget()
+        self.place(); self.show()
+
+    def stopped(self, title, ok=False):
+        if self.prompt.winfo_manager(): self.prompt.pack_forget()
+        self._key = None
+        self.set_run(self._mode, "", title, False, False); self.b_stop.set_text("\u25a0  Stop")
+        theme.set_colour(self.l_action, "text" if ok else "critical"); self.edge.configure(bg=C["text"] if ok else C["critical"])
+        self.show()
+
+    def running(self):
+        theme.set_colour(self.l_action, "text"); self.b_stop.set_text("\u25a0  Stop")
+        self.place(); self.show()
 
     # ---- drag to move
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton: self._drag = e.globalPosition().toPoint() - self.frameGeometry().topLeft()
+    def _press(self, e): self._drag = (e.x_root - self.winfo_x(), e.y_root - self.winfo_y())
 
-    def mouseMoveEvent(self, e):
-        if self._drag is not None: self.move(e.globalPosition().toPoint() - self._drag)
-
-    def mouseReleaseEvent(self, e): self._drag = None
-
-    def paintEvent(self, _):
-        """Navy glass with a gold edge (Live: bright gold, Step: gold, otherwise blue-grey); system colours in high contrast."""
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1); path = rounded(r, 8)
-        p.fillPath(path, qc(RB["bg"], int(RB.get("bgAlpha", 245))))
-        if STATE["mode"] != "hc":
-            p.save(); p.setClipPath(path); g = qc(RB["glass"], int(RB["glassAlpha"])); p.fillRect(QRectF(r.x(), r.y(), r.width(), 28), g); p.restore()   # glass band
-        col = RB["goldHi"] if self._mode == "live" else RB["gold"] if self._mode == "step" else RB["border"]
-        p.setPen(QPen(qc(col), 2)); p.drawPath(path)
-
+    def _move(self, e):
+        if self._drag: self.geometry(f"+{e.x_root - self._drag[0]}+{e.y_root - self._drag[1]}")

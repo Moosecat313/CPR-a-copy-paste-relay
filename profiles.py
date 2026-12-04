@@ -13,7 +13,10 @@ EP_DEFAULTS = {
     "busy": {"method": "text_stable", "stop_button_regex": "", "text_stable_polls": 5},
     "pixel": {"enabled": False, "idle_ref": "", "busy_ref": ""},
     "stop_text": "", "ocr_banner": False, "message_item_regex": "",
+    # a hand-off step: CPR pauses and asks you to do something in this window (it never clicks it for you)
+    "hand_off": {"when": "never", "note": ""},
 }
+HAND_OFF_WHEN = ("never", "before_paste", "after_send")
 SIDE = {"a": "Source window (A)", "b": "Target window (B)"}
 
 STOP_RE = r"\bstop\b|cancel|interrupt"
@@ -66,6 +69,7 @@ def normalize(p):
     p = copy.deepcopy(p)
     p.setdefault("name", p.get("id", "profile")); p.setdefault("id", slug(p["name"]))
     p.setdefault("direction", "two_way"); p.setdefault("tested", False); p.setdefault("description", "")
+    p.setdefault("wait_for_me", True)   # a timeout pauses the run and waits for you instead of halting it
     for r in ("a", "b"):
         p[r] = merge(EP_DEFAULTS, p.get(r, {}))
         if isinstance(p[r]["window"]["title_regex"], str):
@@ -91,6 +95,7 @@ def validate(p):
             except re.error as e: errs.append(f"{ep['name']}: bad regex {rx!r}: {e}")
         if ep["copy"]["mode"] not in ("after_label", "last_button", "last_text"): errs.append(f"{ep['name']}: bad copy mode")
         if ep["busy"]["method"] not in ("pixel", "text_stable"): errs.append(f"{ep['name']}: bad busy method")
+        if ep["hand_off"]["when"] not in HAND_OFF_WHEN: errs.append(f"{ep['name']}: bad hand-off step")
     for k in ("a_to_b", "b_to_a"):
         try: re.compile(p[k]["must_match"])
         except re.error as e: errs.append(f"{k}: bad regex: {e}")
@@ -136,14 +141,15 @@ def save(home, p):
 
 
 def fingerprint(p):
-    """Hash of the parts of a profile that decide WHERE text goes; a Step test is only valid for this fingerprint."""
+    """Hash of the parts of a profile that decide WHERE text goes; a test run is only valid for this fingerprint."""
     keep = {r: {k: p[r][k] for k in ("window", "composer", "copy", "busy")} for r in ("a", "b")}
     keep["direction"] = p.get("direction")
     return hashlib.sha1(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def is_tested(p):
-    """Tested = a Step run finished at least one full round with these exact window/message-box settings."""
+    """Tested = a Live run with "Ask me before each paste" on finished at least one full round with these exact
+    window/message-box settings."""
     t = p.get("tested_info") or {}
     return bool(t.get("fp") and t["fp"] == fingerprint(p))
 
@@ -151,10 +157,10 @@ def is_tested(p):
 def tested_text(p):
     t = p.get("tested_info") or {}
     if is_tested(p):
-        return f"Tested: Step run on {t.get('at', '?')} ({t.get('rounds', 1)} round{'s' if t.get('rounds', 1) != 1 else ''})"
+        return f"Tested: a run with Ask me before each paste on {t.get('at', '?')} ({t.get('rounds', 1)} round{'s' if t.get('rounds', 1) != 1 else ''})"
     if t.get("fp"):
         return "Not tested since the windows or message boxes were changed"
-    return "Not tested yet - run Dry-run, then Step"
+    return "Not tested yet - run a Dry-run, then a Live run with Ask me before each paste on"
 
 
 def mark_tested(home, pid, rounds):
