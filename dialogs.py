@@ -680,7 +680,7 @@ class FirstRunGuide(Dlg):
         self.pages = []
         # 1 welcome
         w = tk.Frame(self.body, bg=C["bg"]); hd = row(w, pady=(0, px(8)))
-        tk.Label(hd, image=theme.logo_image(self, px(56)), bg=C["bg"], bd=0).pack(side="left", padx=(0, px(16)))
+        tk.Label(hd, image=theme.logo_image(self, px(64)), bg=C["bg"], bd=0).pack(side="left", padx=(0, px(16)))
         lab(hd, f"{APP_NAME} copies the finished text from one window and pastes it into another", "h1", wrap=True).pack(side="left", fill="x", expand=True)
         lab(w, "\u2022 You choose two windows: a Source (A) and a Target (B). Two-way profiles also send the reply back.\n"
                "\u2022 It waits until the app has finished, takes the text, pastes it into the other window's message box and presses Enter.\n"

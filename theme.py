@@ -178,11 +178,23 @@ def motion_on():
     return True
 
 
-# ------------------------------------------------------------------ logo (mono variant, recoloured to the text colour)
+# ------------------------------------------------------------------ logo and icons (black and white only, see tools/make_icons.py)
+SMALL_LOGOS = (16, 20, 24, 32, 40, 48, 64)        # assets/logo_small_<n>.png: the simplified, pixel-aligned design
+
+
+def logo_file(size):
+    """The source image for a logo of size px: the small design for 48 px and less (the ornate ring of the full logo
+    turns to grey mush there), else the full one-colour logo."""
+    if size <= 48:
+        n = next(n for n in SMALL_LOGOS if n >= size)
+        return os.path.join(ASSETS, f"logo_small_{n}.png")
+    return os.path.join(ASSETS, "logo_mono.png")
+
+
 def logo_rgba(size, colour=None):
-    """(w, h, rgba) of assets/logo_mono.png scaled to size x size (box filter) in one colour (default: the text colour)."""
+    """(w, h, rgba) of the logo scaled to size x size (box filter) in one colour (default: the text colour)."""
     colour = (colour or C["text"]).lstrip("#"); cr, cg, cb = (int(colour[i:i + 2], 16) for i in (0, 2, 4))
-    w, h, src = pngio.read(os.path.join(ASSETS, "logo_mono.png"))
+    w, h, src = pngio.read(logo_file(size))
     out = bytearray(size * size * 4)
     for y in range(size):
         y0, y1 = y * h // size, max(y * h // size + 1, (y + 1) * h // size)
@@ -195,6 +207,24 @@ def logo_rgba(size, colour=None):
                     a += src[row + xx * 4 + 3]; n += 1
             i = (y * size + x) * 4; out[i:i + 4] = bytes((cr, cg, cb, a // max(n, 1)))
     return size, size, bytes(out)
+
+
+def set_window_icon(win, default=False):
+    """The window / taskbar icon: assets/relay_icon.ico (all sizes, the same as the exe and the Desktop shortcut) on
+    Windows, else the 16 / 32 / 48 px PNGs of it."""
+    ico = os.path.join(ASSETS, "relay_icon.ico")
+    try:
+        if sys.platform == "win32" and os.path.exists(ico):
+            win.iconbitmap(default=ico) if default else win.iconbitmap(ico); return
+    except tk.TclError: pass
+    try:
+        imgs = []
+        for n in (48, 32, 16):
+            if ("icon", n) not in _LOGO:
+                _LOGO[("icon", n)] = tk.PhotoImage(master=win, file=os.path.join(ASSETS, f"icon_{n}.png"))
+            imgs.append(_LOGO[("icon", n)])
+        win.iconphoto(default, *imgs)
+    except (tk.TclError, OSError): pass
 
 
 def logo_image(master, size, colour=None):
@@ -535,8 +565,7 @@ class Dlg(tk.Toplevel):
         super().__init__(parent); self.parent, self.result = parent, None
         self.title(title); self.configure(bg=C["bg"]); self.transient(parent.winfo_toplevel() if parent else None)
         self.minsize(px(minw), px(minh))
-        try: self.iconphoto(False, logo_image(self, 32))
-        except Exception: pass
+        set_window_icon(self)
         W, H = px(w), px(h)
         if parent is not None:
             p = parent.winfo_toplevel(); x = p.winfo_rootx() + (p.winfo_width() - W) // 2; y = p.winfo_rooty() + (p.winfo_height() - H) // 2

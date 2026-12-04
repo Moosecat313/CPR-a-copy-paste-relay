@@ -12,7 +12,8 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 ROOT = os.path.abspath(SPECPATH)
 WINRT_HOOKS = [os.path.join(p, "__pyinstaller") for p in winrt.__path__]
 
-datas = [("assets\\tokens.json", "assets"), ("assets\\logo_mono.png", "assets")]
+datas = [("assets\\tokens.json", "assets"), ("assets\\logo_mono.png", "assets"), ("assets\\relay_icon.ico", "assets"),
+         ("assets\\logo_small_*.png", "assets"), ("assets\\icon_*.png", "assets")]
 binaries, hiddenimports = [], [
     "detect", "uia", "profiles", "relay", "gui", "theme", "hud", "dialogs", "picker", "pngio", "hotkeys", "guards", "messages", "version",
     "tkinter", "tkinter.ttk", "tkinter.font", "tkinter.filedialog",

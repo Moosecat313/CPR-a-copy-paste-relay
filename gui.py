@@ -168,8 +168,7 @@ class Window:
     def __init__(self, root, args, mode, home):
         self.root, self.args, self.home = root, args, home
         root.title(APP_TITLE); root.minsize(640, 480)
-        try: root.iconphoto(True, theme.logo_image(root, 32), theme.logo_image(root, 16))
-        except Exception: pass
+        theme.set_window_icon(root, default=True)
         self.cfg_path = args.config
         self.file_cfg = json.load(open(self.cfg_path, encoding="utf-8"))
         ui = self.file_cfg.get("ui", {})
@@ -217,7 +216,7 @@ class Window:
     def _build(self):
         r = self.root; outer = tk.Frame(r, bg=C["bg"]); outer.pack(fill="both", expand=True, padx=px(16), pady=(px(8), px(12)))
         head = tk.Frame(outer, bg=C["bg"]); head.pack(fill="x", pady=(0, px(8)))
-        self.logo = tk.Label(head, image=theme.logo_image(r, px(44)), bg=C["bg"], bd=0); self.logo.pack(side="left", padx=(0, px(12)))
+        self.logo = tk.Label(head, image=theme.logo_image(r, px(48)), bg=C["bg"], bd=0); self.logo.pack(side="left", padx=(0, px(12)))
         self.logo.a11y = APP_NAME + " logo"
         lab(head, APP_NAME, "title").pack(side="left", padx=(0, px(12)))
         tcol = tk.Frame(head, bg=C["bg"]); tcol.pack(side="left", fill="x", expand=True)

@@ -22,5 +22,6 @@ pywin32-ctypes==0.2.3
 setuptools==84.2.1
 typing_extensions==4.16.0
 
-# Developer tools only (tools/logo_sheet.py, tools/make_logo_variants.py) - not needed to run or build CPR:
-#   pillow
+# Developer tools only (tools/make_logo_mono.py needs pillow + numpy; tools/make_icons.py and tools/icon_sheet.py
+# need pillow) - not needed to run or build CPR:
+#   pillow numpy

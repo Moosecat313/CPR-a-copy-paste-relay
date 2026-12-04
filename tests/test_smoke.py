@@ -251,11 +251,37 @@ w_, h_, rgb = pngio.read(os.path.join(ROOT, "refs", "source_idle_button.png")) i
 check("reads the shipped button reference", w_ > 0 and len(rgb) == w_ * h_ * 4)
 lw, lh, lr = pngio.read(os.path.join(ROOT, "assets", "logo_mono.png"))
 check("mono logo loads with transparency", lw == lh and lr[3] == 0)
+
+# ---- icons: every size in the .ico, only palette colours (black / white / transparent), small logos exist
+import struct  # noqa: E402
+ico = open(os.path.join(ROOT, "assets", "relay_icon.ico"), "rb").read()
+_, kind, count = struct.unpack("<HHH", ico[:6]); ico_ok, ico_sizes = kind == 1, []
+for k in range(count):
+    bw, bh, _c, _r, _p, _b, size, off = struct.unpack("<BBBBHHII", ico[6 + 16 * k:22 + 16 * k])
+    ico_sizes.append(bw or 256)
+    frame = ico[off:off + size]
+    if frame[:8] == b"\x89PNG\r\n\x1a\n":
+        fw, fh, fpx = pngio.read(frame)
+        cols = {fpx[i:i + 4] for i in range(0, len(fpx), 4)}
+        ico_ok &= fw == (bw or 256) and all(c[3] == 0 or c[:3] in (b"\x00\x00\x00", b"\xff\xff\xff") for c in cols)
+    else:
+        ico_ok = False                      # make_icons.py writes PNG frames; a BMP frame means an old icon
+check("exe icon has 16, 20, 24, 32, 40, 48, 64 and 256 px", sorted(ico_sizes) == [16, 20, 24, 32, 40, 48, 64, 256])
+check("every icon size is only black, white and transparent (reads in 1-bit)", ico_ok)
+small_ok = True
+for n in (16, 20, 24, 32, 40, 48, 64):
+    f = os.path.join(ROOT, "assets", f"logo_small_{n}.png")
+    if not os.path.exists(f): small_ok = False; continue
+    sw, sh, spx = pngio.read(f)
+    small_ok &= (sw, sh) == (n, n) and all(spx[i + 3] in (0, 255) for i in range(0, len(spx), 4))
+check("small logo masks exist for 16-64 px, crisp (no grey edges)", small_ok)
+check("old themed logo assets are gone", not any(os.path.exists(os.path.join(ROOT, "assets", f)) for f in ("logo_dark.png", "logo_light.png", "relay_logo_header.png")))
 im = detect.Img.from_png(pngio.encode(4, 3, bytes([10, 20, 30, 255] * 12), "RGBA"))
 check("Img keeps BGRA order and crops", im.shape[:2] == (3, 4) and im.px(1, 1)[:3] == (30, 20, 10) and im.crop(1, 1, 3, 3).shape[:2] == (2, 2))
 
 # ---- palette: six colours, apart in grey, readable pairs (also with the Windows high contrast colours)
 import theme  # noqa: E402
+check("in-app logos: the small design up to 48 px, the full logo above", theme.logo_file(24).endswith("logo_small_24.png") and theme.logo_file(44).endswith("logo_small_48.png") and theme.logo_file(64).endswith("logo_mono.png"))
 pal = theme.PALETTE
 check("palette has at most 6 colours", len(pal) <= 6)
 greys = sorted(theme.grey(v) for v in pal.values())

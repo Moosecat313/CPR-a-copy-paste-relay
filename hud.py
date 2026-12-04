@@ -54,7 +54,7 @@ class RunHud(tk.Toplevel):
         self.edge = tk.Frame(self, bg=C["text"]); self.edge.pack(fill="both", expand=True)
         self.inner = tk.Frame(self.edge, bg=C["bg"]); self.inner.pack(fill="both", expand=True, padx=px(2), pady=px(2))
         top = tk.Frame(self.inner, bg=C["bg"]); top.pack(fill="x", padx=px(12), pady=(px(8), px(8)))
-        self.logo = tk.Label(top, image=theme.logo_image(self, px(28)), bg=C["bg"], cursor="hand2", bd=0)
+        self.logo = tk.Label(top, image=theme.logo_image(self, px(24)), bg=C["bg"], cursor="hand2", bd=0)
         self.logo.pack(side="left", padx=(0, px(8))); self.logo.bind("<Button-1>", lambda e: on_show_main()); theme.tip(self.logo, "Show the CPR window")
         self.badge = Badge(top); self.badge.pack(side="left", padx=(0, px(8)))
         self.l_round = lab(top, "", "caption", "muted"); self.l_round.pack(side="left", padx=(0, px(8)))

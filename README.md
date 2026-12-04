@@ -127,7 +127,7 @@ The code is split so that the decisions are separate from the Windows plumbing:
 | `version.py` | App name and version (shown in About and `--version`). |
 | `capture_refs.py`, `uia_probe.py` | Helpers: save reference crops of the send button; dump the UI tree of a profile's windows (read-only). |
 | `selftest.py`, `selftest/` | End-to-end test against fake windows (never a real app). |
-| `assets/`, `tools/` | The one-colour logo `logo_mono.png` (made from `relay_logo.jpg` by `tools/make_logo_variants.py`, a developer tool that needs Pillow), the exe icon and `tokens.json`. |
+| `assets/`, `tools/` | The one-colour logo `logo_mono.png` (made from the original artwork `relay_logo.jpg` by `tools/make_logo_mono.py`), the black and white icons `relay_icon.ico`, `icon_<n>.png` and `logo_small_<n>.png` (made by `tools/make_icons.py`; `tools/icon_sheet.py` draws them in colour, greyscale and 1-bit), and `tokens.json`. The tools need Pillow; CPR doesn't. |
 
 More detail, the loop phases and the thread model are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -167,6 +167,10 @@ A short summary; details are in [SECURITY.md](SECURITY.md) and the STRIDE threat
 | Waiting for you (hand-off) | Waiting for you (time-out) | Paused |
 |---|---|---|
 | ![Run bar: Waiting for you, do the action, then press Continue](docs/screenshots/lw_wait.png) | ![Run bar after a time-out](docs/screenshots/lw_wait_timeout.png) | ![Run bar while paused](docs/screenshots/lw_paused.png) |
+
+The icon at every size, in colour, greyscale and 1-bit:
+
+![CPR icon sizes 16 to 256 px in colour, greyscale and 1-bit](docs/screenshots/lw_icons.png)
 
 | Target check (before a Live run) | Run bar (Ask me before each paste) |
 |---|---|
