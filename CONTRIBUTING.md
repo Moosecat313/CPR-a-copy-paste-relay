@@ -20,7 +20,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\python relay.py            # GUI, dry-run
 ```
 
-Project layout and responsibilities are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): `relay.py` (engine and CLI), `gui.py` (main window), `dialogs.py` (picker, editor, Target check, setup guide), `hud.py` (run bar), `theme.py` (themes, tokens and widgets; colours live in `assets\tokens.json`, never in the GUI modules), `hotkeys.py`, `guards.py` and `messages.py`, `uia.py` (UI Automation and input), `detect.py` (windows, pixels, OCR), `profiles.py` (profile schema), `tests\`, `selftest.py` and `selftest\`.
+Project layout and responsibilities are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): `relay.py` (engine and CLI), `gui.py` (main window), `dialogs.py` (window list, editor, Target check, setup guide), `hud.py` (run bar), `picker.py` (Pick with mouse), `pngio.py` (PNG files), `theme.py` (palette, tokens and widgets; colours live in `assets\tokens.json`, never in the GUI modules), `hotkeys.py`, `guards.py` and `messages.py`, `uia.py` (UI Automation and input), `detect.py` (windows, pixels, OCR), `profiles.py` (profile schema), `tests\`, `selftest.py` and `selftest\`.
 
 ## Checks to run
 These are the same checks as CI:
@@ -28,7 +28,7 @@ These are the same checks as CI:
 ```powershell
 .venv\Scripts\python -m compileall -q .
 .venv\Scripts\python -m pip install pyflakes==3.4.0
-.venv\Scripts\python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py hotkeys.py guards.py messages.py version.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py tests
+.venv\Scripts\python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py picker.py pngio.py hotkeys.py guards.py messages.py version.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py tests
 .venv\Scripts\python tests\test_smoke.py
 .venv\Scripts\python tests\check_links.py
 ```
@@ -39,10 +39,10 @@ For changes to the relay loop, UI Automation, guards or profiles, also run the l
 .venv\Scripts\python selftest.py
 ```
 
-Never test against real accounts or conversations. The self-test and the fake windows exist so you do not have to. If you change the GUI, check it in Light, Dark and Windows high contrast and attach a screenshot of the CPR window (example profile only). `CPR_THEME=light|dark|hc` and `--screenshot PATH` help; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#theme-and-look).
+Never test against real accounts or conversations. The self-test and the fake windows exist so you do not have to. If you change the GUI, check it normally and with Windows high contrast on, keep to the six palette colours, and attach a screenshot of the CPR window (example profile only). `CPR_HC=sim` (simulated high contrast colours) and `--screenshot PATH` help; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#theme-and-look).
 
 ## Guidelines
-- **Keep the safety posture.** Dry-run stays the default; any new action that changes another window must verify its result, halt with a clear message on failure, and be covered by Step mode. Do not weaken or remove a guard without discussing it first.
+- **Keep the safety posture.** Dry-run stays the default; any new action that changes another window must verify its result, halt with a clear message on failure, and be covered by *Ask me before each paste*; CPR never clicks unknown things (it waits for you instead). Do not weaken or remove a guard without discussing it first.
 - **Profiles are data.** Prefer a new profile field over new special cases in code, and add defaults to `profiles.EP_DEFAULTS`, a check to `profiles.validate`, and a row to [docs/PROFILES.md](docs/PROFILES.md).
 - **No network code and no telemetry.** CPR is local-only by design.
 - **No product names in the repository.** Examples and tests use generic names (`Source App`, `Target App`) so the project does not depend on or imply any third party.
@@ -54,7 +54,7 @@ Never test against real accounts or conversations. The self-test and the fake wi
 ## Pull requests
 1. Fork, create a branch and make your change.
 2. Run the checks above.
-3. Open a pull request using the template. Describe what and why, how you tested (Dry-run / Step / self-test) and attach a screenshot for UI changes.
+3. Open a pull request using the template. Describe what and why, how you tested (Dry-run / Live with Ask me before each paste / self-test) and attach a screenshot for UI changes.
 4. CI (checks, secret scan, build) and CodeQL must pass.
 
 ## License

@@ -20,13 +20,14 @@
 - **Screen pixels of the two chosen windows** (`PrintWindow`, in memory only) when the profile uses the blue-button check or OCR. Images are not saved, except the reference crops that you deliberately capture with `capture_refs.py` into `refs\`.
 - **Text recognition:** if enabled, the Windows OCR engine on this PC reads a strip of the window image. It runs locally.
 - **The clipboard:** before a transfer CPR remembers the text on the clipboard. After pressing a Copy button it reads the clipboard to get the text; when pasting, it writes the relay text to the clipboard together with the Windows formats that exclude it from **clipboard history**, **cloud clipboard** sync and **clipboard monitors** (`hide_from_clipboard_history`). When the transfer ends, successfully or not, your earlier text is put back (`restore_clipboard`); if the clipboard held no text (nothing, or an image or files, which CPR can't put back) it is emptied so the relayed text doesn't linger. The remembered text stays in memory only.
-- **Windows appearance settings:** whether Windows uses light or dark mode for apps and for the taskbar, high contrast and its colours, and the animation setting, so CPR can follow your theme. These are only read, never changed.
+- **Windows appearance settings:** whether high contrast is on and its colours, and the animation setting. These are only read, never changed.
+- **The window under the pointer** (only while you use **Pick with mouse**): its title, program and position, to outline it. Nothing is saved unless you click to choose it.
 - **Keyboard and mouse idle time:** in Live mode CPR asks Windows how long ago you last used the keyboard or mouse (`GetLastInputInfo`), only to wait until you're done. Nothing about your input is recorded.
 
 ## What CPR writes (all under the folder that holds `config.json`)
 | File | Content | Sensitive? |
 |---|---|---|
-| `config.json` | General settings, the app theme, the window position and the last profile used | No |
+| `config.json` | General settings, *Ask me before each paste*, the window position and the last profile used | No |
 | `profiles\*.json` | Window title patterns, program names, message-box names, regexes | Possibly: titles can name documents or conversations |
 | `logs\relay.log` (+ up to 3 rotated files) | Timestamped actions, window titles, state changes, character counts; **the first line (up to 100 characters) of each relayed message only if `log_text_preview` is on** (off by default) | Yes (titles) |
 | `logs\rounds\*.txt` | The **full text** of each relayed message, if `save_full_text` is on (default on, so you can check what was sent) | Yes |
@@ -54,4 +55,4 @@ The repository ignores `logs\`, round files, `state.json`, `*.log`, `my_*.json` 
 Use **Copy log for sharing** on the Log tab: it copies the log with window titles and quoted text replaced by placeholders. Read it before posting. Never attach `logs\rounds\*.txt` or `my_relay.json`.
 
 ## Third-party components
-CPR is built from open-source Python libraries (PySide6, pywinauto, comtypes, pywin32, OpenCV, NumPy, Pillow and Windows Runtime projections for OCR; PyInstaller for packaging). None of them is configured to transmit data. See [`requirements.txt`](../requirements.txt) for the pinned versions.
+CPR is built from open-source Python libraries (Python with tkinter, pywinauto, comtypes, pywin32 and Windows Runtime projections for OCR; PyInstaller for packaging). None of them is configured to transmit data. See [`requirements.txt`](../requirements.txt) for the pinned versions.

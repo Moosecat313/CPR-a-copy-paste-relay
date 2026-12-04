@@ -1,11 +1,6 @@
 # Pinned from the project .venv (Python 3.12, Windows).
-# Runtime
+# Runtime (the UI is tkinter, which ships with Python; images and detection are pure Python + ctypes)
 comtypes==1.5.0
-numpy==2.5.5
-opencv-python-headless==5.1.0.95
-pillow==13.0.0
-PySide6_Essentials==6.12.0
-shiboken6==6.12.0
 pywin32==312
 pywinauto==0.6.9
 six==1.17.0
@@ -26,3 +21,6 @@ pyinstaller-hooks-contrib==2026.10
 pywin32-ctypes==0.2.3
 setuptools==84.2.1
 typing_extensions==4.16.0
+
+# Developer tools only (tools/logo_sheet.py, tools/make_logo_variants.py) - not needed to run or build CPR:
+#   pillow

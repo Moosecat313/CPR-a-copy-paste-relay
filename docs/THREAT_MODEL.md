@@ -1,6 +1,6 @@
 # CPR threat model
 
-Method: STRIDE per element, for v0.6.x. Reviewed 2026-11 (0.6.0 changed only the look: themes, high contrast and the themed logo; no new inputs, outputs or permissions).
+Method: STRIDE per element, for v0.7.x. Reviewed 2026-12 (0.7.0: tkinter UI, Step merged into Live as *Ask me before each paste*, *Wait for me* / *Hand off to me* waits for the user instead of halting on a time-out, and Pick with mouse reads the window under the pointer; no network, no new permissions, CPR still never clicks unknown controls).
 
 ## 1. System overview
 CPR is a single-user Windows desktop app. It reads two chosen windows through UI Automation, and when the source window is finished it copies the source's last reply and pastes it into the target window's message box, pressing Enter (and, in a two-way profile, does the same in the other direction). It has no server component and makes no network connections. It runs with the signed-in user's normal rights.
@@ -8,7 +8,7 @@ CPR is a single-user Windows desktop app. It reads two chosen windows through UI
 ```mermaid
 flowchart LR
     subgraph User["Windows user session (medium integrity)"]
-        UI[CPR window<br/>PySide6] --> Eng[Relay engine<br/>look, guard, transfer]
+        UI[CPR window<br/>tkinter] --> Eng[Relay engine<br/>look, guard, transfer]
         Eng --> UIA[UI Automation reads<br/>names, text, rectangles]
         Eng --> Pix[PrintWindow pixels<br/>+ Windows OCR, in memory]
         Eng --> Clip[(Clipboard)]
@@ -43,16 +43,16 @@ flowchart LR
 ### Spoofing
 | Threat | Mitigation |
 |---|---|
-| A different window matches the profile's title (a look-alike, or a second copy of the app) and receives the text | Title regexes plus a program-path filter (*must contain* / *must NOT contain*); a profile with no pattern, or one that matches every title without a program filter, is refused; **in Step and Live, more than one match halts** instead of guessing; the **Target check** shows the full title and program of each window (with an on-screen outline) and the next text before any Step or Live run; confirmed windows are **pinned by handle** and a closed, retitled or re-owned window halts the run; CPR's own windows are never matched; Step prompts name the target window. |
+| A different window matches the profile's title (a look-alike, or a second copy of the app) and receives the text | Title regexes plus a program-path filter (*must contain* / *must NOT contain*); a profile with no pattern, or one that matches every title without a program filter, is refused; **in Live, more than one match halts** instead of guessing; the **Target check** shows the full title and program of each window (with an on-screen outline) and the next text before any Live run; confirmed windows are **pinned by handle** and a closed, retitled or re-owned window halts the run; CPR's own windows are never matched; *Ask me before each paste* prompts name the target window; Pick with mouse saves the exact title and program. |
 | A tampered exe in a download | Release SHA-256 sums in the notes and in `SHA256SUMS.txt`; per-user, no installer, nothing is registered with Windows. The exe is not code-signed (see residual risks). |
 
 ### Tampering
 | Threat | Mitigation |
 |---|---|
 | Edited `config.json` or profile makes CPR send more or to the wrong place | Files are parsed as JSON (no code execution); `profiles.validate` rejects unknown modes, a bad direction, empty or match-everything window patterns and regexes that do not compile; *Tested* is computed from a fingerprint of the window and message-box settings, so an edited profile shows as untested and a Live run needs an extra acknowledgement; the guards (size cap, repeat text, must-match, empty/idle target) run regardless of the profile. Anyone who can edit those files already acts as the user. |
-| The clipboard is changed by another program between copy and paste | `paste_text` writes the relay text to the clipboard only after the Step confirmation, immediately before Ctrl+V; the paste is verified in the target box. Text pasted by another program would normally differ in its first 25 normalised characters and fail the verification (see residual risks for the limits of that check). |
+| The clipboard is changed by another program between copy and paste | `paste_text` writes the relay text to the clipboard only after the *Ask me before each paste* confirmation (when on), immediately before Ctrl+V; the paste is verified in the target box. Text pasted by another program would normally differ in its first 25 normalised characters and fail the verification (see residual risks for the limits of that check). |
 | Text from one app injects instructions or oversized data into the other | The text is length-capped (60,000 characters), optionally restricted by a *must match* regex per direction, checked for things that look like secrets, never executed by CPR, and the repeat guard stops loops. What the target does with it is outside CPR. |
-| Focus is stolen between the checks and the key press | After a Step confirmation the window is brought to the front and the message box re-checked; the foreground is checked immediately before Ctrl+V and again before Enter; a mismatch halts. Live waits until the user has stopped typing or using the mouse, so their input doesn't collide with CPR's; the run bar never takes focus. A very short race remains (residual risks). |
+| Focus is stolen between the checks and the key press | After a confirmation or a *Continue* the window is brought to the front and the message box re-checked; the foreground is checked immediately before Ctrl+V and again before Enter; a mismatch halts. Live waits until the user has stopped typing or using the mouse, so their input doesn't collide with CPR's; the run bar never takes focus. A very short race remains (residual risks). |
 
 ### Repudiation
 | Threat | Mitigation |
@@ -72,7 +72,9 @@ flowchart LR
 | Threat | Mitigation |
 |---|---|
 | A runaway loop floods the target app or burns usage limits | *Max rounds* (default 1; shortcuts use 10 and 1), the repeat-text guard, the target-busy guard, a stop-text hard stop (for example limit banners), timeouts on every wait, a countdown before an auto-started Live run, and a stop key that is **verified** at start (a missing stop key is shown and must be acknowledged for Live) plus an always-on-top Stop button. |
-| A keypress meant for another program confirms a paste | The confirm key is separate from pause and registered only while a Step prompt waits; keys are not held while idle. |
+| While CPR waits for you (hand-off, time-out, pause) you click in the target and leave a draft, or switch windows | *Continue* only resumes the normal checks: the confirmed window must still match, its message box must be empty and focused, the target must have finished; any failure halts. CPR never clicks on your behalf. |
+| Pick with mouse chooses a look-alike window | The pick saves the exact title and program; the main view and the Target check show the match count and the full title, and a pick of the other side's window is refused. |
+| A keypress meant for another program confirms a paste | The confirm key is separate from pause and registered only while CPR waits for you (a prompt, a hand-off or a pause); keys are not held while idle. |
 | CPR hangs on an unresponsive window | UI Automation reads happen in a worker thread; Stop and Pause are checked every 200 ms between steps; closing the window sets the stop event and waits up to 3 seconds. A single blocked UI Automation call can still delay a stop (residual risks). |
 | A huge log or round folder | `relay.log` rotates at 2 MB with three old files; saved texts are deleted after `keep_days` (30); the size cap limits each round file. |
 
@@ -93,7 +95,7 @@ flowchart LR
 | Code-level flaws | CodeQL (Python, `security-extended`) on every push and pull request and weekly; pyflakes in CI. |
 
 ## 5. Residual risks and follow-ups
-- **Wrong window or box, short race.** Between the last check and the key press another window could take focus. The checks make this unlikely, not impossible; use Step mode and Dry-run for new profiles.
+- **Wrong window or box, short race.** Between the last check and the key press another window could take focus. The checks make this unlikely, not impossible; use Dry-run and *Ask me before each paste* for new profiles.
 - **Weak paste verification.** The paste is accepted when the first 25 normalised characters of the text appear in the box (or the box is non-empty and the blue-button check agrees). A box that already held the same first characters is excluded by the "composer must be empty" rule, but a partial paste would not be noticed.
 - **UI Automation is a best-effort reader.** Apps can expose wrong or stale text; "done" detection is a heuristic. The guards turn most failures into halts, not into wrong sends.
 - **No isolation from the target app.** Anything CPR pastes is treated by the target as typed by the user.

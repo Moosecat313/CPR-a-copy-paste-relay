@@ -1,32 +1,32 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec for CopyPasteRelay (GUI, onefile, windowed). Build:
     .venv\\Scripts\\pyinstaller --noconfirm --clean CopyPasteRelay.spec
-Output: dist\\CopyPasteRelay.exe. config.json / refs\\ / logs\\ are read from the project folder at runtime;
-profiles\\ is read from the project folder too; the logo (relay_logo.jpg) and its icon/header files are bundled inside the exe."""
+Output: dist\\CopyPasteRelay.exe. config.json / refs\\ / profiles\\ / logs\\ / docs\\ are read from the project folder at
+runtime; the mono logo and the design tokens are bundled inside the exe.
+0.7: the UI is tkinter (ships with Python) and detection is pure Python + ctypes, so Qt, OpenCV, NumPy and Pillow are
+excluded. UPX is off: packed exes are flagged by some antivirus products more often."""
 import os
 import winrt
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, collect_submodules
 
-# Paths are resolved from this file / the installed packages, so the build works from any checkout (and in CI).
 ROOT = os.path.abspath(SPECPATH)
 WINRT_HOOKS = [os.path.join(p, "__pyinstaller") for p in winrt.__path__]
 
-datas = [("assets\\relay_icon.ico", "assets"), ("assets\\relay_logo_header.png", "assets"), ("assets\\relay_logo.jpg", "assets"),
-         ("assets\\tokens.json", "assets"), ("assets\\logo_light.png", "assets"), ("assets\\logo_dark.png", "assets"),
-         ("assets\\logo_mono.png", "assets")]
+datas = [("assets\\tokens.json", "assets"), ("assets\\logo_mono.png", "assets")]
 binaries, hiddenimports = [], [
-    "detect", "uia", "profiles", "relay", "gui", "theme", "hud", "dialogs", "hotkeys", "guards", "messages", "version",
+    "detect", "uia", "profiles", "relay", "gui", "theme", "hud", "dialogs", "picker", "pngio", "hotkeys", "guards", "messages", "version",
+    "tkinter", "tkinter.ttk", "tkinter.font", "tkinter.filedialog",
     "win32gui", "win32con", "win32process", "win32ui", "win32clipboard",
     "win32api", "pywintypes", "pythoncom", "win32timezone",
-    "comtypes", "pywinauto", "cv2", "numpy", "PIL",
+    "comtypes", "pywinauto",
     "winrt", "winrt.windows.media.ocr", "winrt.windows.graphics.imaging",
     "winrt.windows.storage.streams", "winrt.windows.globalization",
     "winrt.windows.foundation", "winrt.windows.foundation.collections",
-    "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets",
 ]
-for pkg in ("winrt", "pywinauto", "comtypes", "cv2"):
+for pkg in ("winrt", "comtypes"):
     d, b, h = collect_all(pkg)
     datas += d; binaries += b; hiddenimports += h
+hiddenimports += collect_submodules("pywinauto")
 
 a = Analysis(
     ["relay.py"],
@@ -34,9 +34,8 @@ a = Analysis(
     binaries=binaries, datas=datas, hiddenimports=hiddenimports,
     hookspath=WINRT_HOOKS,
     hooksconfig={}, runtime_hooks=[],
-    excludes=["tkinter", "PySide6.QtNetwork", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtPdf",
-              "PySide6.QtSvg", "PySide6.QtOpenGL", "PySide6.QtDBus", "PySide6.QtTest", "PySide6.QtSql",
-              "PySide6.QtPrintSupport", "PySide6.QtXml", "PySide6.QtConcurrent"],
+    excludes=["PySide6", "shiboken6", "PyQt5", "PyQt6", "cv2", "numpy", "PIL", "matplotlib", "scipy", "pandas",
+              "IPython", "jupyter", "pytest", "lib2to3", "pydoc_data", "tkinter.test", "idlelib", "turtledemo", "turtle"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

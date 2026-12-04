@@ -117,6 +117,8 @@ def window_at(x, y, own_pid=None):
     """The top-level window under screen point (x, y), skipping CPR's own windows (the picker overlay, the outline,
     the tooltip). -> dict(hwnd, title, exe, rect) or None (desktop, taskbar-free spot). Read-only:
     WindowFromPoint + GetAncestor(GA_ROOT), then the next windows down the Z order while the hit is one of CPR's."""
+    if not WIN:
+        return None
     own = os.getpid() if own_pid is None else own_pid
     h = user32.WindowFromPoint(wt.POINT(int(x), int(y)))
     h = (user32.GetAncestor(h, 2) or h) if h else None           # GA_ROOT

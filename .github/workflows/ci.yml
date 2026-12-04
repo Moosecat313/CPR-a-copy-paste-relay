@@ -61,7 +61,7 @@ jobs:
       - name: Lint (pyflakes)
         run: |
           python -m pip install pyflakes==3.4.0
-          python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py hotkeys.py guards.py messages.py version.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py tests
+          python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py picker.py pngio.py hotkeys.py guards.py messages.py version.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py tests
 
       - name: Smoke tests
         run: python tests/test_smoke.py
@@ -85,15 +85,20 @@ jobs:
           if (-not (Test-Path dist\CopyPasteRelay.exe)) { Write-Error 'dist\CopyPasteRelay.exe was not built'; exit 1 }
           $stage = 'artifacts\stage'
           New-Item -ItemType Directory -Force "$stage\profiles", "$stage\refs" | Out-Null
-          Copy-Item dist\CopyPasteRelay.exe, config.json, README.md $stage
+          Copy-Item dist\CopyPasteRelay.exe, config.json, README.md, CHANGELOG.md $stage
           Copy-Item profiles\default_two_way.json "$stage\profiles"
           Copy-Item refs\*.png "$stage\refs"
+          Copy-Item docs "$stage\docs" -Recurse          # Help opens these local guides; online copies are the fallback
           $zip = "artifacts\CopyPasteRelay-$v.zip"
           Compress-Archive -Path "$stage\*" -DestinationPath $zip -Force
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $names = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip)).Entries.FullName
           $bad = $names | Where-Object { $_ -match '(?i)(^|[\\/])(logs|logs_selftest|rounds|shots)([\\/]|$)|state\.json|my_[^\\/]*\.json|\.log$|\.pdb$' }
           if ($bad) { Write-Error "$zip contains files that must not ship: $bad"; exit 1 }
+          $need = 'CopyPasteRelay.exe', 'config.json', 'docs/USER_GUIDE.md', 'docs/TROUBLESHOOTING.md'
+          $have = $names | ForEach-Object { $_ -replace '\\', '/' }
+          $missing = $need | Where-Object { $have -notcontains $_ }
+          if ($missing) { Write-Error "$zip is missing: $missing"; exit 1 }
           "$zip : $($names.Count) files, none excluded"
           $names
           $files = @((Resolve-Path $zip).Path, (Resolve-Path dist\CopyPasteRelay.exe).Path)

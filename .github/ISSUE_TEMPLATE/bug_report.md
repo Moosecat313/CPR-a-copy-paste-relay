@@ -20,8 +20,8 @@ A clear description of the problem.
 - CPR version (release tag, or commit if run from source): 
 - Windows version: 
 - Running from: exe / `python relay.py`
-- Mode: Dry-run / Step / Live
-- App theme: System / Light / Dark, and whether Windows high contrast is on:
+- Mode: Dry-run / Live (Ask me before each paste on or off; Wait for me on or off)
+- Whether Windows high contrast is on:
 - Profile: copy mode (`after_label` / `last_button` / `last_text`) and done detection (`pixel` / `text_stable`): 
 
 **Log**

@@ -7,13 +7,13 @@ The hit test is detect.window_at (WindowFromPoint + GetAncestor(GA_ROOT)), which
 done(hit) gets dict(hwnd, title, exe, rect), or None when cancelled. Nothing is clicked, focused or typed."""
 import ctypes, os, re, sys
 import tkinter as tk
-import detect, guards, theme
+import detect, guards
 from theme import C, F, px
 
 
 def spec_for(hit):
     """The window match for a picked window: its exact title and its program, so it can never match every window."""
-    exe = os.path.basename(hit.get("exe") or "")
+    exe = re.split(r"[\\/]", hit.get("exe") or "")[-1]          # the file name (Windows or / separators)
     return {"title_regex": ["^" + re.escape(hit["title"]) + "$"], "require_exe_contains": exe, "exclude_exe_contains": ""}
 
 

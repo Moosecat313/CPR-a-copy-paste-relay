@@ -26,8 +26,9 @@ source, target = fake(base["a"], "RelayFake-Source"), fake(base["b"], "RelayFake
 chat = copy.deepcopy(source); chat.update(name="Chat", subtitle="generic fake")
 chat["window"]["title_regex"] = ["^RelayFake-Chat$"]; chat["composer"]["edit_name"] = "Message"
 chat["copy"].update(mode="last_text", min_chars=20); chat["busy"].update(method="text_stable", text_stable_polls=6, stop_button_regex="")
-def prof(pid, a, b, direction, must="", ba=""):
-    p = profiles.normalize(dict(id=pid, name=pid, tested=False, direction=direction, a=a, b=b, a_to_b=dict(must_match=must), b_to_a=dict(must_match=ba)))
+def prof(pid, a, b, direction, must="", ba="", wait_for_me=False):
+    p = profiles.normalize(dict(id=pid, name=pid, tested=False, direction=direction, a=a, b=b, a_to_b=dict(must_match=must), b_to_a=dict(must_match=ba),
+                                wait_for_me=wait_for_me))
     assert not profiles.validate(p), profiles.validate(p)
     json.dump(p, open(f"{LOGS}/{pid}.json", "w"), indent=1)
 prof("default_fake", source, target, "two_way", must="Step")
@@ -36,6 +37,9 @@ prof("twowaygen", chat, target, "two_way")
 prof("guardprof", chat, target, "one_way", must="^NEVERMATCH$")
 amb = copy.deepcopy(chat); amb["window"]["title_regex"] = ["^RelayFake-(Source|Chat)$"]
 prof("ambiguous", amb, target, "one_way")
+hand = copy.deepcopy(target); hand["hand_off"] = dict(when="before_paste", note="Selftest: press Continue")
+prof("handoff", chat, hand, "one_way")
+prof("waitme", chat, target, "one_way", wait_for_me=True)
 
 ps = subprocess.Popen(["powershell", "-STA", "-NoProfile", "-File", "selftest/fake_apps.ps1"])
 time.sleep(7)
@@ -104,13 +108,13 @@ try:
     n0 = read("target_received.txt")
     out = relay("ambiguous", "--live", "--max-rounds", "1"); print(out[-500:])
     check("ambiguous match HALTs and nothing is pasted", "windows match" in out and "HALT" in out and read("target_received.txt") == n0)
-    print("--- 9) Step mode in-process: the prompt names the target window and previews the text; pause never confirms")
+    print("--- 9) Live with Ask me before each paste (--step) in-process: the prompt names the target window and previews the text; pause never confirms")
     reset_state(); time.sleep(8)
     import relay as R
     rcfg = R.load_cfg(f"{LOGS}/config.json", 1, profile=f"{LOGS}/onewaygen.json", home=HERE)
     lg = logging.getLogger("selftest-step"); lg.addHandler(logging.StreamHandler(sys.stdout)); lg.setLevel(logging.INFO)
     evp, evs, evc = threading.Event(), threading.Event(), threading.Event()
-    rr = R.Relay(rcfg, "step", lg, evp, evs, False, ev_confirm=evc)
+    rr = R.Relay(rcfg, "live", lg, evp, evs, False, ev_confirm=evc, ask=True)
     prompts, paused_ok = [], []
     def answer():
         while not evs.is_set():
@@ -129,6 +133,60 @@ try:
     check("target received the text after confirmation", bool(got.strip()))
     norm = lambda t: " ".join(t.replace("\u23ce", " ").replace("\u2026", " ").split())
     check("prompt previews the text that was then pasted", bool(prompts) and len(prompts[0]["preview"]) > 10 and norm(prompts[0]["preview"])[:30] in norm(got))
+    def run_bg(rr, start="a"):
+        box = {}
+        th = threading.Thread(target=lambda: box.update(reason=R.run_session(rr, start)), daemon=True); th.start(); return th, box
+    def wait_for(fn, secs=40):
+        end = time.time() + secs
+        while time.time() < end:
+            if fn(): return True
+            time.sleep(0.1)
+        return False
+    print("--- 10) Hand off to me (before CPR pastes): nothing is pasted until Continue")
+    reset_state(); time.sleep(8)
+    hcfg = R.load_cfg(f"{LOGS}/config.json", 1, profile=f"{LOGS}/handoff.json", home=HERE)
+    evp, evs, evc, evk = (threading.Event() for _ in range(4))
+    rr = R.Relay(hcfg, "live", lg, evp, evs, False, ev_confirm=evc, ev_skip=evk)
+    n0 = read("target_received.txt"); th, box = run_bg(rr)
+    got_wait = wait_for(lambda: (rr.awaiting or {}).get("action") == "handoff")
+    aw = dict(rr.awaiting or {}); time.sleep(1.0)
+    check("hand-off: CPR waits for you before pasting", got_wait and aw.get("kind") == "step" and aw.get("note") == "Selftest: press Continue")
+    check("hand-off: nothing pasted while waiting", read("target_received.txt") == n0)
+    evc.set(); th.join(60)
+    check("hand-off: Continue goes on and the text is pasted", box.get("reason") is None and read("target_received.txt") != n0)
+    print("--- 11) Wait for me: a timeout waits for you instead of stopping; Stop then sends nothing")
+    reset_state(); time.sleep(8)
+    wcfg = R.load_cfg(f"{LOGS}/config.json", 1, profile=f"{LOGS}/waitme.json", home=HERE); wcfg["waits"]["a_timeout_s"] = 1
+    evp, evs, evc, evk = (threading.Event() for _ in range(4))
+    rr = R.Relay(wcfg, "live", lg, evp, evs, False, ev_confirm=evc, ev_skip=evk)
+    n0 = read("target_received.txt"); th, box = run_bg(rr)
+    got_wait = wait_for(lambda: (rr.awaiting or {}).get("kind") == "timeout", 30)
+    check("timeout: CPR waits for you (no halt)", got_wait and th.is_alive())
+    evs.set(); th.join(30)
+    check("timeout: Stop stops as stopped-by-you and nothing is pasted", (rr.halt or {}).get("code") == "user_stop" and read("target_received.txt") == n0)
+    print("--- 12) Pause, then Continue")
+    reset_state(); time.sleep(8)
+    pcfg = R.load_cfg(f"{LOGS}/config.json", 1, profile=f"{LOGS}/onewaygen.json", home=HERE)
+    evp, evs, evc, evk = (threading.Event() for _ in range(4))
+    rr = R.Relay(pcfg, "live", lg, evp, evs, False, ev_confirm=evc, ev_skip=evk)
+    n0 = read("target_received.txt"); evp.set(); th, box = run_bg(rr)
+    paused = wait_for(lambda: rr.paused, 10); time.sleep(2.0)
+    check("paused: nothing happens while paused", paused and read("target_received.txt") == n0 and th.is_alive())
+    evc.set(); th.join(60)
+    check("Continue resumes and the run finishes", box.get("reason") is None and read("target_received.txt") != n0)
+    print("--- 13) Pick with mouse: the window under the pointer, ignoring CPR's own windows")
+    import tkinter as tk, picker
+    h = detect.find_window(dict(title_regex=["^RelayFake-Target$"]))[0]
+    l, t, r_, b_ = detect.window_rect(h); cx, cy = (l + r_) // 2, (t + b_) // 2
+    root = tk.Tk(); root.overrideredirect(True); root.attributes("-topmost", True); root.attributes("-alpha", 0.3)
+    root.geometry(f"200x120+{cx - 100}+{cy - 60}"); root.update(); time.sleep(0.5); root.update()
+    hit = detect.window_at(cx, cy)
+    check("window_at skips CPR's own overlay and finds the fake target", bool(hit) and hit["hwnd"] == h and hit["title"] == "RelayFake-Target")
+    root.destroy()
+    if hit:
+        spec = picker.spec_for(hit)
+        check("the picked window gives an exact match: 1 window, no wildcard", len(detect.find_windows(spec)) == 1 and spec["title_regex"] == ["^RelayFake\\-Target$"]
+              and picker.match_text(spec, detect.find_windows(spec))[1] == "success")
 finally:
     open(f"{LOGS}/quit.flag", "w").close(); time.sleep(1.5); ps.kill()
 print("ALL PASS" if ok else "SOME FAILED"); sys.exit(0 if ok else 1)

@@ -1,13 +1,43 @@
 # Changelog
 
-All notable changes to CPR — Copy-Paste Relay are documented here. Only the latest release (0.6.0) is published; older entries are kept as history, and their links point at the source code of that version. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+All notable changes to CPR — Copy-Paste Relay are documented here. Only the latest release (0.6.0) is published (0.7.0 is not released yet); older entries are kept as history, and their links point at the source code of that version. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Documentation
-- README, user guide, privacy, threat model, security, contributing, releasing and the issue / pull request templates checked against 0.6.0: run bar Step prompt buttons (*Paste* / *Send*), Relay tab and dock layout, the ⋯ menu, editor tabs, the Display settings section, the themed logo, hotkey rules and every command-line flag (including `--screenshot`).
-- New screenshots from 0.6.0: Light, Dark and high contrast, Settings, Display settings, Target check, run bar, profile editor and the logo variants.
-- Changelog links for the unpublished 0.5.0 and 0.4.1 releases now point at the source history instead of deleted release pages.
+## [0.7.0] - not yet released
+
+A smaller, simpler CPR. The app is now high contrast only, the window is drawn with tkinter (part of Python) instead of Qt, and image detection is plain Python, so the exe is much smaller. Step mode is merged into Live, and CPR can now wait for you when an app needs a click.
+
+### Added
+- **Pick with mouse.** Next to each window (Source A and Target B) in the main view, the profile editor and the setup guide. CPR hides itself and shows a crosshair. The window under the pointer gets a yellow outline and a tooltip with its title and program. Click to choose it; Esc or a right-click cancels. The pick saves the exact title and the program name, never a match-everything pattern, then shows how many windows match ("✓ Matches 1 window"). Choose from list… does the same with the keyboard; the mouse picker is optional.
+- **Ask me before each paste** (On / Off switch on the Relay tab, saved in `config.json` as `run.ask_before_paste`). On gives the old Step behaviour: you confirm every paste and every Enter on the run bar.
+- **Wait for me when I need to click something** (On / Off, saved per profile as `wait_for_me`, on by default). When an app doesn't show it is finished in time, CPR waits for you instead of stopping. The run bar says *Waiting for you: do the action in <window>, then press Continue (F7)*, with **Continue**, **Skip** and **Stop**.
+- **Hand off to me** (profile editor, per window): *Never*, *Before CPR pastes here* or *After CPR sends here*, with a note on what to do. CPR waits for Continue at that point and never clicks for you.
+- **Pause and Continue.** Pause a running Live run with the pause key (F8) or the run bar, use your windows freely, then press Continue (the confirm key, F7, or the button). F7 is registered only while CPR waits for you.
+- **Bundled guides.** The release zip includes `docs\`. Help opens the local guide when it is there and the online guide on GitHub otherwise; *Open guides folder* falls back to the online docs folder.
+- Smoke tests for the palette (at most 6 colours, grey values at least 40 apart, every text pair 4.5:1 and control edge 3:1, also with the Windows high contrast colours), the mouse picker match (exact title + program, no wildcard), Ask / Wait for me / hand-off / pause and Continue in the engine, the local / online Help fallback, the PNG reader and the tkinter window (keyboard focus, run bar never takes focus, Stop is the largest run bar button, Start and Stop visible at 640 × 480, no hard-coded colours). The self-test adds a hand-off run, a timeout hand-off and a mouse pick on a fake window.
+
+### Changed
+- **High contrast only.** Light, Dark and the Mica backdrop are gone. CPR uses six colours chosen to stay apart in grey, so it reads on a monochrome display, and every state also has a symbol or a word (✓ ⚠ ✗ ○, On / Off), never colour alone:
+
+  | Colour | Hex | Grey (0–255) | Used for |
+  |---|---|---|---|
+  | Black | `#000000` | 0 | background, text on fills |
+  | Dark grey | `#333333` | 51 | hover, disabled borders, meter track |
+  | Red | `#FF3B30` | 116 | Stop only, and errors (with ✗) |
+  | Light grey | `#A3A3A3` | 163 | secondary text, borders |
+  | Yellow | `#FFD60A` | 203 | focus ring, selected segment, warnings (with ⚠), the waiting prompt |
+  | White | `#FFFFFF` | 255 | text, the primary button, the logo |
+
+  When Windows high contrast is on, CPR uses your Windows colours instead. The logo is the one-colour version in the text colour.
+- **New look in tkinter / ttk:** flat buttons with a 2 px yellow focus ring, 1 px card borders, 4 / 8 px spacing, segmented selectors, On / Off switches, Unicode symbols and the system font with a type scale. Minimum window 640 × 480.
+- **Modes:** *Dry-run* (safe preview) and *Live* (the main Start). `--step` still works: it means `--live --ask`. A profile is marked tested after a Live round with Ask me before each paste on.
+- **Smaller exe.** Qt (PySide6), OpenCV, NumPy and Pillow are no longer used. Screen capture, the round-button check, the template match and the PNG files are done in plain Python with ctypes. The detection gives the same results as before on the test images.
+
+### Removed
+- The Light / Dark / System theme choice, Mica and rounded corners, and the themed logo variants (`ui.theme` and `ui.mica` in `config.json` are ignored).
+- The tray icon (tkinter has none). When CPR stops with a problem or waits for you, its taskbar button flashes instead.
+- Screen-reader announcements and accessible names on CPR's own drawn controls are reduced: tkinter doesn't expose them to screen readers the way Qt did. Every control still has visible text and works from the keyboard.
 
 ## [0.6.0] - 2026-11-28
 
@@ -190,6 +220,7 @@ A usability and safety release, based on a full UX review. The headline: CPR now
 - Config file, F8 / F9 hotkeys and a timestamped log at `logs/relay.log`.
 
 [Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.6.0...HEAD
+[0.7.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.6.0...HEAD
 [0.6.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.6.0
 [0.5.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/a96179725f14ed618132c9afd15b04d5a7802cc2...3befbcf31df06723afa735acb595b4f7f3301c37
 [0.4.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/a96179725f14ed618132c9afd15b04d5a7802cc2
