@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: python
           build-mode: none
@@ -33,7 +33,7 @@ jobs:
       # Code scanning (the Security tab) isn't available for this private repository, so the results are not
       # uploaded; instead this job fails if CodeQL finds anything. If code scanning is turned on later, remove
       # upload / output and the check step to get the alerts in the Security tab again.
-      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:python"
           upload: never
