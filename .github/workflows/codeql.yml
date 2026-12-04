@@ -30,6 +30,33 @@ jobs:
           build-mode: none
           queries: security-extended
 
+      # Code scanning (the Security tab) isn't available for this private repository, so the results are not
+      # uploaded; instead this job fails if CodeQL finds anything. If code scanning is turned on later, remove
+      # upload / output and the check step to get the alerts in the Security tab again.
       - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           category: "/language:python"
+          upload: never
+          output: codeql-results
+
+      - name: Fail on any CodeQL finding
+        run: |
+          python3 - <<'EOF'
+          import glob, json, sys
+          files = glob.glob("codeql-results/*.sarif")
+          if not files:
+              sys.exit("no SARIF results were written")
+          found = 0
+          for f in files:
+              for run in json.load(open(f, encoding="utf-8")).get("runs", []):
+                  for res in run.get("results", []):
+                      if res.get("suppressions"):
+                          continue
+                      found += 1
+                      loc = res.get("locations", [{}])[0].get("physicalLocation", {})
+                      uri = loc.get("artifactLocation", {}).get("uri", "")
+                      line = loc.get("region", {}).get("startLine", 1)
+                      print(f"::error file={uri},line={line}::{res.get('ruleId')}: {res.get('message', {}).get('text', '')}")
+          print(f"CodeQL findings: {found} in {len(files)} SARIF file(s)")
+          sys.exit(1 if found else 0)
+          EOF
