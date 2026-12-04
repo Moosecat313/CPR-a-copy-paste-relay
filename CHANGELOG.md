@@ -32,7 +32,7 @@ A smaller, simpler CPR. The app is now high contrast only, the window is drawn w
   When Windows high contrast is on, CPR uses your Windows colours instead. The logo is the one-colour version in the text colour.
 - **New look in tkinter / ttk:** flat buttons with a 2 px yellow focus ring, 1 px card borders, 4 / 8 px spacing, segmented selectors, On / Off switches, Unicode symbols and the system font with a type scale. Minimum window 640 × 480.
 - **Modes:** *Dry-run* (safe preview) and *Live* (the main Start). `--step` still works: it means `--live --ask`. A profile is marked tested after a Live round with Ask me before each paste on.
-- **Smaller exe.** Qt (PySide6), OpenCV, NumPy and Pillow are no longer used. Screen capture, the round-button check, the template match and the PNG files are done in plain Python with ctypes. The detection gives the same results as before on the test images.
+- **Smaller exe:** about 16 MB instead of about 106 MB. Qt (PySide6), OpenCV, NumPy and Pillow are no longer used. Screen capture, the round-button check, the template match and the PNG files are done in plain Python with ctypes. The detection gives the same results as before on the test images.
 
 ### Removed
 - The Light / Dark / System theme choice, Mica and rounded corners, and the themed logo variants (`ui.theme` and `ui.mica` in `config.json` are ignored).
