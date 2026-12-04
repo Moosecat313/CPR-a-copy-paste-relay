@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 import detect, guards, hotkeys, picker, profiles, theme, uia
 import relay as R
-from theme import C, F, px, SP, lab, set_colour, Button, Card, Combo, Dlg, Entry, NumberBox, ScrollFrame, Segmented, Toggle
+from theme import C, F, px, lab, set_colour, Button, Card, Combo, Dlg, Entry, NumberBox, ScrollFrame, Segmented, Toggle
 from version import APP_LONG, APP_NAME, APP_TITLE, __version__
 
 SIDE = {"a": "Source window (A)", "b": "Target window (B)"}

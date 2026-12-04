@@ -9,7 +9,7 @@ Highlight, HighlightText, HotLight) instead.
 The widgets here are drawn with plain Tk so they look the same on every Windows version: flat buttons with a
 1 px border and a 2 px focus ring, cards with 1 px borders, segmented selectors, On / Off switches, and a mono logo
 recoloured to the text colour. Every focusable widget carries a name (.a11y) used for its tooltip and the tests."""
-import ctypes, json, os, sys, time
+import ctypes, json, os, sys
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk

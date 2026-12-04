@@ -9,7 +9,7 @@ import detect, guards, hotkeys, messages, picker, profiles, theme
 import relay as R
 from dialogs import AboutDialog, FirstRunGuide, ProbeDialog, ProfileEditor, TargetCheck, WindowPicker, run_bg
 from hud import Badge, RunHud
-from theme import C, F, px, SP, lab, set_colour, Button, Card, Combo, Entry, Meter, NumberBox, ScrollFrame, Segmented, Toggle
+from theme import C, F, px, lab, set_colour, Button, Card, Combo, Entry, Meter, NumberBox, ScrollFrame, Segmented, Toggle
 from version import APP_LONG, APP_NAME, APP_TITLE, __version__
 
 MODE_VERB = {"dry-run": "\u25b6  Start &Dry-run", "live": "\u25b6  Start &Live", "ask": "\u25b6  Start &Live (ask)"}
