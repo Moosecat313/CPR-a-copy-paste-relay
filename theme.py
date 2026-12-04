@@ -13,7 +13,7 @@ import ctypes, json, os, sys
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
-import pngio
+import icons, pngio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(getattr(sys, "_MEIPASS", HERE), "assets")
@@ -228,7 +228,7 @@ def set_window_icon(win, default=False):
 
 
 def logo_image(master, size, colour=None):
-    key = (size, colour or C["text"])
+    key = (size, colour or C["text"], str(master.tk.call("winfo", "id", ".")))
     if key not in _LOGO:
         import base64
         w, h, rgba = logo_rgba(size, colour)
@@ -250,6 +250,12 @@ def set_colour(label, colour):
     label.colour = colour; label.configure(fg=C.get(colour, colour))
 
 
+def keyboard_tips(root):
+    """Tooltips also show when a control gets keyboard focus, once the keyboard is used (Tab / Shift+Tab)."""
+    root.bind_all("<KeyPress-Tab>", lambda e: STATE.update(kbd=True), add="+")
+    root.bind_all("<Shift-Tab>", lambda e: STATE.update(kbd=True), add="+")
+
+
 def tip(widget, text):
     """A small high contrast tooltip after a short hover."""
     state = {"job": None, "win": None}
@@ -268,6 +274,7 @@ def tip(widget, text):
         if state["job"]: widget.after_cancel(state["job"]); state["job"] = None
         if state["win"]: state["win"].destroy(); state["win"] = None
     widget.bind("<Enter>", enter, add="+"); widget.bind("<Leave>", leave, add="+"); widget.bind("<ButtonPress>", leave, add="+")
+    widget.bind("<FocusIn>", lambda e: e.widget is widget and STATE.get("kbd") and enter(e), add="+"); widget.bind("<FocusOut>", leave, add="+")
     widget.tip_text = text
 
 
@@ -287,7 +294,8 @@ def _mnemonic(widget, text, fn):
 class Button(tk.Frame):
     """Flat button: kind primary (white fill), secondary (outline), danger (red fill, Stop only), subtle (no border).
     2 px yellow focus ring outside a 1 px border. Space or Enter presses it; '&' gives an Alt+letter key."""
-    def __init__(self, parent, text, command=None, kind="secondary", name=None, tipt=None, takefocus=True, pad=(16, 6), big=False, minwidth=0, bg=None):
+    def __init__(self, parent, text, command=None, kind="secondary", name=None, tipt=None, takefocus=True, pad=(16, 6), big=False, minwidth=0, bg=None,
+                 icon=None, isize=None):
         self.pbg = bg or C["bg"]
         super().__init__(parent, bg=self.pbg, highlightthickness=px(2), highlightbackground=self.pbg, highlightcolor=C["focus"], takefocus=1 if takefocus else 0, bd=0)
         self.command, self.kind, self.enabled, self._hover, self._down, self._tf = command, kind, True, False, False, bool(takefocus)
@@ -296,7 +304,11 @@ class Button(tk.Frame):
         self.label = tk.Label(self.border, text=txt, underline=ul, font=F["h2" if big else "strong"], padx=px(pad[0]), pady=px(pad[1]), bd=0, cursor="hand2")
         self.label.pack(fill="both", expand=True, padx=0 if kind == "subtle" else 1, pady=0 if kind == "subtle" else 1)
         if minwidth: self.label.configure(width=minwidth)
-        self.a11y = name or txt.strip()
+        self.icon, self.isize = icon, isize or px(22 if big else 18)
+        if icon: self.label.configure(compound="left" if txt.strip() else "center", text=(" " + txt) if txt.strip() else "", underline=ul + 1 if ul >= 0 else -1)
+        if icon and not txt.strip():        # an image label ignores padx / pady: size the click target explicitly (>= 32 px)
+            self.label.configure(width=max(self.isize + 2 * px(pad[0]), px(30)), height=max(self.isize + 2 * px(pad[1]), px(30)))
+        self.a11y = name or txt.strip() or icons.MEANING.get(icon, "")
         for w in (self, self.border, self.label):
             w.bind("<Enter>", self._enter); w.bind("<Leave>", self._leave)
             w.bind("<ButtonPress-1>", self._press); w.bind("<ButtonRelease-1>", self._release)
@@ -322,6 +334,7 @@ class Button(tk.Frame):
         fill, fg, edge = self.colours()
         self.configure(bg=self.pbg, highlightbackground=self.pbg, highlightcolor=C["focus"])
         self.border.configure(bg=edge); self.label.configure(bg=fill, fg=fg, activebackground=fill, cursor="hand2" if self.enabled else "")
+        if self.icon: self.label.configure(image=icons.image(self, self.icon, self.isize, fg))
 
     def _enter(self, _): self._hover = True; self.paint()
     def _leave(self, _): self._hover = self._down = False; self.paint()
@@ -340,13 +353,24 @@ class Button(tk.Frame):
     def set_enabled(self, on):
         self.enabled = bool(on); self.configure(takefocus=1 if (on and self._tf) else 0); self.paint()
 
-    def set_text(self, text):
-        self.label.configure(text=text.replace("&", "")); self.a11y = text.replace("&", "").strip()
+    def set_text(self, text, icon=None):
+        t = text.replace("&", ""); self.label.configure(text=(" " + t) if (self.icon or icon) and t else t); self.a11y = t.strip() or self.a11y
+        if icon is not None: self.icon = icon or None; self.label.configure(image="" if not icon else "", compound="left" if t else "center"); self.paint()
 
     def set_kind(self, kind):
         self.kind = kind; self.paint()
 
     def text(self): return self.label.cget("text")
+
+
+def icon_label(parent, name, colour="text", size=None, bg=None):
+    """A status icon (always next to words that say the same thing)."""
+    l = tk.Label(parent, bg=bg or C["bg"], bd=0); l.isize = size or px(18); set_icon(l, name, colour); return l
+
+
+def set_icon(label, name, colour="text"):
+    label.icon, label.colour = name, colour
+    label.configure(image=icons.image(label, name, label.isize, C.get(colour, colour)) if name else "")
 
 
 class Toggle(tk.Frame):
@@ -628,6 +652,120 @@ def hwnd_of(top):
     """The Windows handle of a Tk toplevel (its wrapper window)."""
     if not WIN: return 0
     return ctypes.windll.user32.GetParent(top.winfo_id()) or top.winfo_id()
+
+
+# ------------------------------------------------------------------ window opacity and stacking
+OPACITY_MIN, OPACITY_MAX = 30, 100          # percent; the slider on the main window and ui.opacity in config.json
+
+
+def clamp_opacity(pct):
+    try: pct = int(round(float(pct)))
+    except (TypeError, ValueError): pct = OPACITY_MAX
+    return max(OPACITY_MIN, min(OPACITY_MAX, pct))
+
+
+def set_alpha(win, pct):
+    """Window opacity in percent (30-100), live."""
+    try: win.attributes("-alpha", clamp_opacity(pct) / 100.0)
+    except tk.TclError: pass
+
+
+def alpha_of(win):
+    try: return int(round(float(win.attributes("-alpha")) * 100))
+    except (tk.TclError, ValueError): return 100
+
+
+_Z = {"top": 0, "bottom": 1, "topmost": -1, "notopmost": -2}
+
+
+def z_order(win, where, after=None):
+    """Move a window in the stacking order without activating it or taking focus: "bottom" (behind every other
+    window), "top" (above the normal windows), "topmost" / "notopmost" (always-on-top on / off). after= a window
+    handle puts it directly behind that window (used by the screenshot demo)."""
+    if where in ("topmost", "notopmost"):
+        win._cpr_topmost = where == "topmost"
+        try: win.attributes("-topmost", where == "topmost")
+        except tk.TclError: pass
+    if WIN:
+        try:
+            u = ctypes.windll.user32
+            u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+            # SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
+            fl, h = 0x0001 | 0x0002 | 0x0010 | 0x0200, hwnd_of(win)
+            if where == "top" and after is None and not is_topmost(win):
+                # Windows ignores a plain "to the top" from an app that isn't in front; a brief always-on-top
+                # on / off brings the window above the other apps without activating it.
+                u.SetWindowPos(h, _Z["topmost"], 0, 0, 0, 0, fl); u.SetWindowPos(h, _Z["notopmost"], 0, 0, 0, 0, fl)
+            else:
+                u.SetWindowPos(h, after if after is not None else _Z[where], 0, 0, 0, 0, fl)
+        except Exception: pass
+    else:
+        try: win.lower() if where == "bottom" else (win.lift() if where in ("top", "topmost") else None)
+        except tk.TclError: pass
+
+
+def is_topmost(win):
+    if WIN:
+        try:
+            u = ctypes.windll.user32; get = getattr(u, "GetWindowLongPtrW", u.GetWindowLongW)
+            get.restype = ctypes.c_ssize_t; get.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            return bool(get(hwnd_of(win), -20) & 0x8)                # GWL_EXSTYLE & WS_EX_TOPMOST
+        except Exception: pass
+    try: return bool(getattr(win, "_cpr_topmost", None) if hasattr(win, "_cpr_topmost") else int(win.attributes("-topmost")))
+    except tk.TclError: return False
+
+
+class Slider(tk.Frame):
+    """A small slider for a percentage: a 1 px track, a 2 px filled part and a square thumb, with the value written
+    next to it (never position alone). Left / Right (or Down / Up) step 5, Page Down / Page Up 10, Home / End go to
+    the ends; drag or click with the mouse. command(value) runs on every change."""
+    def __init__(self, parent, lo, hi, value, command=None, name="", width=72, step=5, bg=None):
+        self.pbg = bg or C["bg"]
+        super().__init__(parent, bg=self.pbg, highlightthickness=px(2), highlightbackground=self.pbg, highlightcolor=C["focus"], takefocus=1, bd=0)
+        self.lo, self.hi, self.step, self.command, self.enabled = lo, hi, step, command, True
+        self.value = self._clamp(value); self.w, self.h = px(width), px(16)
+        self.cv = tk.Canvas(self, width=self.w, height=self.h, bg=self.pbg, highlightthickness=0, bd=0, cursor="hand2"); self.cv.pack(side="left", padx=(px(2), px(4)))
+        self.val_l = tk.Label(self, font=F["caption"], bg=self.pbg, fg=C["text"], width=4, anchor="e", bd=0); self.val_l.pack(side="left", padx=(px(2), px(2)))
+        self.a11y = name
+        for w in (self.cv, self.val_l):
+            w.bind("<ButtonPress-1>", self._mouse); w.bind("<B1-Motion>", self._mouse)
+        for k, d in (("Left", -1), ("Down", -1), ("Right", 1), ("Up", 1)):
+            self.bind(f"<KeyPress-{k}>", lambda e, d=d: self._key(self.value + d * self.step))
+        self.bind("<KeyPress-Prior>", lambda e: self._key(self.value + 2 * self.step)); self.bind("<KeyPress-Next>", lambda e: self._key(self.value - 2 * self.step))
+        self.bind("<KeyPress-Home>", lambda e: self._key(self.lo)); self.bind("<KeyPress-End>", lambda e: self._key(self.hi))
+        self.paint()
+
+    def _clamp(self, v): return max(self.lo, min(self.hi, int(round(v))))
+
+    def _x(self, v):
+        k = px(5); return k + (self.w - 2 * k) * (v - self.lo) / max(1, self.hi - self.lo)
+
+    def paint(self):
+        c, h = self.cv, self.h; c.delete("all"); en = self.enabled; y = h // 2; k = px(5)
+        fg = C["text"] if en else C["disabled"]
+        c.create_line(k, y, self.w - k, y, fill=C["line"] if en else C["disabled"], width=px(1))
+        x = self._x(self.value); c.create_line(k, y, x, y, fill=fg, width=px(2))
+        c.create_rectangle(x - px(4), y - px(6), x + px(4), y + px(6), fill=fg, outline=self.pbg)
+        self.val_l.configure(text=f"{self.value}%", fg=C["text"] if en else C["muted"]); self.configure(highlightcolor=C["focus"])
+
+    def _mouse(self, e):
+        if not self.enabled: return
+        self.focus_set(); k = px(5)
+        x = e.x if e.widget is self.cv else self.w
+        self.set(self.lo + (x - k) / max(1, self.w - 2 * k) * (self.hi - self.lo), notify=True)
+
+    def _key(self, v):
+        if self.enabled: self.set(v, notify=True)
+        return "break"
+
+    def get(self): return self.value
+
+    def set(self, v, notify=False):
+        v = self._clamp(v); changed = v != self.value; self.value = v; self.paint()
+        if notify and changed and self.command: self.command(v)
+
+    def set_enabled(self, on):
+        self.enabled = bool(on); self.configure(takefocus=1 if on else 0); self.paint()
 
 
 def walk(w):

@@ -23,7 +23,12 @@ If the answer is not here, see [USER_GUIDE.md](USER_GUIDE.md) or open an [issue]
 | **The window changed** | The window you confirmed now has a title that no longer matches, or belongs to another program | Check the window, then Start again; the Target check lets you confirm it anew. |
 | **The window was closed** | A confirmed window closed during the run | Open it again and press Start. |
 | **Couldn't bring the window to the front** | Windows refused to switch focus | Click the window once and press Start. Close dialogs on top of it; run CPR at the same privilege level as the other app (see below). |
+| **CPR disappears when a run starts** | By design: while it works, CPR's window and the run bar stay behind your other apps so they never cover the Source or Target window | Click CPR's taskbar button to look at it, or use F9 (stop), F8 (pause) and F7 (continue). It comes forward by itself when it needs you and when the run ends. To keep the run bar visible, turn on **Settings › Display › Keep the run bar on top**. |
+| **CPR is hard to read / see-through** | The opacity slider at the bottom right of the window is set low | Drag it to the right, or Tab to it and press End for 100 %. Prompts that need you are always fully opaque. |
 | **Another window came to the front** | A different window took focus just before CPR would have typed | Don't click or type elsewhere while a paste is due. Live waits while you use the PC; with *Ask me before each paste* it pastes only when you press Confirm. |
+| **App card says *Needs your choice*** | Discovery found more than one possible message box (or two identical ones) | Choose the one CPR should type into on the card; the chosen box is outlined. |
+| **App card says *Not open* or *Couldn't read this window*** | The window has no readable message box, or it was closed | Open the window, press the recheck icon; for an unusual app use the pencil (profile editor) and *Find parts*. |
+| **Preview gone / Ask turned on again** | You changed a window or the direction | By design: press Preview again. |
 | **Profile needs attention** — *no window chosen yet* | A side of the profile has no window pattern | Use **Pick with mouse** or **Choose from list…** next to the window, or run the **Setup guide** (⋯ menu). |
 | **Profile needs attention** — *matches every window* | A pattern such as `.*` without a program filter | Use an exact title, or add the program. |
 

@@ -5,9 +5,9 @@ How to install, set up and run **CPR — Copy-Paste Relay**. For a quick start s
 ## Contents
 - [What CPR does](#what-cpr-does)
 - [Install](#install)
-- [First run: the setup guide](#first-run-the-setup-guide)
-- [The main window](#the-main-window)
-- [Profiles](#profiles)
+- [First run: connect two windows](#first-run-connect-two-windows)
+- [The home screen](#the-home-screen)
+- [Saved connections and profiles](#saved-connections-and-profiles)
 - [Choosing a window: Pick with mouse or from a list](#choosing-a-window-pick-with-mouse-or-from-a-list)
 - [Modes: Dry-run and Live](#modes-dry-run-and-live)
 - [When CPR needs you: Wait for me, Hand off and Continue](#when-cpr-needs-you-wait-for-me-hand-off-and-continue)
@@ -50,32 +50,64 @@ CPR looks for `config.json` next to the exe, then one folder up, then the curren
 
 Only one CPR runs at a time; starting it again brings the open window to the front. Windows SmartScreen may warn that the exe is from an unknown publisher; it is not code-signed. To run from source, see [Build, test and package](../README.md#build-test-and-package).
 
-## First run: the setup guide
-The first time CPR opens (and whenever you choose **⋯ › Setup guide**), a five-step guide appears:
+## First run: connect two windows
+Pick two windows. Preview the connection. Start the relay. You don't need a profile first.
 
-1. **What CPR does** and the two modes.
-2. **Choose the source window:** press **Pick with mouse** and click the window, or choose it from the list of open windows (type to filter, Enter to choose).
-3. **Choose the target window** the same way.
-4. **Find the parts:** CPR reads both windows (read-only) and suggests the message box, the Copy button and how to tell the app has finished. You can change each suggestion.
-5. **Save and Dry-run:** the profile is saved (as `my_relay` if you don't have one yet) and a Dry-run starts, so you can see what CPR would send. Nothing is sent.
+1. **Select App A** (the pick icon on the A card, or the list icon for the keyboard). CPR reads that window right away, **read-only**: it never types, clicks or sends while it looks.
+2. **Select App B** the same way. Each card then says what CPR found: the message box, how it reads text, how it tells the app has finished, and a state such as *Found what CPR needs (read-only)*, *Needs your choice* or *Not open*. If something is unclear CPR asks only that one question (for example *Which box should CPR type into?*); it never claims a window is ready when it isn't.
+3. **Direction:** A → B (the default for a new connection), B → A, or two-way, with the three arrow buttons between the cards.
+4. **Preview** (the primary button) runs a short Dry-run: what CPR would take, where it would paste it, and which checks pass. Nothing is sent.
+5. **Start Live (ask before each paste)** opens the Target check. A new or changed connection always asks before each paste and before each Enter; you answer on the run bar.
+6. After a good run, **Save** (or Ctrl+S) suggests a name such as *Chat to Target*. Saving never stores a permanent Live permission.
 
-You can skip the guide and use **New…** on the Relay tab instead. The shipped **Two-way relay (example)** profile uses placeholder window titles (`Source App`, `Target App`), so both panels show *not found* until you edit it.
+The old five-step setup guide is still under **More (⋯) › Setup guide**.
 
-## The main window
-- **Header:** the CPR logo (one colour, the text colour), the mode badge (*Dry-run*, *Live* or *Live · Ask*, each with a symbol), **Help** (F1) and the **⋯** menu (open logs folder, open `config.json`, open profiles folder, setup guide, About CPR). If the stop key isn't available a warning bar appears here.
-- **Relay tab:** the profile row (**New…**, **Edit…**, **Manage ▾**), the profile's *Tested* tag and description, the halt report (when CPR has stopped), one panel per window (state, the window title, whether its message box is empty, the time it was last looked at, and **Pick with mouse** / **Choose from list…** with the *Matches N windows* check), the Dry-run result, **Run** (mode, start with, the *Ask me before each paste* and *Wait for me when I need to click something* switches, max rounds) and **Loop** (the four steps, the current step, the checks in force, and the last text sent with **Open** and **Folder**).
-- **Settings tab:** see [Settings](#settings). A dot on the tab means there are unsaved changes.
-- **Log tab:** everything CPR did. Window titles and text are hidden unless you switch on *Show window titles and text*; **Copy log for sharing** always copies the hidden version.
-- **Control dock (always visible):** the *Rounds* and *Current wait* meters, **Start …** (the label names the mode, for example *Start Live*), **Stop**, **Pause** and **Continue** (it reads **Confirm** at an Ask prompt), with a status line and the current keys. Start is the white button while CPR is idle; while a run is active, Stop is the red one.
+## The home screen
+- **Header:** the CPR logo, the mode badge (*Dry-run*, *Live* or *Live · Ask*), and icon buttons for **Log**, **Settings**, **Help** (F1) and **More** (folders, `config.json`, setup guide, About). On the Settings and Log pages a **Back** (home) icon returns to the connection; Esc does the same.
+- **Connection bar:** the saved-connections icon (Ctrl+O), the connection name, *Tested* if a full asked Live round passed with these settings, and icons for **New** (Ctrl+N), **Save** (Ctrl+S), **Edit** (the advanced profile editor) and **Manage**.
+- **App A and App B cards:** the app name, the window title, its state in words and an icon, and the pick, list and recheck icons.
+- **The cable:** the direction buttons between the cards, with the direction also in words.
+- **Preview card:** the result of the last preview (from → to, the text or its size, the checks, what is unresolved).
+- **Run:** mode (*Dry-run (preview)* or *Live*), max rounds, *Start with* (two-way only), **Ask me before each paste and each Enter** and **Wait for me**. **Details** shows the loop steps, the checks and the last text sent.
+- **Control dock (always visible):** one primary button that names the next step (*Select App A*, *Select App B*, *Preview*, *Start Live (ask before each paste)…*, …), **Stop**, **Pause** / **Continue** (*Confirm paste* at an Ask prompt), the round meter (completed rounds only), the status line and the opacity slider.
 
-![The Relay tab with the example profile](screenshots/relay.png)
+Changing a window or the direction drops the preview and turns *Ask* back on. Discovery results for a window you have since replaced are thrown away.
+
+### Icons
+Every icon is drawn by CPR (no icon font, no emoji). Hover or Tab to an icon to see its name and shortcut. Controls where a mix-up matters keep their words: *Dry-run* / *Live*, *Preview* / *Start*, *Paste* / *Send*, *Confirm* / *Pause*, *Stop*, *Tested* / *Ready*, and every warning.
+
+| Icon | Meaning | Icon | Meaning |
+|---|---|---|---|
+| pick (window + pointer) | Pick a window with the mouse | list | Choose a window from a list |
+| refresh | Check the window again (read-only) | eye | Preview (Dry-run) |
+| play | Start / Continue | pause | Pause |
+| square | Stop | link | Saved connections |
+| plus | New connection | disk | Save the connection |
+| pencil | Edit (advanced) | three dots | More / Manage |
+| arrow right / left / both | A → B, B → A, two-way | gear | Settings |
+| document | Log | question mark | Help |
+| house | Back to the connection | check / warning / cross | Ready / needs you / problem |
+
+![The home screen: App A and App B, the direction, and the next step](screenshots/home.png)
+
+### Opacity and staying out of the way
+- **Opacity:** the slider at the bottom right of the window (◐ 30–100 %) makes the CPR window and the run bar see-through, so you can watch the windows behind them. It applies right away and is remembered. With the keyboard: Tab to it, then ← / → (5 % a step), Page Up / Page Down (10 %), Home / End (30 % / 100 %). Anything that needs you is always fully opaque: the paste and Enter prompts, *Waiting for you*, the report after a stop with a problem, and all dialogs.
+- **Behind your apps while CPR works:** when you start a run (Dry-run or Live), the CPR window moves behind all your other windows, without taking the focus, so it never covers the Source or Target window. The run bar stays behind your apps too. When the run ends the CPR window comes back in front. To reach CPR during a run, click its taskbar button, or use the keys (F9 stop, F8 pause, F7 continue).
+- **Forward when CPR needs you:** an Ask prompt or *Waiting for you* puts the run bar on top of everything, fully opaque, and flashes the taskbar button (still without taking the focus); after you answer it goes back behind. A stop with a problem brings the CPR window forward with the report.
+- Prefer the run bar always visible? Turn on **Settings › Display › Keep the run bar on top**.
+
+![The CPR window at 60 % opacity, with the example window showing through](screenshots/lw_opacity.png)
+
+![During a Dry-run CPR stays behind the example window](screenshots/lw_behind.png)
 
 The window remembers its size and position and the last profile you used (in `config.json`). It works down to 640×480 (also at 150 % display scaling): the panels stack, the tabs scroll, and the control dock and the dialog buttons stay visible.
 
-## Profiles
-A profile describes one pairing: which window is the source and which the target, how to read each reply, how to tell each window has finished, the direction (one-way or two-way) and the optional checks per direction. Profiles are JSON files in `profiles\` (format: [PROFILES.md](PROFILES.md)).
+## Saved connections and profiles
+**Saved connections** (the link icon, Ctrl+O) lists each connection with its name, apps, direction, last use, tested scope and whether both windows are open right now. **Open** loads it and rechecks both windows (read-only); nothing starts by itself, and a Live run still needs the Target check. The list also has New, Duplicate, Rename, Remove, Import and Export.
 
-- **New…** / **Edit…** open the profile editor with the profile name, the direction (**Two-way** or **One-way**) and three tabs: **Source window (A)**, **Target window (B)** and **Checks**. Basic fields come first; *Show advanced options* reveals the rest. Hover a field for a short explanation. **Save** and **Cancel** stay visible at the bottom.
+A connection is stored as a profile. A profile describes one pairing: which window is the source and which the target, how to read each reply, how to tell each window has finished, the direction (one-way or two-way) and the optional checks per direction. Profiles are JSON files in `profiles\` (format: [PROFILES.md](PROFILES.md)).
+
+- **Edit** (pencil) opens the profile editor with the profile name, the direction (**Two-way** or **One-way**) and three tabs: **Source window (A)**, **Target window (B)** and **Checks**. Basic fields come first; *Show advanced options* reveals the rest. Hover a field for a short explanation. **Save** and **Cancel** stay visible at the bottom.
 - Under each window pattern a line says how many windows match **right now** ("Matches 1 window: …", or *Matches no open window right now*). A pattern that would match every window is refused unless a program is also set.
 - **Test this profile** looks at both windows (read-only) and shows what would be sent and which checks pass.
 - **Manage ▾** has **Duplicate**, **Rename**, **Delete** (moved to `profiles\.deleted\`, so it can be restored), **Import…**, **Export…** and **Restore the example profile**.
@@ -144,7 +176,7 @@ A Live run started from a shortcut counts down for 5 seconds (Settings › Safet
 ![The Target check before a Live run, with two example windows](screenshots/target_check.png)
 
 ## The run bar
-While a run is active a small bar floats at the top of the screen, above other windows. It shows the mode, the round, the current action and **Pause**, **Stop** and **Details** (brings the main window back). It never takes keyboard focus, so the app CPR is typing into keeps it. Drag it to move it; click the CPR mark to bring the main window back.
+While a Live run is active a small bar sits at the top of the screen. It stays behind your other apps (unless *Keep the run bar on top* is on) and comes on top, fully opaque, when CPR needs you. It shows the mode, the round, the current action and **Pause**, **Stop** and **Details** (brings the main window back). It never takes keyboard focus, so the app CPR is typing into keeps it. Drag it to move it; click the CPR mark to bring the main window back.
 
 With **Ask me before each paste** on, it asks before each action:
 
@@ -215,7 +247,7 @@ Every run checks, before taking or pasting text:
 | You're using the PC | Live waits until you've left the keyboard and mouse alone for a moment |
 
 ## Settings
-Each setting is a card with a short description. Changes apply to the next Start. **Save as defaults** writes them to `config.json` (and the direction checks to the selected profile); **Revert…** undoes unsaved changes. Each section has **Reset to defaults…** (asks first; nothing is saved until you press Save as defaults). The Display setting *Reduce animations* applies and saves right away.
+Each setting is a card with a short description. Changes apply to the next Start. **Save as defaults** writes them to `config.json` (and the direction checks to the selected profile); **Revert…** undoes unsaved changes. Each section has **Reset to defaults…** (asks first; nothing is saved until you press Save as defaults). The Display settings *Reduce animations* and *Keep the run bar on top*, and the opacity slider, apply and save right away.
 
 | Section | Settings |
 |---|---|
@@ -223,7 +255,7 @@ Each setting is a card with a short description. Changes apply to the next Start
 | Safety | Must-match patterns A → B and B → A, largest text, countdown before an auto-started Live run, the secret check, Live waits while you use the PC |
 | Hotkeys | Stop, pause, confirm / continue and optional start key, with live status; **Test the stop key** |
 | Privacy | Save each relayed text, delete saved texts after N days, write the first line of each text to the log, put the clipboard back, keep relayed text out of clipboard history; **Delete saved texts now** |
-| Display | Colours (always high contrast; Windows high contrast colours when that is on), reduce animations, text size (next start) |
+| Display | Colours (always high contrast; Windows high contrast colours when that is on), reduce animations, keep the run bar on top (off: it stays behind your apps and comes forward when CPR needs you), text size (next start); the opacity slider is at the bottom right of the main window |
 | Advanced | The round send/stop button pixel check, click Copy with the mouse as a fallback, fill the message box directly as a fallback |
 
 ## Command line

@@ -5,15 +5,14 @@ window picker in picker.py. Run modes: Dry-run (read-only preview) and Live (cop
 import ctypes, json, logging, os, queue, re, shutil, sys, threading, time
 import tkinter as tk
 from tkinter import filedialog, ttk
-import detect, guards, hotkeys, messages, picker, profiles, theme
+import connection, detect, guards, hotkeys, messages, picker, profiles, theme
 import relay as R
-from dialogs import AboutDialog, FirstRunGuide, ProbeDialog, ProfileEditor, TargetCheck, WindowPicker, run_bg
+from dialogs import AboutDialog, ConnectionsDialog, FirstRunGuide, ProbeDialog, ProfileEditor, TargetCheck, WindowPicker, run_bg
 from hud import Badge, RunHud
-from theme import C, F, px, lab, set_colour, Button, Card, Combo, Entry, Meter, NumberBox, ScrollFrame, Segmented, Toggle
+from theme import C, F, px, lab, set_colour, Button, Card, Combo, Entry, Meter, NumberBox, ScrollFrame, Segmented, Slider, Toggle
 from version import APP_LONG, APP_NAME, APP_TITLE, __version__
 
-MODE_VERB = {"dry-run": "\u25b6  Start &Dry-run", "live": "\u25b6  Start &Live", "ask": "\u25b6  Start &Live (ask)"}
-STATUS_ICON = {"success": "\u2713", "caution": "\u26a0", "critical": "\u2717", "text": "\u2139", "muted": "\u2139"}
+STATUS_ICON = {"success": "check", "caution": "warn", "critical": "cross", "text": "idle", "muted": "idle"}
 
 
 class LogBridge(logging.Handler):
@@ -38,43 +37,76 @@ PILL = {"done": ("\u2713", "Finished"), "busy": ("\u25cc", "Working"), "unknown"
 
 
 class Panel(Card):
-    """One window's live status: name, state pill (symbol + word), full title, matches, message box, stop text, time,
-    and the window choice: Pick with mouse (optional) or Choose from list."""
+    """One end of the connection (App A or App B): app name, the window's title, its state (icon + words), what
+    discovery found (or, while running, what CPR sees now), a choice when discovery is ambiguous, and three icon
+    buttons: select with the mouse, choose from a list (the keyboard way), recheck."""
     def __init__(self, parent, role, win):
         super().__init__(parent); self.role, self.win = role, win; b = self.body
         top = tk.Frame(b, bg=C["bg"]); top.pack(fill="x")
-        self.head = lab(top, "-", "h2"); self.head.pack(side="left")
-        self.pill = tk.Label(top, font=F["strong"], bg=C["bg"], fg=C["text"], bd=0, padx=px(8), pady=px(1), highlightthickness=1, highlightbackground=C["line"])
-        self.pill.pack(side="right")
+        self.letter = tk.Label(top, text=role.upper(), font=F["h2"], bg=C["text"], fg=C["bg"], width=2, bd=0); self.letter.pack(side="left", padx=(0, px(8)))
+        self.head = lab(top, "-", "h2"); self.head.pack(side="left", fill="x", expand=True)
+        ic = tk.Frame(top, bg=C["bg"]); ic.pack(side="right")
+        nm = f"App {role.upper()}"
+        self.b_mouse = Button(ic, "", lambda: win.pick_mouse(role), icon="pick", name=f"Select {nm}'s window with the mouse",
+                              tipt=f"Select {nm}: click its window (Esc cancels)", pad=(6, 4))
+        self.b_list = Button(ic, "", lambda: win.pick_list(role), icon="list", name=f"Choose {nm}'s window from a list",
+                             tipt=f"Choose {nm} from a list of open windows (keyboard)", pad=(6, 4))
+        self.b_recheck = Button(ic, "", lambda: win.recheck(role), icon="refresh", name=f"Recheck {nm}", tipt=f"Recheck {nm} (read-only)", pad=(6, 4))
+        for x in (self.b_mouse, self.b_list, self.b_recheck): x.pack(side="left", padx=(px(4), 0))
+        sr = tk.Frame(b, bg=C["bg"]); sr.pack(fill="x", pady=(px(6), 0))
+        self.ic = theme.icon_label(sr, "pick", "muted"); self.ic.pack(side="left", padx=(0, px(6)))
+        self.pill = lab(sr, "", "strong"); self.pill.pack(side="left", fill="x", expand=True); self.pill.a11y = f"{nm} state"
         self.sub = lab(b, "", "caption", "muted"); self.sub.pack(anchor="w")
         self.title = lab(b, "-", "mono"); self.title.pack(fill="x", pady=(px(4), 0))
         self.l1, self.l2, self.l3 = (lab(b, "", "caption", "muted", wrap=True) for _ in range(3))
         for l in (self.l1, self.l2, self.l3): l.pack(fill="x")
         self.asof = lab(b, "", "caption", "muted"); self.asof.pack(anchor="w")
-        pr = tk.Frame(b, bg=C["bg"]); pr.pack(fill="x", pady=(px(8), 0))
-        side = "source" if role == "a" else "target"
-        self.b_mouse = Button(pr, "\u271b  Pick with mouse", lambda: win.pick_mouse(role), name=f"Pick the {side} window with the mouse",
-                              tipt="Optional: click the window you mean. Choose from list does the same with the keyboard.", pad=(10, 4))
-        self.b_list = Button(pr, "Choose from list\u2026", lambda: win.pick_list(role), name=f"Choose the {side} window from a list", pad=(10, 4))
-        self.b_mouse.pack(side="left"); self.b_list.pack(side="left", padx=(px(8), 0))
+        self.choice = tk.Frame(b, bg=C["bg"])            # shown only when CPR needs you to choose
         self.l_match = lab(b, "", "caption", "muted", wrap=True); self.l_match.pack(fill="x", pady=(px(4), 0))
-        self.set_pill("idle")
+        self.notes = []
+        self.set_side("none")
 
     def set_names(self, name, sub):
         self.head.configure(text=name); self.sub.configure(text=sub)
 
+    def set_side(self, st, words=None):
+        icon, colour, text = connection.SIDE.get(st, ("question", "caution", st))
+        theme.set_icon(self.ic, icon, colour); self.pill.configure(text=words or text); set_colour(self.pill, colour); self.side = st
+
     def set_pill(self, st):
-        sym, word = PILL.get(st, ("?", st)); filled = st == "done"
-        self.pill.configure(text=f"{sym} {word}", bg=C["text"] if filled else C["bg"], fg=C["bg"] if filled else C["text"])
+        sym, word = PILL.get(st, ("?", st))
+        icon = {"done": "check", "busy": "busy", "not_found": "cross", "error": "cross", "idle": "idle"}.get(st, "question")
+        theme.set_icon(self.ic, icon, "critical" if st in ("not_found", "error") else "text"); self.pill.configure(text=word); set_colour(self.pill, "text")
 
     def set_match(self, text, colour):
         self.l_match.configure(text=text); set_colour(self.l_match, colour)
 
+    def show_notes(self, notes):
+        """Discovery results while idle: [(icon, words)]; the icon is drawn as a symbol at the start of the line."""
+        self.notes = notes or []
+        sym = {"check": "\u2713", "cross": "\u2717", "warn": "\u26a0", "idle": "\u25cb"}
+        lines = [f"{sym.get(i, '\u2022')} {t}" for i, t in self.notes]
+        for l, t in zip((self.l1, self.l2, self.l3), [lines[0] if lines else "", lines[1] if len(lines) > 1 else "", "\n".join(lines[2:])]):
+            l.configure(text=t); set_colour(l, "muted")
+        for l, (i, _) in zip((self.l1, self.l2), self.notes[:2]):
+            set_colour(l, "critical" if i == "cross" else "caution" if i == "warn" else "text")
+
+    def show_choice(self, heading, options, choose, extra=None):
+        """Ask exactly one thing: heading + one button per option (+ optional extra buttons). options: [(label, value)]."""
+        for w in self.choice.winfo_children(): w.destroy()
+        if not heading:
+            self.choice.pack_forget(); return
+        lab(self.choice, heading, "strong", "caution", wrap=True).pack(fill="x", pady=(px(6), px(4)))
+        for label, val in options:
+            Button(self.choice, label, lambda v=val: choose(v), pad=(10, 4), name=f"Use {label}").pack(anchor="w", pady=(0, px(4)))
+        for label, fn, tipt in (extra or []):
+            Button(self.choice, label, fn, kind="subtle", pad=(10, 4), tipt=tipt).pack(anchor="w")
+        self.choice.pack(fill="x", before=self.l_match)
+
     def show_look(self, d, has_stop_text=False, running=False):
         set_colour(self.l3, "muted")
         if not d:
-            self.set_pill("idle"); self.title.configure(text="Not watching. Start a Dry-run to look at this window.", font=F["caption"])
-            for l in (self.l1, self.l2, self.l3, self.asof): l.configure(text="")
+            self.asof.configure(text="")
             return
         st = d["state"]; self.set_pill(st)
         t = d.get("title") or d.get("error") or "window not found"
@@ -88,6 +120,7 @@ class Panel(Card):
             self.l2.configure(text="\u2717 Message box not found")
         else:
             self.l2.configure(text="Message box: " + ("empty" if d.get("composer_empty") else "\u26a0 has text in it (CPR won't paste over it)"))
+        set_colour(self.l2, "muted")
         if has_stop_text:
             if d.get("banner"):
                 self.l3.configure(text="\u26a0 Stop message on screen: " + d["banner"][:50]); set_colour(self.l3, "critical")
@@ -96,10 +129,12 @@ class Panel(Card):
         else:
             self.l3.configure(text="")
         tm = d.get("time")
-        self.asof.configure(text=("Live" if running else "Last seen") + (f" \u00b7 as of {time.strftime('%H:%M:%S', time.localtime(tm))}" if tm else ""))
+        self.asof.configure(text=("Watching" if running else "Last looked") + (f" \u00b7 as of {time.strftime('%H:%M:%S', time.localtime(tm))}" if tm else ""))
 
     def set_enabled(self, on):
-        self.b_mouse.set_enabled(on); self.b_list.set_enabled(on)
+        self.b_mouse.set_enabled(on); self.b_list.set_enabled(on); self.b_recheck.set_enabled(on)
+        for w in self.choice.winfo_children():
+            if isinstance(w, Button): w.set_enabled(on)
 
 
 class HaltCard(Card):
@@ -175,7 +210,8 @@ class Window:
         pid = args.profile if getattr(args, "profile_explicit", True) else (ui.get("last_profile") or args.profile)
         if not os.path.exists(profiles.path_for(home, pid)): pid = args.profile
         self.cfg = R.load_cfg(self.cfg_path, profile=pid, home=home, strict=False)
-        self.profile = self.cfg["profile"]
+        self.profile = profiles.unswapped(self.cfg["profile"])
+        self.pend, self.disc, self.hits, self.previewed, self.conn_state, self.primary_key = connection.Pending(), {"a": None, "b": None}, {"a": None, "b": None}, None, "none", "preview"
         self.ev_toggle, self.ev_stop, self.ev_confirm, self.ev_skip, self.ev_start = (threading.Event() for _ in range(5))
         self.relay, self.thread, self.started_at, self.phase_since, self.last_phase = None, None, 0, 0, "idle"
         self.result, self.start_role, self.allow_once, self.stopping, self.countdown_left = None, R.resolve_role(args.start_at, self.cfg), set(), False, 0
@@ -186,6 +222,9 @@ class Window:
         self.keys = hotkeys.keys_from_cfg(self.cfg)
         self.stop_status = self.hk.probe(self.keys["stop"])
         self.hud = RunHud(root, self.ev_confirm.set, self.ev_skip.set, self.stop, self.ev_toggle.set, self.bring_to_front)
+        ui0 = self.file_cfg.get("ui", {})
+        self.opacity = theme.clamp_opacity(ui0.get("opacity", 100)); self.attn, self._op_job = False, None
+        self.hud.set_opacity(self.opacity); self.hud.set_on_top(bool(ui0.get("run_bar_on_top", False)))
         run = self.file_cfg.get("run", {})
         self.ask = bool(getattr(args, "ask", False) or run.get("ask_before_paste", False))
         if mode == "step": mode, self.ask = "live", True
@@ -206,8 +245,7 @@ class Window:
         self.tick()
         if args.autostart:
             root.after(600, self.request_start)
-        elif not ui.get("first_run_done") and not os.path.exists(profiles.path_for(home, profiles.LOCAL_ID)) and not args.screenshot:
-            root.after(700, self.first_run)
+        # first use: no guide pops up; the home screen's next step is "Select App A" (the guide is in More)
 
     def nA(self): return self.profile["a"]["name"]
     def nB(self): return self.profile["b"]["name"]
@@ -218,12 +256,16 @@ class Window:
         head = tk.Frame(outer, bg=C["bg"]); head.pack(fill="x", pady=(0, px(8)))
         self.logo = tk.Label(head, image=theme.logo_image(r, px(48)), bg=C["bg"], bd=0); self.logo.pack(side="left", padx=(0, px(12)))
         self.logo.a11y = APP_NAME + " logo"
+        self.b_more = Button(head, "", self.more_menu, kind="subtle", icon="more", name="More options", tipt="More: folders, config file, setup guide, about", pad=(6, 4)); self.b_more.pack(side="right")
+        self.b_help = Button(head, "", self.about, kind="subtle", icon="help", name="Help", tipt="Help: guides, keyboard shortcuts, version (F1)", pad=(6, 4)); self.b_help.pack(side="right", padx=(px(4), 0))
+        self.b_settings = Button(head, "", lambda: self.show_page(1), kind="subtle", icon="settings", name="Settings", tipt="Settings (Ctrl+2)", pad=(6, 4)); self.b_settings.pack(side="right", padx=(px(4), 0))
+        self.b_log = Button(head, "", lambda: self.show_page(2), kind="subtle", icon="log", name="Log", tipt="Log (Ctrl+3)", pad=(6, 4)); self.b_log.pack(side="right", padx=(px(4), 0))
+        self.b_home = Button(head, "", lambda: self.show_page(0), kind="subtle", icon="home", name="Back to the connection", tipt="Back to the connection (Esc or Ctrl+1)", pad=(6, 4))
+        self.badge = Badge(head); self.badge.pack(side="right", padx=(px(8), 0))
+        # the name and subtitle are packed last, so in a narrow window they are cut first, never the badge or the icons
         lab(head, APP_NAME, "title").pack(side="left", padx=(0, px(12)))
         tcol = tk.Frame(head, bg=C["bg"]); tcol.pack(side="left", fill="x", expand=True)
         lab(tcol, APP_LONG, "body").pack(anchor="w"); self.l_sub = lab(tcol, "", "caption", "muted"); self.l_sub.pack(anchor="w")
-        self.b_more = Button(head, "\u22ef", self.more_menu, kind="subtle", name="More options", tipt="More", pad=(10, 4)); self.b_more.pack(side="right")
-        Button(head, "&Help", self.about, tipt="Guides, keyboard shortcuts, version and files (F1)", pad=(12, 4)).pack(side="right", padx=(px(8), 0))
-        self.badge = Badge(head); self.badge.pack(side="right", padx=(px(8), 0))
         self.keywarn = Card(outer, edge=C["caution"]); self.keywarn_l = lab(self.keywarn.body, "", "body", "caution", wrap=True); self.keywarn_l.pack(fill="x")
         # the dock is packed before the tabs so Start / Stop always stay visible, even at 640 x 480
         dock = Card(outer); dock.pack(side="bottom", fill="x", pady=(px(8), 0)); d = dock.body
@@ -234,17 +276,26 @@ class Window:
             l = lab(t, "-", "caption"); l.pack(side="right"); setattr(self, "l_" + attr, l)
             m = Meter(c, name); m.pack(fill="x", pady=(px(4), 0)); setattr(self, "m_" + attr, m)
         br = tk.Frame(d, bg=C["bg"]); br.pack(fill="x", pady=(px(8), 0))
-        self.b_start = Button(br, MODE_VERB["dry-run"], self.request_start, kind="primary", tipt="Ctrl+Enter", big=True)
-        self.b_stop = Button(br, "\u25a0  S&top", self.stop, tipt="Stop the run (also the stop key, or Stop on the run bar)", big=True)
-        self.b_pause = Button(br, "\u275a\u275a  &Pause", self.ev_toggle.set, tipt="Pause: CPR does nothing until you press Continue")
-        self.b_confirm = Button(br, "\u25b6  &Continue", self.ev_confirm.set, tipt="Confirm a paste, or continue after you did something in a window")
-        for b in (self.b_start, self.b_stop, self.b_pause, self.b_confirm): b.pack(side="left", padx=(0, px(8)))
-        self.l_time = lab(br, "", "caption", "muted"); self.l_time.pack(side="right")
+        self.b_start = Button(br, "Preview (Dry-run)", self.primary_action, kind="primary", tipt="The next step (Ctrl+Enter)", big=True, icon="preview")
+        self.b_stop = Button(br, "S&top", self.stop, tipt="Stop the run (also the stop key, or Stop on the run bar)", big=True, icon="stop")
+        self.b_pause = Button(br, "&Pause", self.ev_toggle.set, tipt="Pause: CPR does nothing until you press Continue (F8)", icon="pause")
+        self.b_confirm = Button(br, "&Continue", self.ev_confirm.set, tipt="Confirm a paste, or continue after you did something in a window (F7)", icon="play")
+        # Start and Stop are kept apart (16 px), Pause / Continue form their own group; when the dock is too narrow
+        # (small window, 150 % scaling, a long primary label) Pause / Continue move to a second row instead of being cut off
+        self.l_time = lab(br, "", "caption", "muted"); br.grid_columnconfigure(4, weight=1); self._dock_br, self._dock_wide = br, None
+        br.bind("<Configure>", lambda e: self.dock_layout())
+        self.dock_layout()
         sr = tk.Frame(d, bg=C["bg"]); sr.pack(fill="x", pady=(px(4), 0))
-        self.ic_status = lab(sr, "\u2713", "strong", "success"); self.ic_status.pack(side="left", padx=(0, px(6)))
+        self.ic_status = theme.icon_label(sr, "check", "success", size=px(16)); self.ic_status.pack(side="left", padx=(0, px(6)))
+        op = tk.Frame(sr, bg=C["bg"]); op.pack(side="right", padx=(px(12), 0))
+        lab(op, "\u25d0", "caption", "muted").pack(side="left")
+        self.s_opacity = Slider(op, theme.OPACITY_MIN, theme.OPACITY_MAX, self.opacity, self.opacity_changed, "Window opacity", width=64)
+        self.s_opacity.pack(side="left"); theme.tip(self.s_opacity, "Opacity of this window and the run bar (30-100%). Prompts that need you are always fully opaque.")
         self.l_keys = lab(sr, "", "caption", "muted"); self.l_keys.pack(side="right")
         self.l_status = lab(sr, "Ready.", "strong", "success", wrap=True); self.l_status.pack(side="left", fill="x", expand=True); self.l_status.a11y = "Status"
-        self.tabs = ttk.Notebook(outer); self.tabs.pack(fill="both", expand=True)
+        ttk.Style(r).layout("Plain.TNotebook.Tab", [])           # pages without tabs: the header icons switch them
+        self.tabs = ttk.Notebook(outer, style="Plain.TNotebook"); self.tabs.pack(fill="both", expand=True)
+        self.tabs.bind("<<NotebookTabChanged>>", lambda e: self.page_changed())
         self.update_keywarn()
         self.relay_scroll = ScrollFrame(self.tabs); self._relay_page(self.relay_scroll.inner); self.tabs.add(self.relay_scroll, text="Relay")
         st = tk.Frame(self.tabs, bg=C["bg"])
@@ -256,9 +307,33 @@ class Window:
         self.tabs.add(st, text="Settings")
         lg = tk.Frame(self.tabs, bg=C["bg"]); self._log_page(lg); self.tabs.add(lg, text="Log")
         for sc in (self.relay_scroll, self.settings_scroll): theme.follow_focus(sc)
-        r.bind("<Control-Return>", lambda e: self.request_start()); r.bind("<F1>", lambda e: self.about())
-        for i in range(3): r.bind(f"<Control-Key-{i + 1}>", lambda e, i=i: self.tabs.select(i))
+        r.bind("<Control-Return>", lambda e: self.primary_action()); r.bind("<F1>", lambda e: self.about())
+        for i in range(3): r.bind(f"<Control-Key-{i + 1}>", lambda e, i=i: self.show_page(i))
+        r.bind("<Escape>", lambda e: self.show_page(0) if self.tabs.index("current") else None)
+        r.bind("<Control-o>", lambda e: self.open_saved()); r.bind("<Control-n>", lambda e: self.new_profile()); r.bind("<Control-s>", lambda e: self.save_connection())
+        if not (self.chosen("a") or self.chosen("b")):
+            # nothing connected yet: say what to do (not "Ready"), and a new connection asks before each paste (in memory; saved only if you change it)
+            self.flash("Idle. Select App A and App B to begin.", "muted")
+            if not self.ask: self.ask = True; self.t_ask.set(True); self.update_state()
         self.show_dirty(); self.update_keys_hint(); self.b_start.focus_set()
+
+    def dock_layout(self, force=False):
+        br = self._dock_br; bs = (self.b_start, self.b_stop, self.b_pause, self.b_confirm)
+        need = sum(b.winfo_reqwidth() for b in bs) + px(16 + 16 + 8 + 8)
+        w = br.winfo_width()
+        wide = w <= 1 or w >= need
+        if wide == self._dock_wide and not force: return
+        self._dock_wide = wide
+        for b in bs + (self.l_time,): b.grid_forget()
+        self.b_start.grid(row=0, column=0, padx=(0, px(16)), sticky="w"); self.b_stop.grid(row=0, column=1, padx=(0, px(16)), sticky="w")
+        if wide:
+            self.b_pause.grid(row=0, column=2, padx=(0, px(8)), sticky="w"); self.b_confirm.grid(row=0, column=3, padx=(0, px(8)), sticky="w")
+        else:
+            self.b_pause.grid(row=1, column=0, padx=(0, px(16)), pady=(px(8), 0), sticky="w"); self.b_confirm.grid(row=1, column=1, pady=(px(8), 0), sticky="w")
+        self.l_time.grid(row=0, column=4, sticky="e")
+        if hasattr(self, "l_keys"):    # the keys hint repeats the tooltips; in a narrow dock it gives way rather than being cut off
+            if wide: self.l_keys.pack(side="right", before=self.l_status)
+            else: self.l_keys.pack_forget()
 
     def more_menu(self):
         m = tk.Menu(self.root, tearoff=0)
@@ -271,62 +346,95 @@ class Window:
 
     def _relay_page(self, v):
         pad = dict(fill="x", padx=(px(4), px(12)))
-        pr = tk.Frame(v, bg=C["bg"]); pr.pack(pady=(px(8), px(4)), **pad)
-        lab(pr, "Profile", "h2").pack(side="left", padx=(0, px(8)))
-        self.b_manage = Button(pr, "Manage \u25be", self.manage_menu, name="Manage profiles", pad=(12, 4)); self.b_manage.pack(side="right", padx=(px(8), 0))
-        self.b_edit = Button(pr, "&Edit\u2026", self.edit_profile, pad=(12, 4)); self.b_edit.pack(side="right", padx=(px(8), 0))
-        self.b_new = Button(pr, "&New\u2026", self.new_profile, pad=(12, 4)); self.b_new.pack(side="right", padx=(px(8), 0))
-        self.cb_profile = Combo(pr, [], 0, "Profile", 30); self.cb_profile.pack(side="left", fill="x", expand=True); self.cb_profile.ids = []
-        self.tag = lab(v, "", "caption", "caution", wrap=True); self.tag.pack(**pad)
+        # connection bar: name + tested tag, then icon buttons (saved connections, new, save, advanced edit, more)
+        pr = tk.Frame(v, bg=C["bg"]); pr.pack(pady=(px(8), px(2)), **pad)
+        self.b_saved = Button(pr, "", self.open_saved, icon="link", name="Saved connections", tipt="Saved connections (Ctrl+O)", pad=(6, 4))
+        self.b_saved.pack(side="left", padx=(0, px(8)))
+        self.l_conn = lab(pr, "-", "h2"); self.l_conn.pack(side="left", fill="x", expand=True); self.l_conn.a11y = "Connection name"
+        self.b_manage = Button(pr, "", self.manage_menu, icon="more", name="Manage connections", tipt="Duplicate, rename, delete, import, export", pad=(6, 4))
+        self.b_edit = Button(pr, "", self.edit_profile, icon="edit", name="Edit connection details (advanced)", tipt="Edit details (advanced: message boxes, finished detection, hand-off)", pad=(6, 4))
+        self.b_save_conn = Button(pr, "", self.save_connection, icon="save", name="Save this connection", tipt="Save this connection with a name (Ctrl+S)", pad=(6, 4))
+        self.b_new = Button(pr, "", self.new_profile, icon="plus", name="New connection", tipt="New connection (Ctrl+N)", pad=(6, 4))
+        for b in (self.b_manage, self.b_edit, self.b_save_conn, self.b_new): b.pack(side="right", padx=(px(4), 0))
+        self.cb_profile = Combo(v, [], 0, "Connection", 30); self.cb_profile.ids = []        # kept for keyboard users / tests; not shown
         self.reload_profiles(self.profile["id"]); self.cb_profile.bind("<<ComboboxSelected>>", lambda e: self.profile_changed())
-        self.l_desc = lab(v, "", "caption", "muted", wrap=True); self.l_desc.pack(pady=(0, px(8)), **pad)
+        self.tag = lab(v, "", "caption", "caution", wrap=True); self.tag.pack(**pad)
+        sr = tk.Frame(v, bg=C["bg"]); sr.pack(pady=(px(4), px(6)), **pad)
+        self.ic_state = theme.icon_label(sr, "idle", "muted"); self.ic_state.pack(side="left", padx=(0, px(6)))
+        self.l_state = lab(sr, "", "strong", wrap=True); self.l_state.pack(side="left", fill="x", expand=True); self.l_state.a11y = "Connection state"
+        self.l_desc = lab(v, "", "caption", "muted", wrap=True)
         self.halt = HaltCard(v, self.halt_action)
+        # the cable: App A, direction, App B
         self.panels = tk.Frame(v, bg=C["bg"]); self.panels.pack(pady=(0, px(8)), **pad)
         self.p_a, self.p_b = Panel(self.panels, "a", self), Panel(self.panels, "b", self)
+        self.dirbox = tk.Frame(self.panels, bg=C["bg"])
+        self.flow_btns = {}
+        for f in ("a_to_b", "b_to_a", "two_way"):
+            b = Button(self.dirbox, "", lambda f=f: self.set_flow(f), icon=connection.FLOW_ICON[f], name=connection.FLOW_TEXT[f],
+                       tipt=connection.FLOW_TEXT[f], pad=(10, 6), isize=px(22))
+            self.flow_btns[f] = b
+        self.l_flow = lab(self.dirbox, "", "caption", "muted"); self.l_flow.configure(justify="center", anchor="center", wraplength=px(110))
         self._pwide = None; self.panels.bind("<Configure>", self._panels_layout); self._panels_layout()
-        self.reh_card = Card(v, "Dry-run result: what the next transfer would take (nothing was sent)")
+        # preview (the Dry-run's result)
+        self.reh_card = Card(v, "Preview (Dry-run): what the next transfer would take \u2014 nothing was sent")
         self.reh_lines = lab(self.reh_card.body, "", "caption", wrap=True); self.reh_lines.pack(fill="x")
+        # run options
         self.run_hdr = theme.section_header(v, "Run"); self.run_hdr.pack(pady=(px(4), px(8)), **pad)
         mr = tk.Frame(v, bg=C["bg"]); mr.pack(**pad)
         lab(mr, "Mode", "body", "muted").pack(side="left", padx=(0, px(8)))
-        self.seg_mode = Segmented(mr, [("dry-run", "Dry-run"), ("live", "Live")], self.mode, self.set_mode, "Mode"); self.seg_mode.pack(side="left")
-        lab(mr, "Start with", "body", "muted").pack(side="left", padx=(px(16), px(8)))
-        self.seg_start = Segmented(mr, [("a", "Source"), ("b", "Target")], self.start_role, self.set_start, "Start with"); self.seg_start.pack(side="left")
+        self.seg_mode = Segmented(mr, [("dry-run", "Dry-run (preview)"), ("live", "Live")], self.mode, self.set_mode, "Mode"); self.seg_mode.pack(side="left")
+        lab(mr, "Max rounds", "body", "muted").pack(side="left", padx=(px(16), px(8)))
+        self.s_rounds = NumberBox(mr, 1, 500, self.args.max_rounds or self.cfg["safety"]["max_rounds"], 1, 0, "", "Max rounds"); self.s_rounds.pack(side="left")
+        self.l_startlab = lab(mr, "Start with", "body", "muted"); self.l_startlab.pack(side="left", padx=(px(16), px(8)))
+        self.seg_start = Segmented(mr, [("a", "A"), ("b", "B")], self.start_role, self.set_start, "Start with"); self.seg_start.pack(side="left")
         self.l_modehint = lab(v, "", "caption", "muted", wrap=True); self.l_modehint.pack(pady=(px(4), px(4)), **pad)
-        opts = Card(v); opts.pack(pady=(px(4), px(4)), **pad); o = opts.body
-        self.t_ask = Toggle(o, "Ask me before each paste", self.ask, self.ask_changed, "Ask me before each paste")
+        opts = tk.Frame(v, bg=C["bg"]); opts.pack(pady=(px(2), px(4)), **pad)
+        self.t_ask = Toggle(opts, "Ask me before each paste and each Enter", self.ask, self.ask_changed, "Ask me before each paste")
         self.t_ask.grid(row=0, column=0, sticky="w")
-        lab(o, "On: you confirm every paste and every Enter on the run bar (the old Step mode). Off: Live copies and pastes by itself.", "caption", "muted", wrap=True).grid(row=0, column=1, sticky="ew", padx=(px(12), 0))
-        self.t_wait = Toggle(o, "Wait for me when I need to click something", self.profile.get("wait_for_me", True), self.wait_changed, "Wait for me when I need to click something")
-        self.t_wait.grid(row=1, column=0, sticky="w", pady=(px(8), 0))
-        lab(o, "If an app doesn't finish in time, CPR pauses and asks you to act, then goes on when you press Continue. Saved in the profile.", "caption", "muted", wrap=True).grid(row=1, column=1, sticky="ew", padx=(px(12), 0), pady=(px(8), 0))
-        o.columnconfigure(1, weight=1)
-        rr = tk.Frame(v, bg=C["bg"]); rr.pack(pady=(px(4), 0), **pad)
-        lab(rr, "Max rounds", "body", "muted").pack(side="left", padx=(0, px(8)))
-        self.s_rounds = NumberBox(rr, 1, 500, self.args.max_rounds or self.cfg["safety"]["max_rounds"], 1, 0, "", "Max rounds"); self.s_rounds.pack(side="left")
-        self.l_starthint = lab(rr, "", "caption", "muted", wrap=True); self.l_starthint.pack(side="left", fill="x", expand=True, padx=(px(16), 0))
-        theme.section_header(v, "Loop").pack(pady=(px(12), px(8)), **pad)
-        self.steps = Steps(v); self.steps.pack(**pad)
-        self.l_phase = lab(v, "Idle", "body", wrap=True); self.l_phase.pack(pady=(px(8), 0), **pad); self.l_phase.a11y = "Current step"
-        self.l_guards = lab(v, "", "caption", "muted", wrap=True); self.l_guards.pack(**pad)
-        lr = tk.Frame(v, bg=C["bg"]); lr.pack(pady=(px(8), px(12)), **pad)
+        self.t_wait = Toggle(opts, "Wait for me when I need to click something", self.profile.get("wait_for_me", True), self.wait_changed, "Wait for me when I need to click something")
+        self.t_wait.grid(row=1, column=0, sticky="w", pady=(px(6), 0))
+        theme.tip(self.t_ask, "On: you confirm every paste and every Enter on the run bar. New or changed connections start with this on.")
+        theme.tip(self.t_wait, "If an app doesn't finish in time, CPR pauses and asks you to act, then goes on when you press Continue. Saved with the connection.")
+        self.l_starthint = lab(v, "", "caption", "muted", wrap=True); self.l_starthint.pack(**pad)
+        # details (progressive disclosure): the loop, checks and the last text
+        dh = tk.Frame(v, bg=C["bg"]); dh.pack(pady=(px(10), px(4)), **pad)
+        self.b_details = Button(dh, "Details", self.toggle_details, kind="subtle", icon="log", name="Show details", tipt="The steps of a round, the checks and the last text sent", pad=(6, 4))
+        self.b_details.pack(side="left")
+        self.l_phase = lab(dh, "Idle", "body", wrap=True); self.l_phase.pack(side="left", fill="x", expand=True, padx=(px(12), 0)); self.l_phase.a11y = "Current step"
+        self.details = tk.Frame(v, bg=C["bg"])
+        self.steps = Steps(self.details); self.steps.pack(fill="x", pady=(0, px(6)))
+        self.l_guards = lab(self.details, "", "caption", "muted", wrap=True); self.l_guards.pack(fill="x")
+        lr = tk.Frame(self.details, bg=C["bg"]); lr.pack(fill="x", pady=(px(8), px(12)))
         lab(lr, "Last text sent", "body", "muted").pack(side="left", padx=(0, px(8)))
-        Button(lr, "Folder", lambda: self.open_path(os.path.join(self.home, "logs", "rounds")), tipt="Open the folder with saved texts", pad=(10, 4)).pack(side="right")
+        Button(lr, "", lambda: self.open_path(os.path.join(self.home, "logs", "rounds")), icon="folder", name="Open the folder with saved texts", tipt="Open the folder with saved texts", pad=(6, 4)).pack(side="right")
         self.b_open_last = Button(lr, "Open", lambda: self.relay and self.relay.last_saved and self.open_path(self.relay.last_saved), tipt="Open the saved text", pad=(10, 4))
         self.b_open_last.pack(side="right", padx=(0, px(8)))
         self.l_last = lab(lr, "-", "caption", wrap=True); self.l_last.pack(side="left", fill="x", expand=True)
+        self.details_pad = pad
+
+    def toggle_details(self):
+        if self.details.winfo_manager(): self.details.pack_forget(); self.b_details.a11y = "Show details"
+        else: self.details.pack(**self.details_pad); self.b_details.a11y = "Hide details"
 
     def _panels_layout(self, e=None):
-        wide = (e.width if e else 900) >= px(600)
+        wide = (e.width if e else 900) >= px(640)
         if wide == self._pwide: return
         self._pwide = wide
-        for p in (self.p_a, self.p_b): p.grid_forget()
+        for p in (self.p_a, self.p_b, self.dirbox): p.grid_forget()
+        for b in self.flow_btns.values(): b.pack_forget()
+        self.l_flow.pack_forget()
         if wide:
-            self.panels.columnconfigure(0, weight=1, uniform="p"); self.panels.columnconfigure(1, weight=1, uniform="p")
-            self.p_a.grid(row=0, column=0, sticky="nsew", padx=(0, px(4))); self.p_b.grid(row=0, column=1, sticky="nsew", padx=(px(4), 0))
+            self.panels.columnconfigure(0, weight=1, uniform="p"); self.panels.columnconfigure(1, weight=0, uniform=""); self.panels.columnconfigure(2, weight=1, uniform="p")
+            self.p_a.grid(row=0, column=0, sticky="nsew"); self.dirbox.grid(row=0, column=1, sticky="n", padx=px(8), pady=(px(24), 0))
+            self.p_b.grid(row=0, column=2, sticky="nsew")
+            for b in self.flow_btns.values(): b.pack(pady=(0, px(6)))
+            self.l_flow.pack(pady=(px(2), 0))
         else:
-            self.panels.columnconfigure(1, weight=0, uniform="")
-            self.p_a.grid(row=0, column=0, sticky="ew", pady=(0, px(8))); self.p_b.grid(row=1, column=0, sticky="ew")
+            for c in (1, 2): self.panels.columnconfigure(c, weight=0, uniform="")
+            self.panels.columnconfigure(0, weight=1, uniform="")
+            self.p_a.grid(row=0, column=0, sticky="ew"); self.dirbox.grid(row=1, column=0, sticky="w", pady=px(6)); self.p_b.grid(row=2, column=0, sticky="ew")
+            for b in self.flow_btns.values(): b.pack(side="left", padx=(0, px(6)))
+            self.l_flow.pack(side="left", padx=(px(8), 0))
 
     def manage_menu(self):
         m = tk.Menu(self.root, tearoff=0)
@@ -418,6 +526,8 @@ class Window:
              lambda b: lab(b, "\u25d1 High contrast" + (" (Windows)" if theme.STATE["hc"] else ""), "strong"), dirty=False)
         self.t_motion, _ = card(None, "Reduce animations", "Animations are also off when animation effects are off in Windows.",
                                 lambda b: Toggle(b, "", bool(ui.get("reduce_motion", False)), self.motion_changed, "Reduce animations"), dirty=False)
+        self.t_ontop, _ = card(None, "Keep the run bar on top", "Off: while CPR works, its window and the run bar stay behind your other apps and come forward only when CPR needs you. The opacity slider is at the bottom right of the window.",
+                               lambda b: Toggle(b, "", bool(ui.get("run_bar_on_top", False)), self.ontop_changed, "Keep the run bar on top"), dirty=False)
         cur = {1.0: 0, 1.15: 1, 1.3: 2, 1.5: 3}.get(round(float(c_.get("ui", {}).get("text_scale", 1.0)), 2), 0)
         self.cb_scale, _ = card("scale", "Text size", "Takes effect the next time CPR starts.", lambda b: Combo(b, ["100%", "115%", "130%", "150%"], cur, "Text size", 8))
         section("Advanced", "advanced")
@@ -449,6 +559,38 @@ class Window:
 
     def motion_changed(self, on):
         theme.STATE["reduce_motion"] = bool(on); self.write_cfg(lambda c: c.setdefault("ui", {}).update(reduce_motion=bool(on)))
+
+    def ontop_changed(self, on):
+        self.hud.set_on_top(on); self.write_cfg(lambda c: c.setdefault("ui", {}).update(run_bar_on_top=bool(on)))
+
+    # ---- opacity and stacking: see through CPR, keep it behind your apps while it works, forward when it needs you
+    def opacity_changed(self, pct):
+        self.opacity = theme.clamp_opacity(pct)
+        if not self.attn: theme.set_alpha(self.root, self.opacity)
+        self.hud.set_opacity(self.opacity)
+        if self._op_job: self.root.after_cancel(self._op_job)
+        self._op_job = self.root.after(600, self._save_opacity)
+
+    def _save_opacity(self):
+        self._op_job = None; v = self.opacity
+        if not self.args.screenshot: self.write_cfg(lambda c: c.setdefault("ui", {}).update(opacity=v))
+
+    def attention(self, on):
+        """The main window needs you (a stop with a problem): fully opaque until the report is closed."""
+        self.attn = bool(on); theme.set_alpha(self.root, 100 if on else self.opacity)
+
+    def stay_behind(self):
+        """A run started: CPR's window goes behind every other window (no focus change), so it never covers the
+        Source or Target window. The run bar does the same unless it is set to stay on top."""
+        theme.z_order(self.root, "notopmost"); theme.z_order(self.root, "bottom"); self.behind = True
+        self.log.info("CPR's window moved behind the other windows while the run is active")
+
+    def come_back(self, urgent=False):
+        """The run stopped: back in front of the other windows, without taking focus (and flashing if it needs you)."""
+        if getattr(self, "behind", False) or urgent:
+            theme.z_order(self.root, "top")
+        self.behind = False
+        if urgent: theme.flash_taskbar(self.root)
 
     def ask_changed(self, on):
         if self.running():
@@ -558,6 +700,236 @@ class Window:
             self.flash(f"Couldn't save the settings: {e}", "critical")
         return False
 
+    # ---- connection (see connection.py): pages, choosing, discovery, direction, the one next action
+    def show_page(self, i):
+        if self.running() and i == 1: pass
+        self.tabs.select(i)
+
+    def page_changed(self):
+        i = self.tabs.index("current")
+        if i: self.b_home.pack(side="right", padx=(px(4), 0), before=self.badge)
+        else: self.b_home.pack_forget()
+        for b, k in ((self.b_settings, 1), (self.b_log, 2)): b.set_kind("selected" if i == k else "subtle")
+
+    def chosen(self, role):
+        """A window is set for this side (the shipped example's made-up windows don't count)."""
+        return self.profile["id"] != profiles.DEFAULT_ID and bool([x for x in self.profile[role]["window"]["title_regex"] if (x or "").strip()])
+
+    def flow(self): return "a_to_b" if self.profile["id"] == profiles.DEFAULT_ID else profiles.flow_of(self.profile)
+
+    def conn_changed(self, why):
+        """Windows or direction changed: the preview no longer counts, and the next Live run asks before each paste."""
+        self.previewed = None
+        try: saved_ask = bool(json.load(open(self.cfg_path, encoding="utf-8")).get("run", {}).get("ask_before_paste", False))
+        except Exception: saved_ask = False
+        if not self.ask or not saved_ask:   # on, and remembered, so reopening this connection still asks until you turn it off
+            was = self.ask; self.ask = True; self.t_ask.set(True); self.write_cfg(lambda c: c.setdefault("run", {}).update(ask_before_paste=True))
+            if not was: self.log.info("%s: Ask me before each paste turned on for the next Live run", why)
+        self.reh_card.pack_forget(); self.update_state()
+
+    def side_state(self, role):
+        return connection.side_status(self.chosen(role), self.disc.get(role), self.hits.get(role), self.flow(), role)
+
+    def update_state(self):
+        if hasattr(self, "_dock_br"): self.root.after_idle(self.dock_layout)
+        if not hasattr(self, "l_state"): return
+        sa, sb = self.side_state("a"), self.side_state("b")
+        fp = self.conn_key()
+        prev = self.previewed and self.previewed[0] == fp
+        st = connection.overall(sa, sb, previewed=bool(prev), preview_ok=bool(prev and self.previewed[1]))
+        r = self.relay; run = self.running()
+        if run:
+            st = ("stopping" if self.stopping else "waiting_user" if (r and r.awaiting) else "paused" if (r and r.paused) else "running")
+        elif self.result and self.halt.shown:
+            st = "stopped" if (r and (r.halt or {}).get("code") == "user_stop") else "failed"
+        icon, colour, words = connection.STATES[st]
+        if st == "preview_failed" and self.previewed: words += ": " + "; ".join(self.previewed[2])
+        if st == "running" and self.mode == "dry-run": words = "Dry-run running \u2014 nothing will be sent"
+        elif st == "running": words = "Live running" + (" \u2014 asking before each paste and each Enter" if self.ask else "")
+        theme.set_icon(self.ic_state, icon, colour); self.l_state.configure(text=words); set_colour(self.l_state, colour); self.conn_state = st
+        for role, p in (("a", self.p_a), ("b", self.p_b)):
+            if not run:
+                s_ = sa if role == "a" else sb
+                n = len(self.hits.get(role) or [])
+                p.set_side(s_, f"{n} windows match \u2014 choose one" if s_ == "multi" else None)
+        k, words, icon, en = connection.primary(st if not run else "running", sa, sb, self.mode, self.ask, run or bool(self.countdown_left))
+        self.primary_key = k
+        if run or self.countdown_left:
+            self.b_start.set_text("Running\u2026" if run else "Starting\u2026", icon="play")
+        else:
+            self.b_start.set_text(words, icon=icon)
+        self.b_start.enabled_by_state = en
+        for f, b in self.flow_btns.items(): b.set_kind("selected" if f == self.flow() else "secondary")
+        self.l_flow.configure(text=connection.FLOW_TEXT[self.flow()])
+        self.refresh_buttons()
+
+    def conn_key(self):
+        """What a preview is valid for: the connection's where-text-goes settings and the windows found for it."""
+        return (profiles.fingerprint(self.profile), tuple((self.hits.get(r) or [{}])[0].get("hwnd") for r in ("a", "b")))
+
+    def primary_action(self):
+        k = getattr(self, "primary_key", "preview")
+        if self.running() or self.countdown_left: return
+        if k == "pick_a": return self.pick_any("a")
+        if k == "pick_b": return self.pick_any("b")
+        if k == "recheck": return self.revalidate()
+        if k in ("wait", "resolve", "running"): return
+        if k == "preview":
+            self.set_mode("dry-run"); self.preview_once = True; return self.request_start()
+        if k == "go_live":
+            self.set_mode("live")
+        self.request_start()
+
+    def pick_any(self, role):
+        if picker.available(): self.pick_mouse(role)
+        else: self.pick_list(role)
+
+    def recheck(self, role):
+        if self.running(): return
+        self.revalidate(roles=(role,))
+
+    def revalidate(self, roles=("a", "b")):
+        """Look for each side's window again (read-only); exactly one match -> read it; none -> not open; several -> ask which."""
+        for role in roles:
+            if not self.chosen(role):
+                self.hits[role] = None; self.disc[role] = None; continue
+            spec = self.profile[role]["window"]; gen = self.pend.start(role, "find")
+            self.disc[role] = "discovering"
+
+            def work(spec=spec):
+                return detect.find_windows(spec) if sys.platform == "win32" else []
+
+            def done(hits, err, role=role, gen=gen):
+                if not self.pend.current(role, gen, "find"): return
+                self.hits[role] = hits or []; panel = self.p_a if role == "a" else self.p_b
+                if err:
+                    self.disc[role] = dict(error=err); self.update_state(); return
+                if len(self.hits[role]) == 1:
+                    h = self.hits[role][0]; panel.title.configure(text=h["title"][:89], font=F["mono"])
+                    self.discover(role, h, same_app=True)
+                else:
+                    self.disc[role] = None
+                    if len(self.hits[role]) > 1:
+                        panel.show_choice(f"{len(self.hits[role])} open windows match {self.profile[role]['name']}. Which one should CPR use?",
+                                          [(f"\u201c{x['title'][:60]}\u201d", x) for x in self.hits[role][:8]],
+                                          lambda x, role=role: self.window_chosen(role, x, "list"))
+                    else:
+                        panel.show_choice("", [], None); panel.show_notes([("cross", "Not open \u2014 open it, then recheck, or select another window")])
+                self.update_state(); self.show_match(role)
+            run_bg(self.root, work, done)
+        self.update_state()
+
+    def discover(self, role, hit, same_app=False):
+        """Read the chosen window (read-only) in the background; the result is used only if it is still the chosen window."""
+        hwnd = hit.get("hwnd"); gen = self.pend.start(role, hwnd); self.disc[role] = "discovering"
+        panel = self.p_a if role == "a" else self.p_b; panel.show_choice("", [], None); panel.show_notes([("idle", "Reading this window\u2026 nothing is clicked")])
+        old = dict(self.profile[role]); t0 = time.time()
+        self.update_state()
+        if sys.platform != "win32" or not hwnd:
+            self.disc[role] = dict(error="Discovery needs Windows UI Automation"); self.update_state(); return
+
+        def done(d, err):
+            if not self.pend.current(role, gen, hwnd):
+                self.log.info("discovery result for an earlier window choice was dropped (%s)", role.upper()); return
+            if d is None:
+                self.disc[role] = dict(error=err); panel.show_notes([("warn", f"Couldn't read this window: {err}")]); self.update_state(); return
+            d["secs"] = round(time.time() - t0, 2); self.disc[role] = d
+            self.log.info("discovery for %s took %.2f s (%d parts read)", role.upper(), d["secs"], d.get("n_items", 0))
+            if not same_app:
+                self.save_ep(role, d["ep"])
+            panel.show_notes(d["notes"]); self.show_choice(role)
+            self.update_state()
+        reads = "read" in connection.needs(role, self.flow())
+        run_bg(self.root, lambda: connection.discover(hwnd, old, same_app, reads=reads), done)
+
+    def show_choice(self, role):
+        d = self.disc.get(role); panel = self.p_a if role == "a" else self.p_b
+        ch = d.get("choice") if isinstance(d, dict) else None
+        if not ch or "send" not in connection.needs(role, self.flow()):
+            return panel.show_choice("", [], None)
+        adv = [("Find parts\u2026 (advanced)", lambda: self.find_parts(role), "Look at every part of the window and choose by hand")]
+        if ch["kind"] == "composer":
+            panel.show_choice(f"We found {len(ch['options'])} possible message boxes. Select the one CPR should use.",
+                              [(f"\u201c{n[:40]}\u201d" if n else "(unnamed box)", n) for n in ch["options"]],
+                              lambda n: self.choose_box(role, n), adv)
+        else:
+            panel.show_choice(f"This window has {ch['count']} message boxes that look the same. CPR can only use the last (bottom) one.",
+                              [("Use the bottom message box", "")], lambda n: self.choose_box(role, n, keep=True), adv)
+
+    def choose_box(self, role, name, keep=False):
+        d = self.disc.get(role)
+        if not isinstance(d, dict): return
+        ep = d.get("ep") or {"composer": dict(self.profile[role]["composer"])}; d["ep"] = ep
+        if not keep: ep["composer"]["edit_name"] = name
+        d["choice"] = None; d["has_box"] = True; self.save_ep(role, ep)
+        self.log.info("message box for %s chosen by you", role.upper())
+        (self.p_a if role == "a" else self.p_b).show_choice("", [], None); self.conn_changed("message box chosen")
+
+    def find_parts(self, role):
+        hs = self.hits.get(role) or []
+        if not hs: return self.flash("Select the window first.", "caution")
+        d = ProbeDialog(self.root, hs[0]["hwnd"], hs[0]["title"], self.profile[role],
+                        chosen=lambda what, e: what == "composer" and self.choose_box(role, e.get("name", "")))
+        d.exec()
+
+    def save_ep(self, role, ep):
+        try:
+            p = profiles.load(self.home, self.profile["id"])
+            for k in ("composer", "copy", "busy"):
+                if k in ep: p[role][k] = profiles.merge(profiles.EP_DEFAULTS[k], ep[k])
+            p[role]["pixel"] = dict(profiles.EP_DEFAULTS["pixel"]); p[role]["discovered"] = True; p.pop("tested_info", None)
+            profiles.save(self.home, p); self.profile = profiles.load(self.home, self.profile["id"]); self.cfg["profile"] = self.profile
+        except Exception as e:
+            self.flash(f"Couldn't save what was found: {e}", "critical")
+
+    def set_flow(self, flow):
+        if self.running() or self.countdown_left or (flow == self.flow() and self.profile["id"] != profiles.DEFAULT_ID): return
+        try:
+            pid = self.ensure_own_profile()
+            p = profiles.load(self.home, pid); profiles.set_flow(p, flow)
+            for r in ("a", "b"):          # settings CPR found itself follow the direction; hand-made ones are left alone
+                if p[r].get("discovered"): p[r]["busy"] = profiles.merge(p[r]["busy"], connection.busy_for("read" in connection.needs(r, flow)))
+            profiles.save(self.home, p)
+            self.reload_profiles(pid); self.profile_changed(revalidate=False)
+            self.log.info("direction set: %s", connection.FLOW_TEXT[flow]); self.conn_changed("direction changed")
+            for r in ("a", "b"): self.show_choice(r)
+            self.update_state()
+        except Exception as e:
+            self.flash(f"Couldn't change the direction: {e}", "critical")
+
+    def ensure_own_profile(self):
+        """Choosing windows on the shipped example makes your own connection (the example stays as it ships)."""
+        pid = self.profile["id"]
+        if pid == profiles.DEFAULT_ID:
+            if not os.path.exists(profiles.path_for(self.home, profiles.LOCAL_ID)):
+                profiles.save(self.home, profiles.normalize({"id": profiles.LOCAL_ID, "name": "My connection", "direction": "one_way",
+                                                             "description": "", "a": {"name": "App A"}, "b": {"name": "App B"}}))
+            pid = profiles.LOCAL_ID
+        return pid
+
+    def open_saved(self):
+        if self.running() or self.countdown_left: return
+        d = ConnectionsDialog(self.root, self.home, self.profile["id"], self)
+        if d.exec() and d.pick:
+            self.reload_profiles(d.pick); self.profile_changed()
+            self.flash("Connection opened. CPR is checking its windows (read-only); nothing starts by itself.", "text")
+
+    def save_connection(self):
+        if self.running(): return
+        if self.profile["id"] == profiles.DEFAULT_ID or not (self.chosen("a") and self.chosen("b")):
+            return self.flash("Select both windows first; then you can save the connection.", "caution")
+        sug = connection.suggest_name(self.profile["a"]["name"], self.profile["b"]["name"], self.flow())
+        cur = self.profile["name"]
+        name = theme.ask_text(self.root, "Save connection", "Name this connection (saving never authorizes Live; every Live run still asks for your OK):",
+                              cur if cur not in ("My connection", "New connection", "My relay") else sug)
+        if not name or not name.strip(): return
+        try:
+            p = profiles.load(self.home, self.profile["id"]); p["name"] = name.strip(); p.pop("draft", None); profiles.save(self.home, p)
+            self.reload_profiles(p["id"]); self.profile = profiles.load(self.home, p["id"]); self.cfg["profile"] = self.profile; self.apply_profile(revalidate=False)
+            self.flash(f"Saved as \u201c{name.strip()}\u201d.", "success")
+        except Exception as e:
+            self.flash(f"Couldn't save: {e}", "critical")
+
     # ---- choosing windows (mouse picker or list)
     def pick_mouse(self, role):
         if self.running() or self.countdown_left: return
@@ -579,24 +951,30 @@ class Window:
             self.flash("No window chosen. Nothing changed.", "muted"); return
         other = "b" if role == "a" else "a"
         ow = self.profile[other]["window"]
-        if ow.get("title_regex") and any(h["hwnd"] == hit.get("hwnd") for h in detect.find_windows(ow)):
+        if ow.get("title_regex") and any(h["hwnd"] == hit.get("hwnd") for h in (detect.find_windows(ow) if sys.platform == "win32" else [])):
             self.flash(f"That window is already the {'target' if other == 'b' else 'source'}. Choose a different one.", "critical"); return
+        if any(h.get("hwnd") == hit.get("hwnd") for h in (self.hits.get(other) or [])):
+            self.flash(f"That window is already App {other.upper()}. Choose a different one.", "critical"); return
         spec = picker.spec_for(hit)
         try:
-            pid = self.profile["id"]
-            if pid == profiles.DEFAULT_ID:            # keep the example as it ships; save your windows in your own profile
-                base = profiles.load(self.home, pid); base["id"] = profiles.LOCAL_ID
-                if not os.path.exists(profiles.path_for(self.home, profiles.LOCAL_ID)):
-                    base["name"] = "My relay"; base.pop("tested_info", None); profiles.save(self.home, base)
-                pid = profiles.LOCAL_ID
-            p = profiles.load(self.home, pid); p[role]["window"].update(spec); p.pop("tested_info", None); profiles.save(self.home, p)
-            self.log.info("window chosen with the %s for %s", how, self.profile[role]["name"])
-            self.reload_profiles(pid); self.profile_changed()
+            pid = self.ensure_own_profile()
+            p = profiles.load(self.home, pid); old_exe = (p[role]["window"].get("require_exe_contains") or "").lower()
+            same_app = bool(old_exe) and old_exe == (spec.get("require_exe_contains") or "").lower() and self.chosen(role) and pid == self.profile["id"]
+            p[role]["window"].update(spec); p.pop("tested_info", None)
+            if not same_app:
+                p[role]["name"] = connection.app_name(hit.get("exe"), f"App {role.upper()}"); p[role]["subtitle"] = (hit.get("title") or "")[:50]
+            profiles.save(self.home, p)
+            self.log.info("window chosen with the %s for App %s", how, role.upper())
+            self.reload_profiles(pid); self.profile_changed(revalidate=False)
         except Exception as e:
             self.flash(f"Couldn't save the window choice: {e}", "critical"); return
+        self.hits[role] = [dict(hit)]
+        panel = self.p_a if role == "a" else self.p_b; panel.title.configure(text=(hit.get("title") or "")[:89], font=F["mono"])
+        self.conn_changed("window changed"); self.discover(role, hit, same_app=same_app)
+        if self.chosen("a") and self.chosen("b"): self.revalidate(roles=(other,)) if not self.hits.get(other) else None
         self.show_match(role)
         txt, col = picker.match_text(spec, detect.find_windows(spec) if sys.platform == "win32" else [hit])
-        self.flash(f"{self.profile[role]['name']}: window saved to the profile. {txt}", "success" if col == "success" else col)
+        self.flash(f"App {role.upper()}: {self.profile[role]['name']}. {txt}", "success" if col == "success" else col)
         try: picker.Outline(self.root).show_rect(hit.get("rect"), 1200) if theme.motion_on() else None
         except Exception: pass
 
@@ -619,37 +997,51 @@ class Window:
         self.cb_profile.configure(values=names); self.cb_profile.ids = ids
         if ids: self.cb_profile.current(ids.index(select) if select in ids else 0)
 
-    def profile_changed(self):
+    def profile_changed(self, revalidate=True):
         if self.running():
             self.reload_profiles(self.profile["id"]); return
         i = self.cb_profile.current(); pid = self.cb_profile.ids[i] if 0 <= i < len(self.cb_profile.ids) else profiles.DEFAULT_ID
         try:
-            self.cfg = R.load_cfg(self.cfg_path, profile=pid, home=self.home, strict=False); self.profile = self.cfg["profile"]; self.apply_profile()
+            self.cfg = R.load_cfg(self.cfg_path, profile=pid, home=self.home, strict=False); self.profile = profiles.unswapped(self.cfg["profile"])
+            if revalidate:
+                self.pend.cancel("a"); self.pend.cancel("b"); self.disc, self.hits, self.previewed = {"a": None, "b": None}, {"a": None, "b": None}, None
+            self.apply_profile(revalidate=revalidate)
             self.log.info("profile selected: %s", self.profile["name"]); self.halt.hide(); self.reh_card.pack_forget()
             self.write_cfg(lambda c: c.setdefault("ui", {}).update(last_profile=pid))
         except Exception as e:
             self.flash(f"This profile can't be read ({e}). Use Manage \u203a Restore the example profile, or fix the file in the profiles folder.", "critical")
             self.reload_profiles(self.profile["id"])
 
-    def apply_profile(self):
-        p, two = self.profile, self.profile["direction"] == "two_way"; a, b = p["a"], p["b"]
-        self.p_a.set_names(a["name"] or "Source window", "Source (A)" + (" \u00b7 " + a["subtitle"] if a.get("subtitle") else ""))
-        self.p_b.set_names(b["name"] or "Target window", "Target (B)" + (" \u00b7 " + b["subtitle"] if b.get("subtitle") else ""))
-        arrow = "\u21c4" if two else "\u2192"; self.l_sub.configure(text=f"{a['name']} {arrow} {b['name']}")
-        self.l_desc.configure(text=p.get("description") or "Watches two app windows, copies the finished output from one and pastes it into the other.")
-        errs = profiles.validate(p); tested = profiles.is_tested(p)
-        self.tag.configure(text=("\u26a0 Needs attention: " + "; ".join(errs)) if errs else (("\u2713 " if tested else "\u25cb ") + profiles.tested_text(p)))
-        set_colour(self.tag, "critical" if errs else "success" if tested else "caution")
+    def apply_profile(self, revalidate=True):
+        p = self.profile; flow = self.flow(); two = flow == "two_way"; a, b = p["a"], p["b"]
+        own = p["id"] != profiles.DEFAULT_ID
+        self.p_a.set_names((a["name"] if own and self.chosen("a") else "App A"), (a.get("subtitle") or "") if self.chosen("a") else "Not selected yet")
+        self.p_b.set_names((b["name"] if own and self.chosen("b") else "App B"), (b.get("subtitle") or "") if self.chosen("b") else "Not selected yet")
+        for r, pn in (("a", self.p_a), ("b", self.p_b)):
+            if not self.chosen(r):
+                pn.title.configure(text="Click the window icon, then click the app's window.", font=F["caption"]); pn.show_notes([]); pn.show_choice("", [], None)
+        arrow = {"a_to_b": "\u2192", "b_to_a": "\u2190", "two_way": "\u21c4"}[flow]
+        self.l_sub.configure(text=f"{self.p_a.head.cget('text')} {arrow} {self.p_b.head.cget('text')}")
+        self.l_conn.configure(text=p["name"] if own else "New connection")
+        self.l_desc.configure(text=p.get("description") or "")
+        errs = profiles.validate(p) if own else []; tested = profiles.is_tested(p)
+        errs = [e for e in errs if "no window chosen yet" not in e]
+        self.tag.configure(text=("\u26a0 Needs attention: " + "; ".join(errs)) if errs else (profiles.tested_text(p) if own and self.chosen("a") and self.chosen("b") else ""))
+        set_colour(self.tag, "critical" if errs else "success" if tested else "muted")
+        src, dst = (b, a) if flow == "b_to_a" else (a, b)
         self.steps.set_names([f"{a['name']} finishes", f"Copy to {b['name']}", f"{b['name']} works", f"Copy back to {a['name']}"] if two
-                             else [f"{a['name']} ready", f"Copy to {b['name']}", f"{b['name']} received"])
+                             else [f"{src['name']} ready", f"Copy to {dst['name']}", f"{dst['name']} received"])
         self.seg_start.show_key("b", two)
+        for w in (self.seg_start, self.l_startlab):
+            (w.pack(side="left", padx=(px(16), px(8)) if w is self.l_startlab else 0) if two else w.pack_forget())
         if not two: self.start_role = "a"
         self.e_regex.set_text(p["a_to_b"]["must_match"]); self.e_regex_ba.set_text(p["b_to_a"]["must_match"])
         self.e_regex_ba.state(["!disabled"] if two else ["disabled"])
         self.t_wait.set(p.get("wait_for_me", True))
         self._dirty = False; self.show_dirty()
         self.set_start(self.start_role); self.set_mode(self.mode); self.update_guards()
-        for r in ("a", "b"): self.show_match(r)
+        if revalidate: self.revalidate()
+        self.update_state()
 
     def update_guards(self):
         two = self.profile["direction"] == "two_way"
@@ -666,7 +1058,13 @@ class Window:
         d.exec()
 
     def new_profile(self):
-        self._editor(profiles.normalize({"name": "New profile", "direction": "two_way", "description": "", "a": {"name": "Source window"}, "b": {"name": "Target window"}}), True)
+        """A new, empty connection: select its two windows on the home screen (the profile editor stays under Edit)."""
+        if self.running() or self.countdown_left: return
+        pid = profiles.unique_id(self.home, "connection")
+        profiles.save(self.home, profiles.normalize({"id": pid, "name": "New connection", "direction": "one_way", "description": "", "draft": True,
+                                                     "a": {"name": "App A"}, "b": {"name": "App B"}}))
+        self.reload_profiles(pid); self.profile_changed(); self.conn_changed("new connection")
+        self.flash("New connection: select App A, then App B.", "text")
 
     def edit_profile(self):
         self._editor(self.profile, False)
@@ -724,35 +1122,39 @@ class Window:
         if m == "step": m, self.ask = "live", True
         self.mode = m; self.seg_mode.set(m)
         key = "ask" if (m == "live" and self.ask) else m
-        self.badge.set_mode(key); self.b_start.set_text(MODE_VERB[key])
+        self.badge.set_mode(key)
         self.l_modehint.configure(text={"dry-run": "Dry-run: a safe preview. Nothing is clicked, copied, pasted or typed. Shows the text it would send.",
                                         "live": "Live: copies and pastes by itself until the round limit or Stop. CPR shows a Target check first.",
                                         "ask": "Live with Ask me before each paste: real actions, but you confirm every paste and every Enter on the run bar."}[key])
-        self.refresh_buttons()
+        self.update_state(); self.refresh_buttons()
 
     def set_start(self, k):
         if self.running(): k = self.start_role
         self.start_role = k; self.seg_start.set(k)
         a, b = self.nA(), self.nB()
+        if profiles.flow_of(self.profile) == "b_to_a": a, b = b, a
         self.l_starthint.configure(text=f"First: wait for {a} to finish, then send its text to {b}." if k == "a"
                                    else f"First: wait for {b} to finish, then send its text back to {a}.")
 
-    def running(self): return self.thread is not None and self.thread.is_alive()
+    def running(self):  # a run counts until the GUI has processed its result (no gap between thread end and on_done)
+        return self.thread is not None and (self.thread.is_alive() or not self.done_q.empty())
 
     def refresh_buttons(self):
         if not hasattr(self, "b_open_last"): return
         run = self.running(); r = self.relay; aw = bool(r and r.awaiting and run); cd = bool(self.countdown_left); busy = run or cd
         paused = bool(r and r.paused and run)
-        self.b_start.set_enabled(not busy); self.b_stop.set_enabled(busy)
+        self.b_start.set_enabled(not busy and getattr(self.b_start, "enabled_by_state", True)); self.b_stop.set_enabled(busy)
         self.b_stop.set_kind("danger" if busy else "secondary")        # red is for Stop only; one primary per view (Start, or Stop while running)
         self.b_start.set_kind("primary" if not busy else "secondary")
         self.b_pause.set_enabled(run and not aw and not paused and self.mode != "dry-run")
         can_go = aw or paused
         self.b_confirm.set_enabled(can_go)
         hand = aw and r.awaiting.get("action") == "handoff"
-        self.b_confirm.set_text("\u25b6  &Continue" if (hand or paused or not aw) else "\u2713  &Confirm")
+        cont = hand or paused or not aw
+        if self.b_confirm.icon != ("play" if cont else "check"): self.b_confirm.set_text("&Continue" if cont else "&Confirm paste", icon="play" if cont else "check")
         self.b_confirm.set_kind("primary" if can_go else "secondary")
-        for w in (self.b_new, self.b_edit, self.b_manage, self.b_testkey, self.p_a, self.p_b, self.seg_mode, self.seg_start, self.t_ask, self.t_wait):
+        for w in (self.b_new, self.b_edit, self.b_manage, self.b_testkey, self.p_a, self.p_b, self.seg_mode, self.seg_start, self.t_ask, self.t_wait,
+                  self.b_saved, self.b_save_conn, *self.flow_btns.values()):
             w.set_enabled(not busy)
         for w in (self.s_rounds, self.cb_profile):
             w.state(["disabled"] if busy else ["!disabled"])
@@ -845,7 +1247,7 @@ class Window:
     def flash(self, text, colour):
         """Status line: a symbol + words + colour (the symbol carries the meaning, colour only repeats it)."""
         self.l_status.configure(text=text); set_colour(self.l_status, colour)
-        self.ic_status.configure(text=STATUS_ICON.get(colour, "\u2139")); set_colour(self.ic_status, colour)
+        theme.set_icon(self.ic_status, STATUS_ICON.get(colour, "idle"), colour)
 
     # ---- run control
     def build_run_cfg(self):
@@ -896,7 +1298,7 @@ class Window:
         self.hud.stopped("Live start cancelled \u2014 nothing was sent.", ok=True); self.flash("Live start cancelled. Nothing was sent.", "text"); self.refresh_buttons()
 
     def begin(self, cfg, pins, keys_done=False):
-        self.cfg = cfg; self.profile = cfg["profile"]
+        self.cfg = cfg; self.profile = profiles.unswapped(cfg["profile"])
         for e in (self.ev_stop, self.ev_toggle, self.ev_confirm, self.ev_skip): e.clear()
         self.result, self.stopping = None, False; self.halt.hide(); self.reh_card.pack_forget()
         if not keys_done:
@@ -906,7 +1308,8 @@ class Window:
                              pins=pins, hotkey_mgr=self.hk, allow_once=self.allow_once, ask=ask, wait_for_me=self.t_wait.get())
         self.log.info("MODE=%s%s profile=%s start_at=%s max_rounds=%d wait_for_me=%s stop key=%s", self.mode, " (ask before each paste)" if ask else "",
                       self.profile["name"], self.start_role, cfg["safety"]["max_rounds"], self.t_wait.get(), "ready" if self.hk.is_ready("stop") else "NOT available")
-        secs = self.args.seconds if self.mode == "dry-run" else 0
+        secs = (self.args.seconds or (4 if getattr(self, "preview_once", False) else 0)) if self.mode == "dry-run" else 0
+        self.preview_once, self._reh_shown = False, False
         self.started_at = self.phase_since = time.time(); self.last_phase = "idle"; relay, start = self.relay, self.start_role
 
         def work():
@@ -917,8 +1320,10 @@ class Window:
             except Exception as e: res = f"internal error: {e}"
             self.done_q.put(res)
         self.thread = threading.Thread(target=work, daemon=True); self.thread.start()
+        self.attention(False)
         if self.mode != "dry-run":
             self.hud.running()
+        self.stay_behind()
         self.flash("Dry-run running \u2014 nothing will be sent." if self.mode == "dry-run" else
                    "Live run started \u2014 confirm each paste on the run bar." if ask else "Live run started.", "caution")
         self.refresh_buttons()
@@ -934,8 +1339,11 @@ class Window:
         for k in ("stop", "pause", "confirm"): self.hk.unregister(k)
         r = self.relay; h = (r.halt if r else None) or {}; code = h.get("code")
         names = r.names() if r else {"a": self.nA(), "b": self.nB()}
-        if self.mode == "dry-run" and r is not None and r.rehearsal:
+        if self.mode == "dry-run" and r is not None and r.rehearsal and not self._reh_shown:
             self.show_rehearsal(r.rehearsal)
+        if not reason and r is not None and os.path.exists(profiles.path_for(self.home, self.profile["id"])) and self.profile["id"] != profiles.DEFAULT_ID:
+            try: profiles.mark_used(self.home, self.profile["id"], self.mode); self.profile = profiles.load(self.home, self.profile["id"])
+            except Exception as e: self.log.warning("could not record the last use: %s", e)
         if self.mode == "live" and r is not None and r.ask and r.completed_rounds >= 1 and os.path.exists(profiles.path_for(self.home, self.profile["id"])):
             try:
                 profiles.mark_tested(self.home, self.profile["id"], r.completed_rounds); self.profile = profiles.load(self.home, self.profile["id"])
@@ -955,32 +1363,47 @@ class Window:
                 self.hud.stopped(("\u25a0 Stopped by you" if ok else "\u26a0 Stopped: " + ex["title"]), ok)
                 self.root.after(8000, lambda: (not self.running()) and self.hud.hide())
                 if not ok: self.set_mode("dry-run")
-            if not ok: theme.flash_taskbar(self.root)
+            if not ok: self.attention(True)
+            self.come_back(urgent=not ok)
             self.tabs.select(0); self.relay_scroll.see(self.halt)
         else:
             msg = "Finished: all rounds done." if self.mode != "dry-run" else "Dry-run finished. Nothing was sent."
             self.flash(msg, "success")
             if self.mode != "dry-run":
                 self.hud.stopped("\u2713 " + msg, True); self.root.after(6000, lambda: (not self.running()) and self.hud.hide())
+            self.come_back()
         self.stopping = False; self.register_idle_keys(); self.refresh_buttons()
         if self.args.seconds and not self.args.screenshot and self.mode == "dry-run": self.root.after(400, self.close)
 
     def show_rehearsal(self, reh):
-        out = []
+        """The preview: source and destination, direction, the text that would be sent (as the privacy settings allow),
+        the checks, anything unresolved, rounds and the confirmation behaviour. Marks the connection previewed only for
+        these exact windows and settings; anything unresolved is listed, never shown as a success."""
+        r = self.relay; names = r.names() if r else {"a": self.nA(), "b": self.nB()}; flow = profiles.flow_of(self.profile)
+        run_flow = "two_way" if flow == "two_way" else "a_to_b"          # the engine's roles (B to A runs swapped)
+        ok, probs = connection.preview_ok(reh, run_flow)
+        out = [f"{connection.FLOW_TEXT[flow]}:  {names['a']} \u2192 {names['b']}" + ("  (and back)" if flow == "two_way" else "")]
+        show_text = self.t_showtext.get() if hasattr(self, "t_showtext") else True
         for role in ("a", "b"):
-            d = reh.get(role) or {}; nm = self.profile[role]["name"]
+            d = reh.get(role) or {}; nm = names[role]
             if not d.get("found"):
                 out.append(f"{nm}: \u2717 {d.get('error', 'not found')}"); continue
             line = f"{nm} \u2014 \u201c{d['title'][:80]}\u201d" + (f"  \u26a0 {d['n']} windows match" if d.get("n", 1) > 1 else "")
-            line += "\nMessage box: " + (("found, " + ("empty" if d["composer_empty"] else "has text")) if d["composer"] else "\u2717 not found")
-            if d["text"]:
-                line += f"\nWould take {len(d['text']):,} characters: {d['preview'][:300]}\n"
-                line += " \u00b7 ".join(("\u2713 " if v["ok"] else "\u2717 ") + v["label"] for v in d["verdicts"])
-            else:
+            line += "\nMessage box: " + (("found, " + ("empty" if d["composer_empty"] else "\u26a0 has text (CPR won't paste over it)")) if d["composer"] else "\u2717 not found")
+            if d["text"] and (role == "a" or run_flow == "two_way"):
+                line += f"\nWould take {len(d['text']):,} characters" + (f": {d['preview'][:300]}" if show_text else " (text hidden by your privacy setting)") + "\n"
+                line += "Checks: " + " \u00b7 ".join(("\u2713 " if v["ok"] else "\u2717 ") + v["label"] for v in d["verdicts"])
+            elif role == "a" or run_flow == "two_way":
                 line += f"\nNothing to take right now ({d['how']})"
             out.append(line)
-        self.reh_lines.configure(text="\n\n".join(out))
+        rounds = int(self.s_rounds.value())
+        out.append(f"Up to {rounds} round{'s' if rounds != 1 else ''} \u00b7 " + ("Live will ask before each paste and each Enter" if self.ask else "Live will paste and press Enter by itself (Ask is off)"))
+        out.append(("\u2713 Nothing unresolved. Next: Start Live \u2014 the Target check shows exactly where text goes before anything is sent." if ok
+                    else "\u26a0 Unresolved: " + "; ".join(probs)))
+        self.reh_lines.configure(text="\n\n".join(out)); self._reh_shown = True
+        self.previewed = (self.conn_key(), ok, probs)
         if not self.reh_card.winfo_manager(): self.reh_card.pack(fill="x", padx=(px(4), px(12)), pady=(0, px(8)), before=self.run_hdr)
+        self.update_state()
 
     def halt_action(self, k):
         r = self.relay; h = (r.halt if r else None) or {}
@@ -1022,7 +1445,7 @@ class Window:
 
     # ---- periodic refresh
     def phase_text(self, ph):
-        A, B = self.nA(), self.nB()
+        nm = self.relay.names() if self.relay else {"a": self.nA(), "b": self.nB()}; A, B = nm["a"], nm["b"]
         return {"idle": "Idle", "watching": "Watching both windows (Dry-run: nothing is sent)",
                 "wait_a": f"Waiting for {A} to finish", "to_b": f"Taking {A}'s text and pasting it into {B}",
                 "b_start": f"Waiting for {B} to start working", "wait_b": f"Waiting for {B} to finish",
@@ -1048,8 +1471,11 @@ class Window:
             if self.ev_start.is_set(): self.ev_start.clear(); self.bring_to_front(); self.request_start()
             if self.ev_stop.is_set(): self.ev_stop.clear()
         r = self.relay; look = r.last_look if r else {}; run = self.running()
-        self.p_a.show_look(look.get("a") if r else None, bool(self.profile["a"]["stop_text"]), run)
-        self.p_b.show_look(look.get("b") if r else None, bool(self.profile["b"]["stop_text"]), run)
+        sw = bool(r and r.profile.get("_swapped"))
+        if run:
+            self.p_a.show_look(look.get("b" if sw else "a"), bool(self.profile["a"]["stop_text"]), run)
+            self.p_b.show_look(look.get("a" if sw else "b"), bool(self.profile["b"]["stop_text"]), run)
+        if run and self.mode == "dry-run" and r.rehearsal and not self._reh_shown: self.show_rehearsal(r.rehearsal)
         two = self.profile["direction"] == "two_way"
         ph = r.phase if (r and run) else "idle"
         if ph != self.last_phase: self.last_phase, self.phase_since = ph, time.time()
@@ -1072,7 +1498,7 @@ class Window:
         rtxt = ""
         if r and run and ph in frac:
             n = max(1, r.cfg["safety"]["max_rounds"]); rtxt = f"Round {r.round} / {n}"
-            self.m_round.set_value(((r.round - 1) + frac[ph]) / n * 100); self.l_round.configure(text=rtxt)
+            self.m_round.set_value(r.completed_rounds / n * 100); self.l_round.configure(text=f"{rtxt} \u00b7 {r.completed_rounds} done")
         elif not run: self.l_round.configure(text="Dry-run: no rounds" if self.mode == "dry-run" else "-")
         lim = {"wait_a": "a_timeout_s", "wait_b": "b_timeout_s", "b_start": "busy_start_timeout_s", "a_start": "busy_start_timeout_s", "a_change": "a_timeout_s"}.get(ph)
         if r and run and lim and not aw:
@@ -1090,7 +1516,8 @@ class Window:
             want = bool(aw) or bool(r.paused)
             if want and not self._alerted: theme.flash_taskbar(self.root)
             self._alerted = want
-        self.refresh_buttons()
+        if self.attn and not self.halt.winfo_manager(): self.attention(False)
+        self.update_state(); self.refresh_buttons()
 
     def close(self):
         if self.running():
@@ -1133,6 +1560,8 @@ def save_shot(top, path):
     """Save a PNG of a Tk toplevel (dev aid for docs screenshots): the screen area it covers (it is kept on top)."""
     top.update_idletasks(); top.update()
     x, y = top.winfo_rootx(), top.winfo_rooty(); r = (x, y, x + top.winfo_width(), y + top.winfo_height())
+    if sys.platform == "win32" and os.environ.get("CPR_SHOT_PRINT") == "1" and not top.overrideredirect():
+        detect.capture(theme.hwnd_of(top)).to_png(path); return   # PrintWindow: only CPR's own window, even if another app is on top
     if sys.platform == "win32":
         if not top.overrideredirect():
             try:                                            # the visible frame incl. title bar, without the invisible resize borders
@@ -1154,7 +1583,7 @@ def make_root(args):
     try: ui = json.load(open(args.config, encoding="utf-8")).get("ui", {})
     except Exception: ui = {}
     root = tk.Tk(className="CPR"); root.withdraw()
-    theme.init(root, ui.get("text_scale", 1.0), ui.get("reduce_motion", False))
+    theme.init(root, ui.get("text_scale", 1.0), ui.get("reduce_motion", False)); theme.keyboard_tips(root)
     return root
 
 
@@ -1166,7 +1595,7 @@ def run(args, mode, home):
     if args.screenshot:     # dev aid: keep the window on top (and away from the screen edge) so a screen capture shows only CPR
         root.attributes("-topmost", True)
         root.geometry("+160+80")
-    root.deiconify()
+    root.deiconify(); theme.set_alpha(root, win.opacity)
     win.log.info("colours: %s, animations: %s", "Windows high contrast" if theme.STATE["hc"] else "CPR high contrast", "on" if theme.motion_on() else "off")
     dev_aids(win, args, home)
     root.mainloop()
@@ -1219,6 +1648,45 @@ def dev_aids(win, args, home):
                     win.flash(f"{win.profile[role]['name']}: window saved to the profile. " + picker.match_text(spec, detect.find_windows(spec))[0], "success")
             root.after(1500, grab)
         root.after(800, start)
+    if demo in ("opacity", "behind") and args.screenshot:
+        # lw_opacity: the slider moved to CPR_OPACITY (default 60), live (not saved in screenshot mode)
+        root.after(300, lambda: win.s_opacity.set(int(env.get("CPR_OPACITY", "60")), notify=True))
+    if demo == "behind" and args.screenshot and sys.platform == "win32":
+        # lw_behind: start a Dry-run; CPR goes behind the other windows (the real call). For the picture, CPR is then
+        # put directly behind the example window (CPR_BEHIND_TITLE) so none of your other windows show up in it, and
+        # the area around both is captured as <shot>_behind.png
+        title = env.get("CPR_BEHIND_TITLE", "Example target app")
+
+        def go():
+            win.set_mode("dry-run"); win.request_start()
+
+        def grab():
+            hits = [w for w in detect.list_windows() if title in w["title"]]
+            if not hits: win.log.warning("demo: no window titled %r", title); return
+            theme.z_order(root, None, after=hits[0]["hwnd"]); root.update()
+
+            def snap():
+                a, b = detect.window_rect(hits[0]["hwnd"]), detect.window_rect(theme.hwnd_of(root))
+                area = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+                detect.capture_screen(area).to_png(args.screenshot.replace(".png", "_behind.png"))
+                win.log.info("demo: behind screenshot saved, CPR topmost=%s", theme.is_topmost(root))
+            root.after(700, snap)
+        root.after(600, go); root.after(2600, grab)
+    if demo == "conn" and args.screenshot and sys.platform == "win32":
+        # home-screen pictures with example windows only: select CPR_A_TITLE and CPR_B_TITLE (read-only discovery runs as usual);
+        # CPR_BOX picks the message box for B when CPR asks; CPR_STAGE=preview then runs the real preview (a Dry-run)
+        def pick_ex():
+            for role, key in (("a", "CPR_A_TITLE"), ("b", "CPR_B_TITLE")):
+                t = env.get(key, "")
+                hh = [w for w in detect.list_windows() if t and w["title"] == t]
+                if not hh: win.log.warning("demo: no window titled %r", t); continue
+                h = hh[0]["hwnd"]; win.window_chosen(role, dict(hwnd=h, title=t, exe=detect.exe_of(h) if hasattr(detect, "exe_of") else "", rect=detect.window_rect(h)), "list")
+
+        def stage():
+            box = env.get("CPR_BOX", "")
+            if box and isinstance(win.disc.get("b"), dict) and win.disc["b"].get("choice"): win.choose_box("b", box)
+            if env.get("CPR_STAGE") == "preview" and win.primary_key == "preview": win.args.seconds = 0; win.primary_action()  # the normal 4 s preview, not --seconds
+        root.after(400, pick_ex); root.after(int(float(env.get("CPR_STAGE_AT", "4")) * 1000), stage)
     dlg = env.get("CPR_DIALOG", "")
     if dlg:
         def open_dlg():
@@ -1227,6 +1695,7 @@ def dev_aids(win, args, home):
             ex_prev = guards.preview("Here is the example text that would be pasted. It is shown so you can check it before anything is sent.")
             if dlg == "editor": d = ProfileEditor(root, home, win.profile, False, args.config)
             elif dlg == "picker": d = WindowPicker(root)
+            elif dlg == "saved": d = ConnectionsDialog(root, home, win.profile["id"], win)
             elif dlg == "about": d = AboutDialog(root, home, win.hk.status)
             elif dlg == "guide": d = FirstRunGuide(root, home, win.stop_status, args.config)
             elif dlg == "target":
@@ -1271,6 +1740,10 @@ def dev_aids(win, args, home):
         root.after(300, open_dlg)
     if args.screenshot:
         def shot():
+            if demo == "conn" and sys.platform == "win32" and not getattr(shot, "raised", False):
+                # picture aid only: the window you are using may stay above CPR after a run (Windows keeps it in front), so for the shot put CPR on top briefly
+                shot.raised = True; theme.z_order(root, "topmost"); root.update(); root.after(500, shot); return
+            win.log.info("screenshot state: %s running=%s primary=%s behind=%s", getattr(win, "conn_state", "?"), win.running(), getattr(win, "primary_key", "?"), getattr(win, "behind", "?"))
             save_shot(root, args.screenshot); win.log.info("screenshot saved: %s", args.screenshot)
             win.hk.unregister_all(); root.destroy()
         root.after(delay + (2500 if demo == "pick" else 0), shot)

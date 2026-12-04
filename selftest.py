@@ -187,6 +187,25 @@ try:
         spec = picker.spec_for(hit)
         check("the picked window gives an exact match: 1 window, no wildcard", len(detect.find_windows(spec)) == 1 and spec["title_regex"] == ["^RelayFake\\-Target$"]
               and picker.match_text(spec, detect.find_windows(spec))[1] == "success")
+    print("--- 14) Stay behind while working: CPR's window goes behind the other app's window, without taking focus")
+    import ctypes, theme
+    u32 = ctypes.windll.user32
+    root = tk.Tk(); root.title("CPR stacking test"); root.geometry(f"240x140+{cx - 120}+{cy - 70}"); root.update(); time.sleep(0.3)
+
+    def order():
+        hs, cb = [], ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        u32.EnumWindows(cb(lambda w, _l: hs.append(w) or True), 0); return hs
+    hr = theme.hwnd_of(root); fg0 = u32.GetForegroundWindow()
+    theme.z_order(root, "bottom"); root.update(); time.sleep(0.2); theme.z_order(root, "top"); root.update(); time.sleep(0.3)
+    o = order(); check("come back (run ended): CPR's window is back above the other app, not topmost, no focus taken", hr in o and h in o and o.index(hr) < o.index(h) and not theme.is_topmost(root) and u32.GetForegroundWindow() == fg0)
+    theme.z_order(root, "notopmost"); theme.z_order(root, "bottom"); root.update(); time.sleep(0.3); o = order()
+    check("stay behind: the other app is now above CPR, CPR isn't on top", o.index(h) < o.index(hr) and not theme.is_topmost(root))
+    check("stay behind took no focus", u32.GetForegroundWindow() == fg0)
+    theme.z_order(root, "topmost"); root.update(); time.sleep(0.3); o = order()
+    check("needs you: CPR comes on top of the other app (topmost), still without taking focus", o.index(hr) < o.index(h) and theme.is_topmost(root) and u32.GetForegroundWindow() == fg0)
+    theme.z_order(root, "notopmost"); theme.z_order(root, "bottom"); root.update(); time.sleep(0.2)
+    check("answered: back behind and not topmost", not theme.is_topmost(root) and order().index(h) < order().index(hr))
+    root.destroy()
 finally:
     open(f"{LOGS}/quit.flag", "w").close(); time.sleep(1.5); ps.kill()
 print("ALL PASS" if ok else "SOME FAILED"); sys.exit(0 if ok else 1)

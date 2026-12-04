@@ -3,8 +3,8 @@
 ## Supported versions
 | Version | Supported |
 |---|---|
-| 0.7.x (latest: 0.7.0) | Yes |
-| Older than 0.6 (no longer published) | No |
+| 0.8.x (latest: 0.8.0) | Yes |
+| 0.7.x and older (no longer published) | No |
 
 ## Reporting a vulnerability
 Please report security issues **privately**. Do not open a public issue.

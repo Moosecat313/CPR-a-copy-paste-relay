@@ -5,16 +5,19 @@
 <a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/ci.yml"><img src="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 <a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/codeql.yml"><img src="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a>
 </p>
-<p align="center"><a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.7.0">Download v0.7.0</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.0">Download v0.8.0</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
 CPR watches two selected Windows applications, reads a completed reply, and transfers text to the other application's message box. A two-way profile can relay the reply back. It uses Windows UI Automation with optional pixel and OCR checks, not an AI model or a service-specific API. It is intended for authorized, user-controlled workflows.
 
-**Current release — v0.7.0 (December 4, 2026).** Published Windows x64 executable: 19,081,907 bytes (18.2 MiB); packaged zip: 19,146,999 bytes. The migration from a large GUI toolkit to tkinter and plain-Python image processing reduced the reported executable size from about 106 MB to about 18 MB. Current source uses Python 3.12; CI and CodeQL succeeded on the pre-cleanup source commit. These are release and repository observations, not an independent Windows runtime certification.
+**Current release — v0.8.0 (December 4, 2026): Effortless connections.** Pick two windows, preview the connection, start the relay. Windows x64 executable of about 16.3 MB (exact sizes and SHA-256 on the release page; v0.7.0 was 19,081,907 bytes, earlier builds about 106 MB). Python 3.12, tkinter, no new dependencies. These are release and repository observations, not an independent Windows runtime certification.
 
-<p align="center"><img src="docs/screenshots/relay.png" alt="CPR v0.7.0 Relay tab with its example profile" width="540"></p>
+<p align="center"><img src="docs/screenshots/home.png" alt="CPR home screen: App A, the direction arrows, App B and the next step" width="540"></p>
 
 ## What it does
 
+- **Connect two windows like a cable:** select App A and App B (pick icon or list); CPR reads both right away, read-only, and asks only the one question it can't answer. Choose A → B, B → A or two-way, then Preview and Start Live. No profile to fill in first.
+- **Saved connections:** reopen one, CPR rechecks both windows and never starts by itself; saving never stores a Live permission.
+- **Icons first:** one small self-drawn icon set with tooltips (also on keyboard focus); Dry-run / Live, Preview / Start, Paste / Send, Confirm / Pause and Stop keep their words.
 - **Dry-run by default:** inspect both windows and preview the proposed transfer without sending text.
 - **Live with optional Ask:** confirm the exact windows before starting; optionally approve each paste and each Enter. Pin the selected windows for the run.
 - **Visible run bar:** mode, round, actual activity, Pause, Continue and prominent Stop; F9 stops, F8 pauses, F7 confirms or continues when waiting. Hotkey registration is checked.
@@ -24,13 +27,13 @@ CPR watches two selected Windows applications, reads a completed reply, and tran
 
 ## Install and use
 
-Requires Windows 10/11 x64 and two compatible applications exposing the required controls or readable replies. Download the [release zip](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.7.0), compare its SHA-256 with the published release checksum (recommended), then extract it and keep the supplied configuration, profiles, references and guides next to the executable.
+Requires Windows 10/11 x64 and two compatible applications exposing the required controls or readable replies. Download the [release zip](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.0), compare its SHA-256 with the published release checksum (recommended), then extract it and keep the supplied configuration, profiles, references and guides next to the executable.
 
 ```powershell
-Get-FileHash .\CopyPasteRelay-0.7.0.zip -Algorithm SHA256
+Get-FileHash .\CopyPasteRelay-0.8.0.zip -Algorithm SHA256
 ```
 
-The executable is unsigned; SmartScreen may warn. Start CPR, pick the two windows, test the profile and run **Dry-run** first. When ready, select **Live** with **Ask me before each paste** enabled. Inspect the Target check and use the run bar to approve or stop transfers. See the [step-by-step guide](docs/USER_GUIDE.md) and [troubleshooting](docs/TROUBLESHOOTING.md) for details.
+The executable is unsigned; SmartScreen may warn. Start CPR, press **Select App A** and **Select App B**, answer CPR's question if it asks one, and press **Preview** (a Dry-run: nothing is sent). Then press **Start Live (ask before each paste)…**, inspect the Target check and use the run bar to approve or stop transfers. See the [step-by-step guide](docs/USER_GUIDE.md) and [troubleshooting](docs/TROUBLESHOOTING.md) for details.
 
 ![Target check before a Live run](docs/screenshots/target_check.png)
 
@@ -53,9 +56,10 @@ The GUI and CLI share the same relay engine. Profiles are data, not executable c
 |---|---|
 | `relay.py`, `guards.py`, `messages.py` | Relay lifecycle, safety checks and halt explanations |
 | `uia.py`, `detect.py`, `pngio.py` | Windows UI Automation, capture, detection and clipboard/input handling |
-| `gui.py`, `dialogs.py`, `hud.py`, `picker.py`, `theme.py`, `hotkeys.py` | Desktop controls, target confirmation, run bar and keyboard interaction |
+| `gui.py`, `dialogs.py`, `hud.py`, `picker.py`, `theme.py`, `icons.py`, `hotkeys.py` | Home screen, target confirmation, run bar, icons and keyboard interaction |
+| `connection.py` | Connection layer: states, next step, read-only discovery, stale-result guard; never runs anything itself |
 | `profiles.py`, `config.json`, `profiles/` | Validated configuration and example profile |
-| `tests/`, `selftest.py`, `selftest/`, `CopyPasteRelay.spec` | Regression checks, fake-window integration tests and packaging |
+| `tests/`, `selftest.py`, `selftest_connect.py`, `selftest/`, `CopyPasteRelay.spec` | Regression checks, fake-window integration tests and packaging |
 
 See [architecture](docs/ARCHITECTURE.md) for the complete lifecycle, threading, detection, configuration and extension details.
 
@@ -73,7 +77,8 @@ Use CPR only with authorized applications and accounts, respect their terms, con
 | 0.3–0.4.1 | Windows desktop, portable packaging, reusable generic profiles and read-only discovery |
 | 0.5 | Target confirmation, pinned windows, run bar, halt reporting, first-run guide and privacy safeguards |
 | 0.6 | Native Windows house-style and accessibility refinements |
-| **0.7.0** | Published lean tkinter release, monochrome-friendly UI, mouse picker, human handoff, bundled guides and smaller executable |
+| 0.7 | Lean tkinter release, monochrome-friendly UI, mouse picker, human handoff, bundled guides and smaller executable |
+| **0.8.0** | Connection home screen, read-only discovery with one-question ambiguity, B → A, saved connections, self-drawn icons, opacity slider and stay-behind |
 
 See [Changelog](CHANGELOG.md) for the concise version history. The original detailed history remains available in the [pre-cleanup snapshot](https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940).
 

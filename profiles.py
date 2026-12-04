@@ -134,16 +134,49 @@ def load(home, name=None):
 
 
 def save(home, p):
-    p = normalize(p); d = profiles_dir(home); os.makedirs(d, exist_ok=True)
+    p = normalize(unswapped(p)); d = profiles_dir(home); os.makedirs(d, exist_ok=True)
     path = os.path.join(d, (p.get("id") or slug(p["name"])) + ".json")
     json.dump(p, open(path, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
     return path
 
 
+FLOWS = ("a_to_b", "b_to_a", "two_way")
+
+
+def flow_of(p):
+    """The user-facing direction: a_to_b, b_to_a or two_way (b_to_a = a one-way profile run from B to A)."""
+    if p.get("direction") == "two_way": return "two_way"
+    return "b_to_a" if p.get("flow") == "b_to_a" else "a_to_b"
+
+
+def set_flow(p, flow):
+    p["direction"] = "two_way" if flow == "two_way" else "one_way"
+    if flow == "b_to_a": p["flow"] = "b_to_a"
+    else: p.pop("flow", None)
+    return p
+
+
+def swapped(p):
+    """The profile as the engine runs it: for B to A, the endpoints (and their checks) trade places, so the engine's
+    usual source A -> target B path is used unchanged. Marked _swapped so it is never saved this way."""
+    if p.get("_swapped") or flow_of(p) != "b_to_a": return p
+    q = copy.deepcopy(p); q["a"], q["b"] = p["b"], p["a"]; q["a_to_b"], q["b_to_a"] = p["b_to_a"], p["a_to_b"]; q["_swapped"] = True
+    return q
+
+
+def unswapped(p):
+    """Undo swapped(): the profile as saved and shown (App A, App B)."""
+    if not p.get("_swapped"): return p
+    q = copy.deepcopy(p); q["a"], q["b"] = p["b"], p["a"]; q["a_to_b"], q["b_to_a"] = p["b_to_a"], p["a_to_b"]; q.pop("_swapped", None)
+    return q
+
+
 def fingerprint(p):
     """Hash of the parts of a profile that decide WHERE text goes; a test run is only valid for this fingerprint."""
+    p = unswapped(p)
     keep = {r: {k: p[r][k] for k in ("window", "composer", "copy", "busy")} for r in ("a", "b")}
     keep["direction"] = p.get("direction")
+    if p.get("flow"): keep["flow"] = p["flow"]
     return hashlib.sha1(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -169,6 +202,11 @@ def mark_tested(home, pid, rounds):
     p["tested"] = True
     save(home, p)
     return p
+
+
+def mark_used(home, pid, mode):
+    """Remember the last run that finished without a problem (shown in Saved connections; never an authorization)."""
+    p = load(home, pid); p["last_ok"] = dict(at=time.strftime("%Y-%m-%d %H:%M"), mode=mode); save(home, p); return p
 
 
 def delete(home, pid):
@@ -197,7 +235,7 @@ def unique_id(home, base):
 
 def compile_cfg(cfg, profile, strict=True):
     """Attach a normalised profile to a loaded config.json dict (strict: refuse an invalid profile)."""
-    cfg = copy.deepcopy(cfg); p = normalize(profile); errs = validate(p)
+    cfg = copy.deepcopy(cfg); p = swapped(normalize(profile)); errs = validate(p)
     if errs and strict: raise ValueError("; ".join(errs))
     cfg["profile"], cfg["ep"], cfg["two_way"] = p, {"a": p["a"], "b": p["b"]}, p["direction"] == "two_way"
     return cfg

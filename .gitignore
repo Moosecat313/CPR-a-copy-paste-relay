@@ -37,3 +37,11 @@ gcm-diagnose.log
 # Local working profile (window titles / exe names from the owner's own setup)
 profiles/my_relay.json
 profiles/my_*.json
+
+# Local engineering records and raw test evidence (never published)
+engineering/
+evidence/
+sc_*.txt
+st_*.txt
+smoke_*.txt
+*_out.txt

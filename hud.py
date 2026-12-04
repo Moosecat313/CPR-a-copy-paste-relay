@@ -1,5 +1,7 @@
-"""Run bar: a small always-on-top window shown while a run is active. It never takes keyboard focus from the
-window CPR is typing into (WS_EX_NOACTIVATE: clicks work, focus stays put). It shows the mode, the round and the
+"""Run bar: a small window shown while a run is active. It never takes keyboard focus from the window CPR is
+typing into (WS_EX_NOACTIVATE: clicks work, focus stays put), and it stays behind other apps while CPR works
+(unless "Keep the run bar on top" is on). When CPR needs you (a paste to confirm, an action to do in a window, a
+stop with a problem) the bar comes forward, fully opaque, on top of everything until you answer. It shows the mode, the round and the
 current action, with Pause and Stop (Stop is the largest target). With "Ask me before each paste" on it shows
 exactly what would happen next (target window title + text preview) with Paste / Skip / Stop. When CPR waits for
 you (a hand-off step, a timeout with "Wait for me" on, or a pause) it says what to do and offers Continue.
@@ -47,7 +49,8 @@ def elide(text, font, width):
 class RunHud(tk.Toplevel):
     def __init__(self, master, on_confirm, on_skip, on_stop, on_pause, on_show_main):
         super().__init__(master)
-        self.withdraw(); self.overrideredirect(True); self.attributes("-topmost", True)
+        self.withdraw(); self.overrideredirect(True); self.attributes("-topmost", False)
+        self.on_top, self.opacity, self.urgent = False, 100, False        # setting, percent, a prompt needs you
         self.title("CPR run bar"); self.a11y = "CPR run bar"
         self._drag, self._placed, self._mode, self._key, self._full = None, False, "dry-run", None, ""
         self.cb = dict(confirm=on_confirm, skip=on_skip, stop=on_stop, pause=on_pause, show=on_show_main)
@@ -59,10 +62,10 @@ class RunHud(tk.Toplevel):
         self.badge = Badge(top); self.badge.pack(side="left", padx=(0, px(8)))
         self.l_round = lab(top, "", "caption", "muted"); self.l_round.pack(side="left", padx=(0, px(8)))
         self.right = tk.Frame(top, bg=C["bg"]); self.right.pack(side="right")
-        self.b_close = Button(self.right, "\u2715", self.hide, kind="subtle", name="Hide the run bar", tipt="Hide the run bar", takefocus=False, pad=(8, 6))
-        self.b_show = Button(self.right, "Details", on_show_main, takefocus=False, pad=(10, 6), tipt="Show the CPR window")
-        self.b_stop = Button(self.right, "\u25a0  Stop", on_stop, kind="danger", takefocus=False, big=True, pad=(20, 8), name="Stop the run")
-        self.b_pause = Button(self.right, "\u275a\u275a  Pause", on_pause, takefocus=False, pad=(12, 6))
+        self.b_close = Button(self.right, "", self.hide, kind="subtle", name="Hide the run bar", tipt="Hide the run bar", takefocus=False, pad=(6, 6), icon="cross")
+        self.b_show = Button(self.right, "", on_show_main, takefocus=False, pad=(6, 6), tipt="Show the CPR window", icon="home", name="Show the CPR window")
+        self.b_stop = Button(self.right, "Stop", on_stop, kind="danger", takefocus=False, big=True, pad=(20, 8), name="Stop the run", icon="stop", tipt="Stop (F9)")
+        self.b_pause = Button(self.right, "Pause", on_pause, takefocus=False, pad=(12, 6), icon="pause", tipt="Pause (F8)")
         self._layout(True)
         self.l_action = lab(top, "", "body"); self.l_action.pack(side="left", fill="x", expand=True)
         theme.tip(self.l_action, "")
@@ -87,16 +90,16 @@ class RunHud(tk.Toplevel):
         self.width = px(int(720 * min(theme.STATE["scale"], 1.3)))
         self._styled = False
 
-    # ---- window style: topmost, never activated, not in the taskbar
+    # ---- window style: never activated, not in the taskbar (on top only when set or when it needs you)
     def _no_activate(self):
         if self._styled or sys.platform != "win32":
             return
         try:
             u = ctypes.windll.user32; h = theme.hwnd_of(self)
-            GWL_EXSTYLE = -20; WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST = 0x08000000, 0x80, 0x8
+            GWL_EXSTYLE = -20; WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW = 0x08000000, 0x80
             get = getattr(u, "GetWindowLongPtrW", u.GetWindowLongW); put = getattr(u, "SetWindowLongPtrW", u.SetWindowLongW)
             get.restype = put.restype = ctypes.c_ssize_t; get.argtypes = [ctypes.c_void_p, ctypes.c_int]; put.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
-            put(h, GWL_EXSTYLE, get(h, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
+            put(h, GWL_EXSTYLE, get(h, GWL_EXSTYLE) | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
             self._styled = True
         except Exception:
             pass
@@ -106,18 +109,45 @@ class RunHud(tk.Toplevel):
         was = self.winfo_viewable()
         self.update_idletasks(); self._no_activate(); self._fit()
         if not was:
-            fade = theme.motion_on()
+            fade = theme.motion_on(); end = self.target_alpha()
             if fade: self.attributes("-alpha", 0.0)
-            self.deiconify(); self.lift(); self._no_activate()
+            self.deiconify(); self._no_activate()
             if fade:
-                steps = [0.25, 0.5, 0.75, 0.9, 1.0]
-                for i, a in enumerate(steps): self.after(int(167 * (i + 1) / len(steps)), lambda a=a: self.attributes("-alpha", a))
+                for i, f in enumerate((0.25, 0.5, 0.75, 0.9, 1.0)):
+                    self.after(int(167 * (i + 1) / 5), lambda f=f: self.attributes("-alpha", end * f / 100.0) if not self.urgent else theme.set_alpha(self, 100))
             else:
-                self.attributes("-alpha", 1.0)
-        self.attributes("-topmost", True)
+                theme.set_alpha(self, end)
+        self.restack()
+
+    def target_alpha(self):
+        return 100 if self.urgent else theme.clamp_opacity(self.opacity)
+
+    def set_opacity(self, pct):
+        self.opacity = theme.clamp_opacity(pct)
+        if not self.urgent: theme.set_alpha(self, self.opacity)
+
+    def set_on_top(self, on):
+        self.on_top = bool(on); self.restack()
+
+    def restack(self, behind=False):
+        """On top of everything while a prompt needs you or when set; otherwise a normal window, sent behind the
+        other apps when a run starts (behind=True) so it never covers the Source or Target window."""
+        if self.urgent or self.on_top:
+            theme.z_order(self, "topmost")
+        else:
+            theme.z_order(self, "notopmost")
+            if behind: theme.z_order(self, "bottom")
+
+    def need_you(self, on):
+        """A prompt that needs you: full opacity and on top of everything (never activated, so typing focus stays
+        where it is). Off again when it is answered: back to the chosen opacity and behind the other apps."""
+        on = bool(on)
+        if on == self.urgent: return
+        self.urgent = on; theme.set_alpha(self, self.target_alpha())
+        self.restack(behind=not on)
 
     def hide(self):
-        self.withdraw()
+        self.urgent = False; self.withdraw()
 
     def _fit(self):
         self.update_idletasks()
@@ -140,7 +170,7 @@ class RunHud(tk.Toplevel):
     def set_run(self, mode, round_text, action, paused=False, running=True, ask=False):
         self._mode = mode; self.badge.set_mode("ask" if (mode == "live" and ask) else mode); self.l_round.configure(text=round_text)
         self._set_action(action)
-        self.b_pause.set_text("\u25b6  Resume" if paused else "\u275a\u275a  Pause")
+        self.b_pause.set_text("Resume" if paused else "Pause", icon="play" if paused else "pause")
         self._layout(running)
         self.edge.configure(bg=C["accent"] if self.prompt.winfo_manager() else C["text"])
 
@@ -150,7 +180,7 @@ class RunHud(tk.Toplevel):
         for b in ((self.b_pause, self.b_stop) if running else ()) + (self.b_show,) + (() if running else (self.b_close,)):
             b.pack(side="left", padx=(px(8), 0))
 
-    def _prompt(self, what, title, why, preview, confirm_text, skip, key_text):
+    def _prompt(self, what, title, why, preview, confirm_text, skip, key_text, urgent=True):
         self.l_what.configure(text=what); self.l_title.configure(text=title)
         self.l_why.configure(text=why); self.l_why.pack_configure() if why else None
         if why and not self.l_why.winfo_manager(): self.l_why.pack(fill="x", pady=(px(4), 0), before=self.pbox)
@@ -163,7 +193,8 @@ class RunHud(tk.Toplevel):
         if not skip and self.b_skip.winfo_manager(): self.b_skip.pack_forget()
         self.l_keys.configure(text=key_text)
         if not self.prompt.winfo_manager(): self.prompt.pack(fill="x")
-        self.edge.configure(bg=C["accent"]); self.place(); self.show()
+        self.edge.configure(bg=C["accent"]); self.place(); self.need_you(urgent); self.show()
+        if not urgent: theme.z_order(self, "top")       # paused: in view once, but not kept above your windows
 
     def set_prompt(self, info, confirm_key="", paused=False, pause_key=""):
         """info = Relay.awaiting (ask-before-paste or hand-off), or None. paused=True shows the pause prompt."""
@@ -174,12 +205,12 @@ class RunHud(tk.Toplevel):
                 self._key = key
                 self._prompt("Paused \u2014 CPR does nothing until you continue",
                              "Use any window: click what you need, then press Continue" + (f" ({ck})" if ck else "") + (f" or {hotkeys.label(pause_key)}" if pause_key else "") + ".",
-                             "", "", "\u25b6  Continue", False, (f"{ck} = Continue" if ck else "Use the buttons to continue"))
+                             "", "", "\u25b6  Continue", False, (f"{ck} = Continue" if ck else "Use the buttons to continue"), urgent=False)
             return
         if not info:
             if self.prompt.winfo_manager():
                 self.prompt.pack_forget(); self.edge.configure(bg=C["text"]); self._fit()
-            self._key = None; return
+            self.need_you(False); self._key = None; return
         key = (info.get("action"), info.get("title"), info.get("chars"), info.get("why"))
         if key == self._key:
             return
@@ -199,7 +230,7 @@ class RunHud(tk.Toplevel):
 
     def countdown(self, secs):
         self.badge.set_mode("live"); self.l_round.configure(text="")
-        self.b_stop.set_text("\u2715  Cancel"); self.set_run("live", "", f"Live starts in {secs} s \u2014 nothing is sent before then", False, True)
+        self.b_stop.set_text("Cancel", icon="cross"); self.set_run("live", "", f"Live starts in {secs} s \u2014 nothing is sent before then", False, True)
         self.b_pause.pack_forget()
         if self.prompt.winfo_manager(): self.prompt.pack_forget()
         self.place(); self.show()
@@ -207,13 +238,14 @@ class RunHud(tk.Toplevel):
     def stopped(self, title, ok=False):
         if self.prompt.winfo_manager(): self.prompt.pack_forget()
         self._key = None
-        self.set_run(self._mode, "", title, False, False); self.b_stop.set_text("\u25a0  Stop")
+        self.set_run(self._mode, "", title, False, False); self.b_stop.set_text("Stop", icon="stop")
         theme.set_colour(self.l_action, "text" if ok else "critical"); self.edge.configure(bg=C["text"] if ok else C["critical"])
-        self.show()
+        self.need_you(not ok); self.show()
+        if ok: theme.z_order(self, "top")                 # the run is over: back in view, not on top
 
     def running(self):
-        theme.set_colour(self.l_action, "text"); self.b_stop.set_text("\u25a0  Stop")
-        self.place(); self.show()
+        theme.set_colour(self.l_action, "text"); self.b_stop.set_text("Stop", icon="stop"); self.edge.configure(bg=C["text"])
+        self.urgent = False; self.place(); self.show(); self.restack(behind=True)
 
     # ---- drag to move
     def _press(self, e): self._drag = (e.x_root - self.winfo_x(), e.y_root - self.winfo_y())

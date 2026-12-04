@@ -1,10 +1,16 @@
 # Changelog
 
-CPR — Copy-Paste Relay. The current published release is [v0.7.0](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.7.0), December 4, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
+CPR — Copy-Paste Relay. The current published release is [v0.8.0](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.0), December 4, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
 
 ## [Unreleased]
 
-- Streamlined repository presentation after publication; no application behavior or release artifact changes.
+## [0.8.0] - 2026-12-04
+
+- Effortless connections: home screen with App A, direction (A → B, B → A, two-way) and App B, and one primary button naming the next step; no profile needed before picking windows; tabs replaced by header icons.
+- Automatic read-only discovery on each pick; when ambiguous CPR asks only that choice; stale results for a replaced window are dropped. New or changed connections drop the preview and keep Ask before each paste and Enter on.
+- B → A via an optional profile `flow` field (older profiles load unchanged); saved connections list with apps, direction, last use, tested scope and current readiness; reopening rechecks and never starts; `last_ok` is recorded, never a Live permission.
+- Self-drawn icon set (no font, emoji or library) with tooltips also on keyboard focus; safety-critical controls keep their words. Opacity slider; CPR stays behind your apps while it works and comes forward when it needs you.
+- Fixes: a receive-only side uses the Stop-button busy check; no gap between a run ending and the window showing it; no Ready claim before windows are chosen; nothing cut off at 640 × 480 / 150 %. Screen-reader exposure of drawn controls remains a tkinter limitation.
 
 ## [0.7.0] - 2026-12-04
 
@@ -43,8 +49,9 @@ CPR — Copy-Paste Relay. The current published release is [v0.7.0](https://gith
 
 - Read-only window/pixel detection, template matching, optional Windows OCR, configuration, hotkeys and local logging.
 
-[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.7.0...HEAD
-[0.7.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.7.0
+[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.0
+[0.7.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/2eb01c32ca458882dad4c16326a3c4bdd8639fa6
 [0.6.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/667da4edd19f03fe7fdce8501835901243a091d5
 [0.5.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/a96179725f14ed618132c9afd15b04d5a7802cc2...3befbcf31df06723afa735acb595b4f7f3301c37
 [0.4.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/a96179725f14ed618132c9afd15b04d5a7802cc2

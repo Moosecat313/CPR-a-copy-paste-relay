@@ -566,7 +566,8 @@ class TargetCheck(Dlg):
         self.choosers = {}
         for r in ("a", "b"):
             rw = row(host, pady=(0, px(8)))
-            lab(rw, f"{profile[r]['name']} ({r.upper()}):", "caption", "muted").pack(side="left", padx=(0, px(8)))
+            letter = ({"a": "B", "b": "A"} if profile.get("_swapped") else {"a": "A", "b": "B"})[r]
+            lab(rw, f"{profile[r]['name']} ({letter}, {'sends' if r == 'a' else 'receives'}):", "caption", "muted").pack(side="left", padx=(0, px(8)))
             Button(rw, "Show on screen", lambda rr=r: self.outline_side(rr), tipt="Outline this window on screen").pack(side="right", padx=(px(8), px(8)))
             cbx = Combo(rw, [], 0, f"{SIDE[r]} window", 40); cbx.pack(side="left", fill="x", expand=True)
             cbx.bind("<<ComboboxSelected>>", lambda e: self.validate()); self.choosers[r] = cbx; cbx.data = []
@@ -780,6 +781,70 @@ class FirstRunGuide(Dlg):
         if errs:
             self.l_err.configure(text="; ".join(errs)); return
         profiles.save(self.home, p); self.made = pid; self.accept(True)
+
+
+# ------------------------------------------------------------------ saved connections
+class ConnectionsDialog(Dlg):
+    """Saved connections: name, apps, direction, last use, tested status, and whether their windows are open now
+    (checked read-only when the list opens). Open never starts anything; the home screen rechecks the windows."""
+    FLOW = {"a_to_b": "A \u2192 B", "b_to_a": "B \u2192 A", "two_way": "A \u21c4 B"}
+
+    def __init__(self, parent, home, current, win):
+        super().__init__(parent, "Saved connections", 900, 520, 640, 400); self.home, self.pick, self.win = home, None, win
+        lab(self.body, "Saved connections", "h1").pack(anchor="w")
+        lab(self.body, "Opening a connection only selects it: CPR checks its windows again and nothing starts by itself. "
+                       "Saving a connection never authorizes Live.", "caption", "muted", wrap=True).pack(fill="x", pady=(px(4), px(8)))
+        b = buttons_row(self.body)
+        self.b_open = Button(b, "Open", self.open_sel, kind="primary", icon="link"); self.b_open.pack(side="right")
+        Button(b, "Close", self.reject).pack(side="right", padx=(0, px(8)))
+        for icon, nm, fn in (("plus", "New connection", self.new), ("copy", "Duplicate", lambda: self.act(win.dup_profile)),
+                             ("edit", "Rename", lambda: self.act(win.rename_profile)), ("trash", "Remove (moved to profiles\\.deleted, recoverable)", lambda: self.act(win.delete_profile)),
+                             ("import", "Import a connection file", lambda: self.act(win.import_profile, select=False)), ("export", "Export the selected connection", lambda: self.act(win.export_profile, select=True))):
+            Button(b, "", fn, icon=icon, name=nm, tipt=nm, pad=(6, 4)).pack(side="left", padx=(0, px(6)))
+        box = tk.Frame(self.body, bg=C["line"]); box.pack(fill="both", expand=True)
+        cols = (("name", "Name", 190), ("apps", "Apps", 180), ("flow", "Direction", 80), ("last", "Last use", 130), ("tested", "Tested", 120), ("ready", "Now", 130))
+        self.tbl = ttk.Treeview(box, columns=[c[0] for c in cols], show="headings", selectmode="browse")
+        for c, t, w in cols:
+            self.tbl.heading(c, text=t, anchor="w"); self.tbl.column(c, width=px(w), anchor="w", stretch=(c == "name"))
+        self.tbl.pack(fill="both", expand=True, padx=1, pady=1); self.tbl.a11y = "Saved connections"
+        self.tbl.bind("<Double-1>", lambda e: self.open_sel()); self.tbl.bind("<Return>", lambda e: self.open_sel())
+        self.fill(current); self.tbl.focus_set()
+
+    def fill(self, select=None):
+        self.tbl.delete(*self.tbl.get_children()); self.rows = connection_rows(self.home)
+        for r in self.rows:
+            self.tbl.insert("", "end", iid=r["id"], values=(r["name"], r["apps"], self.FLOW.get(r["flow"], "?"), r["last"], r["tested"], "checking\u2026"))
+        if select in self.tbl.get_children(): self.tbl.selection_set(select); self.tbl.focus(select)
+        rows = [r for r in self.rows if r.get("profile")]
+
+        def work():
+            import connection
+            return {r["id"]: connection.readiness(r["profile"])[0] for r in rows}
+
+        def done(res, err):
+            for iid, words in (res or {}).items():
+                if self.tbl.exists(iid): self.tbl.set(iid, "ready", words)
+        run_bg(self, work, done)
+
+    def selected(self):
+        s = self.tbl.selection(); return s[0] if s else None
+
+    def open_sel(self):
+        if self.selected(): self.pick = self.selected(); self.accept(True)
+
+    def new(self):
+        self.win.new_profile(); self.pick = self.win.profile["id"]; self.accept(True)
+
+    def act(self, fn, select=True):
+        sid = self.selected()
+        if select and sid and sid != self.win.profile["id"]:
+            self.win.reload_profiles(sid); self.win.profile_changed()
+        fn(); self.fill(self.win.profile["id"])
+
+
+def connection_rows(home):
+    import connection
+    return connection.saved_list(home)
 
 
 # ------------------------------------------------------------------ About / help

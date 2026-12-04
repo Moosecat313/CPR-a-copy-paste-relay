@@ -41,7 +41,7 @@ $t3 = New-Object Windows.Forms.Timer; $t3.Interval = 1500
 $t3.Add_Tick({ $t3.Stop(); $msg.Text = "Echo reply: " + $script:echo; $msg.AccessibleName = $msg.Text })
 $tb3.Add_KeyDown({ if ($_.KeyCode -eq "Enter") { $_.SuppressKeyPress = $true; $script:echo = ($tb3.Text -replace "\s+"," ").Trim(); [IO.File]::AppendAllText("$dir\chat_received.txt", $tb3.Text + "`n=====`n"); $tb3.Text = ""; $t3.Start() } })
 $poll = New-Object Windows.Forms.Timer; $poll.Interval = 400
-$poll.Add_Tick({ $ban.Visible = (Test-Path "$dir\banner.flag"); if (Test-Path "$dir\quit.flag") { [Windows.Forms.Application]::Exit() } })
+$poll.Add_Tick({ $ban.Visible = (Test-Path "$dir\banner.flag"); if (Test-Path "$dir\chat_say.txt") { $msg.Text = [IO.File]::ReadAllText("$dir\chat_say.txt").Trim(); $msg.AccessibleName = $msg.Text; Remove-Item "$dir\chat_say.txt" }; if (Test-Path "$dir\quit.flag") { [Windows.Forms.Application]::Exit() } })
 $poll.Start()
 $f1.Show(); $f2.Show(); $f3.Show()
 [Windows.Forms.Application]::Run($f1)
