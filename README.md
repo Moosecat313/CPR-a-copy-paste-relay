@@ -74,7 +74,7 @@ before any Live run it shows a **Target check**: exactly which two windows will 
   | Light grey | `#A3A3A3` | 163 | secondary text, borders |
   | Yellow | `#FFD60A` | 203 | focus ring, selected choice, warnings (with ⚠), the waiting prompt |
   | White | `#FFFFFF` | 255 | text, the main button, the logo |
-- **Small:** one exe of about 16 MB (0.6 was about 106 MB). No large GUI toolkit or image libraries: the window is tkinter (part of Python) and the screen capture and button check are plain Python with Windows calls.
+- **Small:** one exe of about 18 MB (0.6 was about 106 MB). No large GUI toolkit or image libraries: the window is tkinter (part of Python) and the screen capture and button check are plain Python with Windows calls.
 - **Local only:** no network calls, no telemetry, no account. See [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ## Architecture
