@@ -4,6 +4,8 @@ CPR — Copy-Paste Relay. The current published release is [v0.8.1](https://gith
 
 ## [Unreleased]
 
+- Adopted [Windows Utility House Style v1.1](docs/WINDOWS_UTILITY_HOUSE_STYLE.md): shared visual vocabulary and semantic red `#FF5555`, independent product accents, explicit safety text and system contrast overrides. Documentation only; existing v0.8.1 implementation and released artifacts unchanged.
+
 ## [0.8.1] - 2026-12-04
 
 - Smaller download: the executable is about 8.7 MB instead of about 19.1 MB, with the same behaviour and every safety check unchanged. It also starts a little faster and uses about 10 MB less memory.

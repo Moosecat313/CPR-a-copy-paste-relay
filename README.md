@@ -79,7 +79,7 @@ Use CPR only with authorized applications and accounts, respect their terms, con
 | 0.6 | Native Windows house-style and accessibility refinements |
 | 0.7 | Lean tkinter release, monochrome-friendly UI, mouse picker, human handoff, bundled guides and smaller executable |
 | 0.8.0 | Connection home screen, read-only discovery with one-question ambiguity, B → A, saved connections, self-drawn icons, opacity slider and stay-behind |
-| **0.8.1** | Executable cut from about 19.1 MB to about 8.7 MB, brand red #FF5555, folding Preview details, bigger window-select buttons and gold setup outlines round the found message boxes |
+| **0.8.1** | Executable cut from about 19.1 MB to about 8.7 MB, shared semantic red #FF5555, folding Preview details, bigger window-select buttons and gold setup outlines round the found message boxes |
 
 See [Changelog](CHANGELOG.md) for the concise version history. The original detailed history remains available in the [pre-cleanup snapshot](https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940).
 
@@ -105,6 +105,7 @@ The interactive `python selftest.py` uses fake windows and the clipboard; run it
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | [Releasing](docs/RELEASING.md) |
 | [Privacy](docs/PRIVACY.md) | [Threat model](docs/THREAT_MODEL.md) |
 | [Responsible use](docs/RESPONSIBLE_USE.md) | [Security](SECURITY.md) |
+| | [Shared house style v1.1](docs/WINDOWS_UTILITY_HOUSE_STYLE.md) |
 
 All screenshots use example windows, not private conversations. The user guide retains the full walkthrough and current UI examples.
 

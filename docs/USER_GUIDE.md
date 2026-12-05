@@ -74,6 +74,8 @@ The old five-step setup guide is still under **More (⋯) › Setup guide**.
 Changing a window or the direction drops the preview and turns *Ask* back on. Discovery results for a window you have since replaced are thrown away.
 
 ### Icons
+CPR follows the [shared utility visual vocabulary](WINDOWS_UTILITY_HOUSE_STYLE.md), with familiar symbols and its own yellow accent.
+
 Every icon is drawn by CPR (no icon font, no emoji). Hover or Tab to an icon to see its name and shortcut. Controls where a mix-up matters keep their words: *Dry-run* / *Live*, *Preview* / *Start*, *Paste* / *Send*, *Confirm* / *Pause*, *Stop*, *Tested* / *Ready*, and every warning.
 
 | Icon | Meaning | Icon | Meaning |
@@ -214,7 +216,7 @@ Keys are registered only while they are needed, so they don't steal F7–F9 from
 - Every button, switch and field is reachable with **Tab** and shows a 2-pixel yellow focus ring. Segmented choices (Mode, Start with, Direction) are one Tab stop; move with the Left / Right arrow keys.
 - **Pick with mouse** is optional: **Choose from list…** does the same with the keyboard.
 - **Alt + underlined letter** activates a control (for example Alt+P for the profile list); **Ctrl+Enter** starts; **Ctrl+1**, **Ctrl+2**, **Ctrl+3** (or Ctrl+Tab) switch tabs; **Esc** cancels a dialog; **F1** opens help.
-- Every control has visible text, and states use a symbol and a word (✓ ⚠ ✗ ○, On / Off), never colour alone. CPR's own drawn controls are not fully exposed to screen readers (a tkinter limit); the profile list, text fields, lists and the log are standard controls.
+- Icon-only controls provide tooltips and keyboard focus; consequential controls retain explicit text, and states use a symbol and a word (✓ ⚠ ✗ ○, On / Off), never colour alone. CPR's own drawn controls are not fully exposed to screen readers (a tkinter limit); the profile list, text fields, lists and the log are standard controls.
 - **Settings › Display › Text size** makes all text larger (100–150%). Dialogs can be resized and always fit on the screen.
 - **High contrast, always.** CPR uses six colours that stay apart in grey, so it is readable on a monochrome display:
 
@@ -222,7 +224,7 @@ Keys are registered only while they are needed, so they don't steal F7–F9 from
   |---|---|---|---|
   | Black | `#000000` | 0 | background, text on fills |
   | Dark grey | `#333333` | 51 | hover, disabled borders, meter track |
-  | Red | `#FF5555` | 136 | CPR's brand red: Stop only, and errors (with ✗) |
+  | Red | `#FF5555` | 136 | Shared semantic red: Stop, errors and failure (with ✗) |
   | Light grey | `#A3A3A3` | 163 | secondary text, borders |
   | Yellow | `#FFD60A` | 203 | focus ring, selected choice, warnings (with ⚠), the waiting prompt |
   | White | `#FFFFFF` | 255 | text, the main button, the logo |

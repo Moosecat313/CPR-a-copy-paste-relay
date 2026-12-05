@@ -42,6 +42,7 @@ For changes to the relay loop, UI Automation, guards or profiles, also run the l
 Never test against real accounts or conversations. The self-test and the fake windows exist so you do not have to. If you change the GUI, check it normally and with Windows high contrast on, keep to the six palette colours, and attach a screenshot of the CPR window (example profile only). `CPR_HC=sim` (simulated high contrast colours) and `--screenshot PATH` help; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#theme-and-look).
 
 ## Guidelines
+- **Shared visual language:** follow [Windows Utility House Style v1.1](docs/WINDOWS_UTILITY_HOUSE_STYLE.md). Preserve CPR's yellow accent, shared semantic red `#FF5555`, consistent icon meanings, keyboard access and explicit safety-critical text. No new runtime icon dependencies.
 - **Keep the safety posture.** Dry-run stays the default; any new action that changes another window must verify its result, halt with a clear message on failure, and be covered by *Ask me before each paste*; CPR never clicks unknown things (it waits for you instead). Do not weaken or remove a guard without discussing it first.
 - **Profiles are data.** Prefer a new profile field over new special cases in code, and add defaults to `profiles.EP_DEFAULTS`, a check to `profiles.validate`, and a row to [docs/PROFILES.md](docs/PROFILES.md).
 - **No network code and no telemetry.** CPR is local-only by design.
