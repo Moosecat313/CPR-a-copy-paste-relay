@@ -304,7 +304,7 @@ class Window:
         self.b_start = Button(br, "Preview (Dry-run)", self.primary_action, kind="primary", tipt="The next step (Ctrl+Enter)", big=True, icon="preview")
         self.b_stop = Button(br, "S&top", self.stop, tipt="Stop the run (also the stop key, or Stop on the run bar)", big=True, icon="stop")
         self.b_pause = Button(br, "&Pause", self.ev_toggle.set, tipt="Pause: CPR does nothing until you press Continue (F8)", icon="pause")
-        self.b_confirm = Button(br, "&Continue", self.ev_confirm.set, tipt="Confirm a paste, or continue after you did something in a window (F7)", icon="play")
+        self.b_confirm = Button(br, "&Continue", self.ev_confirm.set, tipt="Confirm the action shown here or continue (F7)", icon="play")
         # Start and Stop are kept apart (16 px), Pause / Continue form their own group; when the dock is too narrow
         # (small window, 150 % scaling, a long primary label) Pause / Continue move to a second row instead of being cut off
         self.l_time = lab(br, "", "caption", "muted"); br.grid_columnconfigure(4, weight=1); self._dock_br, self._dock_wide = br, None
@@ -1306,7 +1306,10 @@ class Window:
 
     def refresh_buttons(self):
         if not hasattr(self, "b_open_last"): return
-        run = self.running(); r = self.relay; aw = bool(r and r.awaiting and run); cd = bool(self.countdown_left); busy = run or cd
+        run = self.running(); r = self.relay; cd = bool(self.countdown_left); busy = run or cd
+        prompt = r.awaiting if r and run else None  # the worker can clear this between UI reads
+        action = prompt.get("action") if prompt else None
+        aw = bool(prompt)
         paused = bool(r and r.paused and run)
         self.b_start.set_enabled(not busy and getattr(self.b_start, "enabled_by_state", True)); self.b_stop.set_enabled(busy)
         self.b_stop.set_kind("danger" if busy else "secondary")        # red is for Stop only; one primary per view (Start, or Stop while running)
@@ -1314,9 +1317,11 @@ class Window:
         self.b_pause.set_enabled(run and not aw and not paused and self.mode != "dry-run")
         can_go = aw or paused
         self.b_confirm.set_enabled(can_go)
-        hand = aw and r.awaiting.get("action") == "handoff"
-        cont = hand or paused or not aw
-        if self.b_confirm.icon != ("play" if cont else "check"): self.b_confirm.set_text("&Continue" if cont else "&Confirm paste", icon="play" if cont else "check")
+        cont = action == "handoff" or paused or not aw
+        label = "Continue" if cont else {"paste": "Confirm paste", "send": "Confirm send"}.get(action, "Confirm")
+        icon = "play" if cont else "check"
+        if self.b_confirm.icon != icon or self.b_confirm.text().strip() != label:
+            self.b_confirm.set_text("&" + label, icon=icon)
         self.b_confirm.set_kind("primary" if can_go else "secondary")
         for w in (self.b_new, self.b_edit, self.b_manage, self.b_testkey, self.p_a, self.p_b, self.seg_mode, self.seg_start, self.t_ask, self.t_wait,
                   self.b_saved, self.b_save_conn, self.b_direction):

@@ -565,6 +565,27 @@ if root is not None:
         check("when a run can be stopped, the dock shows a prominent labelled Stop",
               inside(w.b_stop) and w.b_stop.kind == "danger" and not w.b_start.winfo_ismapped())
         w.countdown_left = 0; w.refresh_buttons(); root.update()
+        class PromptThatClears:
+            paused = False
+            last_saved = None
+            action = None
+            @property
+            def awaiting(self):
+                action, self.action = self.action, None
+                return {"action": action} if action else None
+        old_relay, old_running = w.relay, w.running
+        w.relay, w.running = PromptThatClears(), lambda: True
+        try:
+            labels = []
+            for action in ("paste", "send"):
+                w.relay.action = action
+                w.refresh_buttons()
+                labels.append(w.b_confirm.text().strip())
+            check("active dock uses one prompt snapshot and distinguishes Paste from Send",
+                  labels == ["Confirm paste", "Confirm send"])
+        finally:
+            w.relay, w.running = old_relay, old_running
+            w.refresh_buttons()
         # 0.8.1 review: bigger window-select buttons, folding preview details, gold outlines (fake windows and dry data only)
         picks = [p.b_mouse for p in (w.p_a, w.p_b)]
         def seen(b):                              # the home page scrolls at 640 x 480: scroll the button into view first
