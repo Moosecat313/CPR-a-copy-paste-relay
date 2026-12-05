@@ -10,6 +10,10 @@ CPR — Copy-Paste Relay. The current published release is [v0.8.0](https://gith
 - UI Automation now goes straight through comtypes, and the clipboard, focus, keys and clicks through the same Windows calls via ctypes, so pywin32 (with its MFC runtime) and pywinauto are no longer needed. Reads and clipboard behaviour were checked identical on the test windows.
 - The build leaves out what CPR never uses: unused standard-library parts (OpenSSL included; CPR has no network code), Tcl/Tk time-zone and demo data and encodings that are never a Windows system code page, the unused Windows Runtime Globalization projection, type stubs and package metadata, and the C runtime copies that Windows 10/11 already supply.
 - Packaging self-check for testers: `CPR_SELFCHECK=<result file>` runs the read-only pieces a trimmed build could lose (UI Automation, clipboard read, Tk, OCR, hashing) and exits.
+- CPR's red is now `#FF5555`, a lighter red that reads better on black (6.7:1). Red text on dark grey is used only large or bold; red never carries meaning alone (errors keep their ✗).
+- The preview panel is now one status line with a folded **Preview details** button (mouse or keyboard). Anything unresolved stays visible without unfolding.
+- Bigger window-select buttons (pick with the mouse, choose from a list) on the App A and App B cards; they still fit at 640×480 and 150 % scaling.
+- While you set up a connection, CPR outlines the message box it found in each app in gold (dashed for candidates while it asks which one). The outline is click-through, never takes focus, follows the window, is not kept on top and clears when the relay starts, the window changes or closes, you switch connections or CPR exits. Setting: **Settings › Display › Outline message boxes while setting up** (on by default).
 
 ## [0.8.0] - 2026-12-04
 
