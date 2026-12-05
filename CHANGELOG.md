@@ -1,10 +1,10 @@
 # Changelog
 
-CPR — Copy-Paste Relay. The current published release is [v0.8.0](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.0), December 4, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
+CPR — Copy-Paste Relay. The current published release is [v0.8.1](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.1), December 4, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
 
 ## [Unreleased]
 
-## [0.8.1] - not yet released
+## [0.8.1] - 2026-12-04
 
 - Smaller download: the executable is about 8.7 MB instead of about 19.1 MB, with the same behaviour and every safety check unchanged. It also starts a little faster and uses about 10 MB less memory.
 - UI Automation now goes straight through comtypes, and the clipboard, focus, keys and clicks through the same Windows calls via ctypes, so pywin32 (with its MFC runtime) and pywinauto are no longer needed. Reads and clipboard behaviour were checked identical on the test windows.
@@ -60,9 +60,9 @@ CPR — Copy-Paste Relay. The current published release is [v0.8.0](https://gith
 
 - Read-only window/pixel detection, template matching, optional Windows OCR, configuration, hotkeys and local logging.
 
-[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.8.0...HEAD
-[0.8.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.8.0...HEAD
-[0.8.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.0
+[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.1
+[0.8.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/27263fde0c8369fc01063bd7c32e55d09ec8e0a6
 [0.7.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/2eb01c32ca458882dad4c16326a3c4bdd8639fa6
 [0.6.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/667da4edd19f03fe7fdce8501835901243a091d5
 [0.5.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/a96179725f14ed618132c9afd15b04d5a7802cc2...3befbcf31df06723afa735acb595b4f7f3301c37
