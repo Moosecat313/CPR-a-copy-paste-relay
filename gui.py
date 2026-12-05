@@ -313,9 +313,9 @@ class Window:
         sr = tk.Frame(d, bg=C["bg"]); sr.pack(fill="x", pady=(px(4), 0))
         self._dock_status = sr
         self.l_live_phase = lab(d, "", "strong", wrap=True); self.l_live_phase.a11y = "Current relay activity"
-        self.ic_status = theme.icon_label(sr, "check", "success", size=px(16)); self.ic_status.pack(side="left", padx=(0, px(6)))
+        self.ic_status = theme.icon_label(sr, "idle", "muted", size=px(16)); self.ic_status.pack(side="left", padx=(0, px(6)))
         self.l_keys = lab(sr, "", "caption", "muted")
-        self.l_status = lab(sr, "Ready.", "strong", "success", wrap=True); self.l_status.pack(side="left", fill="x", expand=True); self.l_status.a11y = "Status"
+        self.l_status = lab(sr, "No relay running.", "strong", "muted", wrap=True); self.l_status.pack(side="left", fill="x", expand=True); self.l_status.a11y = "Status"
         self.dock_layout()
         ttk.Style(r).layout("Plain.TNotebook.Tab", [])           # pages without tabs: the header icons switch them
         self.tabs = ttk.Notebook(outer, style="Plain.TNotebook"); self.tabs.pack(fill="both", expand=True)

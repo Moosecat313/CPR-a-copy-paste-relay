@@ -310,6 +310,7 @@ check("a picked window gives an exact title and the program", sp["title_regex"] 
 check("the exact title matches only that title", re.search(sp["title_regex"][0], hit["title"]) and not re.search(sp["title_regex"][0], hit["title"] + " 2"))
 check("a picked window is never a wildcard", not guards.is_wildcard(sp["title_regex"][0]))
 check("match check: 1 window", picker.match_text(sp, [hit])[1] == "success" and "1" in picker.match_text(sp, [hit])[0])
+check("match check: a missing window has a short, neutral label", picker.match_text(sp, []) == ("\u25cb No open match", "muted"))
 check("match check: several windows is a warning", picker.match_text(sp, [hit, dict(hit, hwnd=8)])[1] == "caution")
 check("match check: a wildcard is refused", picker.match_text({"title_regex": [".*"], "require_exe_contains": ""}, [hit])[1] == "critical")
 check("window_at returns nothing off Windows or on an empty desktop", sys.platform == "win32" or detect.window_at(1, 1) is None)

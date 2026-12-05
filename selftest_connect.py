@@ -106,6 +106,8 @@ try:
     t_start = time.time(); decisions = []
     root2, w = window(home1, pid1)
     check("reopen: nothing starts by itself", w.relay is None and not w.running())
+    check("reopen: no success indicator before checking the saved windows",
+          w.l_status.cget("text") == "No relay running." and w.ic_status.icon == "idle")
     pump(w, lambda: isinstance(w.disc["a"], dict) and isinstance(w.disc["b"], dict), 30)
     check("reopen: both windows found again and rechecked (read-only)", w.side_state("a") == "ready" and w.side_state("b") == "ready" and w.primary_key == "preview")
     w.primary_action(); decisions.append("preview")

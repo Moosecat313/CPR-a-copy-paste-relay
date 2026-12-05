@@ -25,7 +25,7 @@ def match_text(spec, hits):
     if any(guards.is_wildcard(p) for p in pats) and not spec.get("require_exe_contains", "").strip():
         return "\u2717 This pattern matches every window. Pick the window again or add a program.", "critical"
     if not hits:
-        return "\u25cb Matches no open window right now (that's fine if it isn't open).", "muted"
+        return "\u25cb No open match", "muted"
     if len(hits) == 1:
         return f"\u2713 Matches 1 window: \u201c{hits[0]['title'][:70]}\u201d", "success"
     return (f"\u26a0 Matches {len(hits)} windows \u2014 CPR will ask which one: " + "; ".join(f"\u201c{h['title'][:30]}\u201d" for h in hits[:3]), "caution")
