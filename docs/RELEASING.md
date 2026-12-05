@@ -9,7 +9,7 @@
    - `SHA256SUMS.txt`.
 
    CI fails the build if the zip contains a `logs` or `rounds` folder, `state.json`, a private `my_*.json` profile, a `.log` or a `.pdb`.
-5. Optionally unzip it on a Windows PC, run `CopyPasteRelay.exe` (it must open in **Dry-run** with the example profile) and run the live self-test from source (`python selftest.py`) with fake windows only.
+5. Optionally unzip it on a Windows PC, run `CopyPasteRelay.exe` (it must open in **Dry-run** with the example profile), optionally run it once with `CPR_SELFCHECK=selfcheck.json` set (every result must be `ok`) and run the live self-test from source (`python selftest.py`) with fake windows only.
 6. Create the tag and GitHub release, attach the files and paste the SHA-256 sums into the release notes using the template below.
    Only the latest release is published: after the new release is verified, delete the previous release and its tag (`gh release delete <old> --cleanup-tag`), point README links at the new version, and change the old version's link at the bottom of `CHANGELOG.md` from the release page to a commit link (a `compare/<sha>...<sha>` or `tree/<sha>` URL), so it doesn't 404.
 

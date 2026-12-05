@@ -2,7 +2,7 @@ r"""CPR - Copy-Paste Relay. Relays between two windows described by a profile (A
 Modes:  --dry-run (default, read-only) | --live (copies and pastes by itself) | --live --ask (you confirm each paste
 and each Enter; --step is an alias for it). While a run waits for you (paused, or a hand-off), Continue goes on.
 Hotkeys (config.json "hotkeys"): stop (F9) and pause (F8) are registered only while a run is active; confirm /
-Continue (F7) only while a prompt or a hand-off is waiting, or the run is paused. Uses UI Automation (pywinauto) to read/click, pixels as a cross-check.
+Continue (F7) only while a prompt or a hand-off is waiting, or the run is paused. Uses UI Automation (comtypes) to read/click, pixels as a cross-check.
 Profiles in profiles\ describe the source and target windows. default_two_way.json is the shipped example; my_relay.json is used when present."""
 import argparse, ctypes, hashlib, json, logging, logging.handlers, os, re, sys, threading, time
 import detect, guards, hotkeys, profiles, uia

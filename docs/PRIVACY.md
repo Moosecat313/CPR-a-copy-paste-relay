@@ -55,4 +55,4 @@ The repository ignores `logs\`, round files, `state.json`, `*.log`, `my_*.json` 
 Use **Copy log for sharing** on the Log tab: it copies the log with window titles and quoted text replaced by placeholders. Read it before posting. Never attach `logs\rounds\*.txt` or `my_relay.json`.
 
 ## Third-party components
-CPR is built from open-source Python libraries (Python with tkinter, pywinauto, comtypes, pywin32 and Windows Runtime projections for OCR; PyInstaller for packaging). None of them is configured to transmit data. See [`requirements.txt`](../requirements.txt) for the pinned versions.
+CPR is built from open-source Python libraries (Python with tkinter, comtypes and Windows Runtime projections for OCR; PyInstaller for packaging). None of them is configured to transmit data. See [`requirements.txt`](../requirements.txt) for the pinned versions.

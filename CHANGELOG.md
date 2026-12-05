@@ -4,6 +4,13 @@ CPR — Copy-Paste Relay. The current published release is [v0.8.0](https://gith
 
 ## [Unreleased]
 
+## [0.8.1] - not yet released
+
+- Smaller download: the executable is about 8.7 MB instead of about 19.1 MB, with the same behaviour and every safety check unchanged. It also starts a little faster and uses about 10 MB less memory.
+- UI Automation now goes straight through comtypes, and the clipboard, focus, keys and clicks through the same Windows calls via ctypes, so pywin32 (with its MFC runtime) and pywinauto are no longer needed. Reads and clipboard behaviour were checked identical on the test windows.
+- The build leaves out what CPR never uses: unused standard-library parts (OpenSSL included; CPR has no network code), Tcl/Tk time-zone and demo data and encodings that are never a Windows system code page, the unused Windows Runtime Globalization projection, type stubs and package metadata, and the C runtime copies that Windows 10/11 already supply.
+- Packaging self-check for testers: `CPR_SELFCHECK=<result file>` runs the read-only pieces a trimmed build could lose (UI Automation, clipboard read, Tk, OCR, hashing) and exits.
+
 ## [0.8.0] - 2026-12-04
 
 - Effortless connections: home screen with App A, direction (A → B, B → A, two-way) and App B, and one primary button naming the next step; no profile needed before picking windows; tabs replaced by header icons.
@@ -50,6 +57,7 @@ CPR — Copy-Paste Relay. The current published release is [v0.8.0](https://gith
 - Read-only window/pixel detection, template matching, optional Windows OCR, configuration, hotkeys and local logging.
 
 [Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.8.0...HEAD
+[0.8.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.8.0...HEAD
 [0.8.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.0
 [0.7.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/2eb01c32ca458882dad4c16326a3c4bdd8639fa6
 [0.6.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/667da4edd19f03fe7fdce8501835901243a091d5
