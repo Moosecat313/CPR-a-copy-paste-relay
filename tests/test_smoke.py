@@ -524,8 +524,10 @@ if root is not None:
         check("at 640 x 480 nothing in the dock or the header is cut off: Start, Stop, Pause, Continue, the badge and the header icons are inside the window", all(inside(b) for b in (w.b_start, w.b_stop, w.b_pause, w.b_confirm) + hdr))
         # 0.8.1 review: bigger window-select buttons, folding preview details, gold outlines (fake windows and dry data only)
         picks = [b for p in (w.p_a, w.p_b) for b in (p.b_mouse, p.b_list)]
-        [print("PICK", b.a11y, b.winfo_width(), b.winfo_height()) for b in picks]
-        check("window-select buttons are big (at least 40 px) and not cut off at 640 x 480", all(b.winfo_width() >= theme.px(40) and b.winfo_height() >= theme.px(40) and inside(b) for b in picks))
+        def seen(b):                              # the home page scrolls at 640 x 480: scroll the button into view first
+            w.relay_scroll.see(b); root.update(); return inside(b) and b.winfo_rootx() >= b.master.master.winfo_rootx()
+        fit = [seen(b) for b in picks]; w.relay_scroll.see(w.p_a); root.update()
+        check("window-select buttons are big (at least 40 px) and not cut off at 640 x 480 (scrolled into view)", all(b.winfo_width() >= theme.px(40) and b.winfo_height() >= theme.px(40) for b in picks) and all(fit))
         w.show_rehearsal({}); root.update()
         check("preview details start folded: a short status line shows, the details don't", w.reh_open is False and w.l_reh.winfo_ismapped() and not w.reh_body.winfo_ismapped() and "nothing sent" in w.l_reh.cget("text"))
         check("unresolved items stay visible with the details folded", w.l_reh_block.winfo_ismapped() and w.l_reh_block.cget("text").startswith("Unresolved:") and "to resolve" in w.l_reh.cget("text"))
