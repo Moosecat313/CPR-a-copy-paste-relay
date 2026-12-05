@@ -332,14 +332,14 @@ import tkinter as tk_  # noqa: E402
 import connection, icons  # noqa: E402
 from types import SimpleNamespace as _NS  # noqa: E402
 P = connection.primary
-check("next step with no windows is Select App A", P("none", "none", "none", "dry-run", False)[:2] == ("pick_a", "Select App A"))
+check("with neither end connected, the button names the first window", P("none", "none", "none", "dry-run", False)[:2] == ("pick_a", "Choose first window"))
 check("next step with only A is Select App B", P("none", "ready", "none", "dry-run", False)[0] == "pick_b")
 check("while reading the windows the next step is disabled", P("discovering", "discovering", "ready", "dry-run", False)[3] is False)
 check("a window that isn't open asks for Check again", P("missing", "missing", "ready", "dry-run", False)[0] == "recheck")
 check("an unresolved choice blocks Start (no guessing)", P("unresolved", "unresolved", "ready", "live", True)[0] == "resolve" and P("unresolved", "unresolved", "ready", "live", True)[3] is False)
 check("ready and Dry-run: the next step says Preview (Dry-run)", P("ready", "ready", "ready", "dry-run", True)[1] == "Preview (Dry-run)")
 check("after a preview the next step says Start Live and names Ask", "Live" in P("previewed", "ready", "ready", "dry-run", True)[1] and "ask" in P("previewed", "ready", "ready", "dry-run", True)[1])
-check("Live words never hide that it's Live", all("Live" in P(st, "ready", "ready", "live", a)[1] for st in ("ready", "previewed") for a in (True, False)))
+check("Live is explicit after Preview, and Home never skips Preview", all("Live" in P("previewed", "ready", "ready", "live", a)[1] and P("ready", "ready", "ready", "live", a)[0] == "preview" for a in (True, False)))
 S = connection.side_status
 check("side: nothing chosen", S(False, None) == "none")
 check("side: chosen but its window is closed -> missing", S(True, {"has_box": True}, hits=[]) == "missing")
@@ -397,6 +397,16 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as h2:
     check("a swapped profile is never saved swapped", back["a"]["name"] == "A1" and "_swapped" not in back)
     profiles.mark_used(h2, "t1", "dry-run"); row = [r for r in connection.saved_list(h2) if r["id"] == "t1"][0]
     check("saved list shows name, apps, direction, last use and tested status", row["apps"] == "A1 / B1" and row["flow"] == "b_to_a" and "dry-run" in row["last"] and row["tested"] == "Not tested")
+check("disabled Preview guidance names the window or explains the wait",
+      connection.action_hint("resolve", "ready", "multi") == "Choose which window to use for App B."
+      and "App A" in connection.action_hint("resolve", "unresolved", "ready")
+      and "App B" in connection.action_hint("resolve", "ready", "failed")
+      and "finish reading" in connection.action_hint("wait", "discovering", "ready")
+      and not connection.action_hint("preview", "ready", "ready"))
+check("Dry-run outcome comes first without implying anything was sent",
+      connection.preview_headline(True, 0) == "Connection checks passed (Dry-run: nothing sent)"
+      and connection.preview_headline(False, 1) == "1 item to resolve (Dry-run: nothing sent)"
+      and connection.preview_headline(False, 2) == "2 items to resolve (Dry-run: nothing sent)")
 check("suggested names say the direction", connection.suggest_name("Notes", "Chat", "b_to_a") == "Chat to Notes")
 check("every icon has one meaning and draws something", set(icons.ICONS) == set(icons.MEANING) and len(set(icons.MEANING.values())) == len(icons.MEANING)
       and all(max(icons.mask(n, 16)) > 200 for n in icons.ICONS))
@@ -441,9 +451,10 @@ if root is not None:
         check("answered: the run bar goes back behind, not on top", not theme.is_topmost(w.hud) and not w.hud.urgent)
         w.hud.set_on_top(True); root.update(); check("Keep the run bar on top keeps it on top", theme.is_topmost(w.hud))
         w.hud.set_on_top(False); w.hud.hide()
-        # opacity slider: small, in the footer, keyboard accessible, live on the window and the run bar, saved
+        # The slider must be visible on Settings to receive keyboard events.
+        w.show_page(1); root.update(); w.settings_scroll.see(w.s_opacity); root.update()
         sl = w.s_opacity
-        check("opacity slider is in the main window footer, focusable and named", isinstance(sl, theme.Slider) and str(sl.cget("takefocus")) == "1"
+        check("opacity slider in Settings is focusable and named", isinstance(sl, theme.Slider) and str(sl.cget("takefocus")) == "1"
               and sl.a11y == "Window opacity" and sl.winfo_toplevel() is root and sl.winfo_reqwidth() < 140)
         check("opacity range is 30-100%", (sl.lo, sl.hi) == (30, 100) and sl.get() == 100)
         sl.focus_set(); root.update(); sl.event_generate("<KeyPress-Left>"); root.update()
@@ -471,16 +482,27 @@ if root is not None:
         w.come_back(); root.update(); check("when the run stops CPR's window comes back", not w.behind)
         other.destroy(); sl.set(100, notify=True); w._save_opacity()
         theme.set_alpha(root, 100)
-        check("first launch: the one next step is Select App A (no profile needed, no guide pops up)", w.b_start.text().strip() == "Select App A" and w.b_start.icon == "pick")
+        w.show_page(0); root.update()
+        check("first launch: the one next step is Choose first window (no profile needed, no guide pops up)", w.b_start.text().strip() == "Choose first window" and w.b_start.icon == "pick")
         check("first launch: the status says what to do, not Ready (no check mark), and a new connection asks before each paste", "Ready" not in w.l_status.cget("text") and w.ask is True and w.t_ask.get() is True)
         fx = profiles.normalize({"id": "fx_conn", "name": "Fixture", "direction": "one_way", "a": {"name": "Fake A", "window": {"title_regex": ["^RelayFake-A$"]}},
                                  "b": {"name": "Fake B", "window": {"title_regex": ["^RelayFake-B$"]}}})
         profiles.save(home, fx); w.reload_profiles("fx_conn"); w.profile_changed(revalidate=False)
         w.disc = {"a": {"has_box": True, "choice": None}, "b": {"has_box": True, "choice": None}}; w.hits = {"a": [{"hwnd": 1}], "b": [{"hwnd": 2}]}
-        w.set_mode("dry-run"); w.update_state()
+        w.set_mode("dry-run")
+        w.disc["b"] = "discovering"; w.update_state(); root.update()
+        check("disabled next action has visible guidance on the home screen",
+              not w.b_start.enabled_by_state and w.l_next_hint.winfo_ismapped()
+              and "finish reading" in w.l_next_hint.cget("text"))
+        w.disc["b"] = {"has_box": True, "choice": None}; w.update_state(); root.update()
+        check("next-action guidance clears when Preview is available",
+              w.b_start.enabled_by_state and not w.l_next_hint.winfo_ismapped())
         check("Start says what it starts", "Dry-run" in w.b_start.text() and w.b_start.icon == "preview")
         check("opening a connection starts nothing", not w.running() and w.relay is None)
-        w.set_mode("live"); check("Live is the primary Start (red is for Stop only)", w.b_start.kind == "primary" and "Live" in w.b_start.text() and w.b_start.icon == "play")
+        w.set_mode("live")
+        check("Home offers Preview first even if Live was selected in options", w.primary_key == "preview")
+        w.previewed = (w.conn_key(), True, []); w.update_state()
+        check("after successful Preview, Live is the primary Start", w.b_start.kind == "primary" and "Live" in w.b_start.text() and w.b_start.icon == "play")
         w.ask_changed(True); check("Ask me before each paste changes Start and is saved", "ask" in w.b_start.text()
                                   and json.load(open(args.config, encoding="utf-8"))["run"]["ask_before_paste"] is True)
         w.t_ask.set(False); w.ask_changed(False); w.previewed = (w.conn_key(), True, [])
@@ -493,7 +515,7 @@ if root is not None:
               and w.p_a.choice.winfo_manager() and "message boxes" in w.p_a.choice.winfo_children()[0].cget("text"))
         w.show_choice("b"); check("no question for the side that doesn't need a message box", not w.p_b.choice.winfo_manager())
         w.choose_box("a", "Y"); root.update()
-        check("your choice is saved and unblocks the preview", profiles.load(home, "fx_conn")["a"]["composer"]["edit_name"] == "Y" and w.primary_key == "live" and w.b_start.enabled)
+        check("your choice is saved and unblocks the preview", profiles.load(home, "fx_conn")["a"]["composer"]["edit_name"] == "Y" and w.primary_key == "preview" and w.b_start.enabled)
         n_before = len(w.hits["b"]); w.window_chosen("a", {"hwnd": 2, "title": "RelayFake-B", "exe": "fake.exe", "rect": (0, 0, 9, 9)}, "list")
         check("the same window can't be both ends", profiles.load(home, "fx_conn")["a"]["window"]["title_regex"] == ["^RelayFake-A$"] and len(w.hits["b"]) == n_before)
         w.hits["b"] = []; w.update_state(); check("a closed window says Not open and offers Check again", w.p_b.side == "missing" and w.primary_key == "recheck")
@@ -501,8 +523,14 @@ if root is not None:
         w.set_flow("a_to_b"); w.t_ask.set(False); w.ask_changed(False)
         w.reload_profiles(profiles.DEFAULT_ID); w.profile_changed(revalidate=False)
         w.t_ask.set(False); w.ask_changed(False)
-        check("Wait for me switch is in the main view", isinstance(w.t_wait, theme.Toggle) and w.t_wait.get() is True)
-        check("Pick with mouse and Choose from list are next to each window", all(hasattr(p_, "b_mouse") and hasattr(p_, "b_list") for p_ in (w.p_a, w.p_b)))
+        check("advanced controls start folded, but the connection options affordance is visible",
+              not w.options_panel.winfo_ismapped() and w.b_options.winfo_ismapped())
+        w.toggle_options(); root.update()
+        check("connection options retain Wait for me, Ask, and the round limit",
+              w.t_wait.winfo_ismapped() and w.t_ask.winfo_ismapped() and w.s_rounds.winfo_ismapped())
+        w.toggle_options(); root.update()
+        check("each end has one window action and a named picker menu",
+              all(p_.b_mouse.winfo_ismapped() and p_.b_menu.a11y for p_ in (w.p_a, w.p_b)))
         w.fields["poll"].set_value(3.0); root.update()
         check("an edited setting is marked unsaved", w._dirty and "\u25cf" in w.tabs.tab(1, "text"))
         check("unsaved settings apply to the next Start", w.build_run_cfg()["poll_interval_s"] == 3.0)
@@ -514,16 +542,30 @@ if root is not None:
         check("icon buttons are at least 28 px (comfortable to click)", all(b.winfo_reqwidth() >= 28 and b.winfo_reqheight() >= 28 for b in ic_only))
         check("Stop keeps its word, Pause and Continue too (not icon-only)", all(x.text().strip() for x in (w.b_stop, w.b_pause, w.b_confirm)))
         check("no tabs: Settings and Log are behind header icons", w.b_settings.icon == "settings" and w.b_log.icon == "log")
-        w.show_page(1); root.update(); check("the Back icon shows on Settings", w.b_home.winfo_ismapped()); w.show_page(0); root.update()
+        w.show_page(1); root.update(); check("the Back icon shows on Settings", w.b_home.winfo_ismapped())
+        w.s_opacity.set(60, notify=True); root.update()
+        w.b_reset_opacity.invoke(); root.update()
+        check("Display settings resets the window and run bar opacity to 100%",
+              w.opacity == 100 and w.s_opacity.get() == 100
+              and abs(float(root.attributes("-alpha")) - 1.0) < 0.01)
+        root.focus_force(); w.b_home.focus_set(); root.update()
+        w.b_home.event_generate("<Escape>"); root.update()
+        check("Escape returns from Settings and restores keyboard focus to its gear",
+              w.tabs.index("current") == 0 and root.focus_get() == w.b_settings)
         root.geometry("640x480"); root.update()
-        vis = all(b.winfo_ismapped() and b.winfo_rooty() + b.winfo_height() <= root.winfo_rooty() + root.winfo_height() + 1 for b in (w.b_start, w.b_stop))
-        check("Start and Stop stay visible at 640 x 480", vis)
+        check("the idle dock at 640 x 480 shows a single next action, not idle meters or Stop",
+              w.b_start.winfo_ismapped() and not w.b_stop.winfo_ismapped() and not w._meters.winfo_ismapped())
         root.update(); root.update_idletasks(); root.update()
         inside = lambda b: b.winfo_ismapped() and b.winfo_rootx() + b.winfo_width() <= root.winfo_rootx() + root.winfo_width() + 1 and b.winfo_rooty() + b.winfo_height() <= root.winfo_rooty() + root.winfo_height() + 1
         hdr = (w.b_more, w.b_help, w.b_settings, w.b_log, w.badge)
-        check("at 640 x 480 nothing in the dock or the header is cut off: Start, Stop, Pause, Continue, the badge and the header icons are inside the window", all(inside(b) for b in (w.b_start, w.b_stop, w.b_pause, w.b_confirm) + hdr))
+        check("at 640 x 480 both cable ends, direction, the next action and header fit without scrolling",
+              w._pwide and all(inside(b) for b in (w.p_a.b_mouse, w.p_b.b_mouse, w.b_direction, w.b_start) + hdr))
+        w.countdown_left = 3; w.refresh_buttons(); root.update()
+        check("when a run can be stopped, the dock shows a prominent labelled Stop",
+              inside(w.b_stop) and w.b_stop.kind == "danger" and not w.b_start.winfo_ismapped())
+        w.countdown_left = 0; w.refresh_buttons(); root.update()
         # 0.8.1 review: bigger window-select buttons, folding preview details, gold outlines (fake windows and dry data only)
-        picks = [b for p in (w.p_a, w.p_b) for b in (p.b_mouse, p.b_list)]
+        picks = [p.b_mouse for p in (w.p_a, w.p_b)]
         def seen(b):                              # the home page scrolls at 640 x 480: scroll the button into view first
             w.relay_scroll.see(b); root.update(); return inside(b) and b.winfo_rootx() >= b.master.master.winfo_rootx()
         fit = [seen(b) for b in picks]; w.relay_scroll.see(w.p_a); root.update()

@@ -1,10 +1,15 @@
 # Changelog
 
-CPR — Copy-Paste Relay. The current published release is [v0.8.1](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.1), December 4, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
+CPR — Copy-Paste Relay. The current published release is [v0.8.2](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.2), December 5, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
 
 ## [Unreleased]
 
-- Adopted [Windows Utility House Style v1.1](docs/WINDOWS_UTILITY_HOUSE_STYLE.md): shared visual vocabulary and semantic red `#FF5555`, independent product accents, explicit safety text and system contrast overrides. Documentation only; existing v0.8.1 implementation and released artifacts unchanged.
+## [0.8.2] - 2026-12-05
+
+- **Cable-first Home:** choose two windows, read the direction at a glance, and follow one main action. The cable stacks vertically in a narrow window.
+- **Preview before Live:** Home reports whether the connection is ready and confirms nothing was sent. The existing Target check still requires approval before Live starts.
+- **Less clutter:** run controls show while a relay is active. Connection options keep profiles and other advanced setup off the main path.
+- **[Windows Utility House Style v1.1](docs/WINDOWS_UTILITY_HOUSE_STYLE.md):** shared icons and semantic red, CPR's yellow accent, visible keyboard focus, explicit safety labels and Windows contrast support.
 
 ## [0.8.1] - 2026-12-04
 
@@ -62,8 +67,9 @@ CPR — Copy-Paste Relay. The current published release is [v0.8.1](https://gith
 
 - Read-only window/pixel detection, template matching, optional Windows OCR, configuration, hotkeys and local logging.
 
-[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.8.1...HEAD
-[0.8.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.1
+[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.2
+[0.8.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/6e4030574b60b6500f351ba32a9a8d6881383ca7
 [0.8.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/27263fde0c8369fc01063bd7c32e55d09ec8e0a6
 [0.7.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/2eb01c32ca458882dad4c16326a3c4bdd8639fa6
 [0.6.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/667da4edd19f03fe7fdce8501835901243a091d5

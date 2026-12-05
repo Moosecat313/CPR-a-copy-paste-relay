@@ -30,8 +30,8 @@ def _gear():
 
 ICONS = {
     # run control
-    "play": [_P((7, 4.5), (19.5, 12), (7, 19.5))],
-    "pause": [_R(6, 5, 10, 19), _R(14, 5, 18, 19)],
+    "play": [_O(12, 12, 9, 2.1), _P((10, 7.6), (16, 12), (10, 16.4))],
+    "pause": [_O(12, 12, 9, 2.1), _R(8.5, 8, 10.5, 16), _R(13.5, 8, 15.5, 16)],
     "stop": [_R(5.5, 5.5, 18.5, 18.5)],
     "preview": [_A(12, 17, 10, 25, 155, 2.0), _A(12, 7, 10, 205, 335, 2.0), _D(12, 12, 3.2)],          # an eye
     # windows and connections
@@ -52,6 +52,10 @@ ICONS = {
     "a_to_b": [_L(3, 12, 17, 12, 2.6), _P((14, 6), (21.5, 12), (14, 18))],
     "b_to_a": [_L(7, 12, 21, 12, 2.6), _P((10, 6), (2.5, 12), (10, 18))],
     "two_way": [_L(3.5, 8, 16, 8, 2.2), _P((14, 3.5), (20.5, 8), (14, 12.5)), _L(8, 16, 20.5, 16, 2.2), _P((10, 11.5), (3.5, 16), (10, 20.5))],
+    "down": [_L(12, 3, 12, 17, 2.6), _P((6, 14), (12, 21.5), (18, 14))],
+    "up": [_L(12, 7, 12, 21, 2.6), _P((6, 10), (12, 2.5), (18, 10))],
+    "up_down": [_L(8, 3, 8, 16, 2.2), _P((3.5, 14), (8, 20.5), (12.5, 14)),
+                _L(16, 8, 16, 20.5, 2.2), _P((11.5, 10), (16, 3.5), (20.5, 10))],
     "copy": [_B(8, 8, 20, 20, 1.8), _L(4, 16, 4, 4, 1.8), _L(4, 4, 16, 4, 1.8)],
     "import": [_L(4, 14, 4, 20, 2.0), _L(4, 20, 20, 20, 2.0), _L(20, 20, 20, 14, 2.0), _L(12, 3, 12, 13, 2.2), _P((7.5, 10), (12, 15.5), (16.5, 10))],
     "export": [_L(4, 14, 4, 20, 2.0), _L(4, 20, 20, 20, 2.0), _L(20, 20, 20, 14, 2.0), _L(12, 16, 12, 6, 2.2), _P((7.5, 8.5), (12, 3), (16.5, 8.5))],
@@ -75,7 +79,7 @@ CUT = {"log": [_L(14.5, 3, 14.5, 7.5, 1.6), _L(14.5, 7.5, 19, 7.5, 1.6), _L(8, 1
        "folder": [_L(2.5, 8.5, 9.5, 8.5, 1.0)], "save": [_R(10, 15.5, 14, 18)]}
 
 # what each icon means (used for tooltips / names, and checked by the tests so no icon is used for two meanings)
-MEANING = {"play": "Start", "pause": "Pause", "stop": "Stop", "preview": "Preview (Dry-run)", "pick": "Select a window",
+MEANING = {"down": "Top to bottom", "up": "Bottom to top", "up_down": "Both ways (stacked)", "play": "Start", "pause": "Pause", "stop": "Stop", "preview": "Preview (Dry-run)", "pick": "Select a window",
            "list": "Choose a window from a list", "link": "Saved connections", "unlink": "Disconnected", "folder": "Open folder",
            "plus": "New connection", "edit": "Edit", "save": "Save", "trash": "Remove", "refresh": "Recheck", "a_to_b": "A to B",
            "b_to_a": "B to A", "two_way": "Two-way", "copy": "Copy", "import": "Import", "export": "Export", "help": "Help",

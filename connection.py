@@ -36,7 +36,7 @@ STATES = {
 
 # one side -> (icon, colour, words)
 SIDE = {
-    "none": ("pick", "muted", "Select a window"),
+    "none": ("pick", "muted", "Not connected"),
     "discovering": ("busy", "text", "Reading this window\u2026"),
     "ready": ("check", "text", "Found what CPR needs (read-only)"),
     "unresolved": ("question", "caution", "Needs your choice"),
@@ -172,14 +172,36 @@ def primary(state, sa, sb, mode, ask, running=False):
     """The one next action: (key, words, icon, enabled). Live words always say Live; Preview words always say Dry-run."""
     live = "Start Live (ask before each paste)\u2026" if ask else "Start Live\u2026"
     if running: return ("running", "Running\u2026", "play", False)
-    if sa == "none": return ("pick_a", "Select App A", "pick", True)
-    if sb == "none": return ("pick_b", "Select App B", "pick", True)
+    if sa == "none": return ("pick_a", "Choose first window", "pick", True)
+    if sb == "none": return ("pick_b", "Choose second window", "pick", True)
     if state == "discovering": return ("wait", "Reading the windows\u2026", "busy", False)
     if state == "missing": return ("recheck", "Check again", "refresh", True)
     if state in ("unresolved",): return ("resolve", "Make the choice above", "question", False)
-    if mode == "live": return ("live", live, "play", True)
     if state in ("previewed",): return ("go_live", live, "play", True)
     return ("preview", "Preview (Dry-run)", "preview", True)
+
+
+def action_hint(key, sa, sb):
+    """Explain a disabled next action using the same observed side states."""
+    if key == "wait":
+        return "Wait for CPR to finish reading the windows."
+    if key != "resolve":
+        return ""
+    for state, pattern in (
+        ("multi", "Choose which window to use for {side}."),
+        ("unresolved", "Review the message box for {side}, then recheck."),
+        ("failed", "Recheck {side} after making sure its window is open."),
+    ):
+        for side, observed in (("App A", sa), ("App B", sb)):
+            if observed == state:
+                return pattern.format(side=side)
+    return "Review the connection before continuing."
+
+
+def preview_headline(ok, count):
+    """Put the outcome first and always distinguish a Dry-run from sending."""
+    outcome = "Connection checks passed" if ok else f"{count} item{'s' if count != 1 else ''} to resolve"
+    return outcome + " (Dry-run: nothing sent)"
 
 
 def preview_ok(reh, flow):

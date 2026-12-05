@@ -37,35 +37,48 @@ PILL = {"done": ("\u2713", "Finished"), "busy": ("\u25cc", "Working"), "unknown"
 
 
 class Panel(Card):
-    """One end of the connection (App A or App B): app name, the window's title, its state (icon + words), what
-    discovery found (or, while running, what CPR sees now), a choice when discovery is ambiguous, and three icon
-    buttons: select with the mouse, choose from a list (the keyboard way), recheck."""
+    """One named cable end, with technical discovery details kept in the options layer."""
     def __init__(self, parent, role, win):
         super().__init__(parent); self.role, self.win = role, win; b = self.body
         top = tk.Frame(b, bg=C["bg"]); top.pack(fill="x")
-        self.letter = tk.Label(top, text=role.upper(), font=F["h2"], bg=C["text"], fg=C["bg"], width=2, bd=0); self.letter.pack(side="left", padx=(0, px(8)))
-        self.head = lab(top, "-", "h2"); self.head.pack(side="left", fill="x", expand=True)
-        ic = tk.Frame(top, bg=C["bg"]); ic.pack(side="right")
-        nm = f"App {role.upper()}"
-        # selecting the window is the main thing on a card: bigger icons and hit targets than the other card icons
-        self.b_mouse = Button(ic, "", lambda: win.pick_mouse(role), icon="pick", name=f"Select {nm}'s window with the mouse",
-                              tipt=f"Select {nm}: click its window (Esc cancels)", pad=(10, 8), isize=px(28))
-        self.b_list = Button(ic, "", lambda: win.pick_list(role), icon="list", name=f"Choose {nm}'s window from a list",
-                             tipt=f"Choose {nm} from a list of open windows (keyboard)", pad=(10, 8), isize=px(28))
-        self.b_recheck = Button(ic, "", lambda: win.recheck(role), icon="refresh", name=f"Recheck {nm}", tipt=f"Recheck {nm} (read-only)", pad=(6, 4))
-        for x in (self.b_mouse, self.b_list, self.b_recheck): x.pack(side="left", padx=(px(4), 0))
+        self.port = lab(top, "", "h2"); self.port.pack(side="left", fill="x", expand=True)
+        nm = f"Window {role.upper()}"
+        self.b_menu = Button(top, "", self.window_menu, icon="more", name=f"More options for {nm}",
+                             tipt=f"{nm}: choose from a list or recheck", pad=(8, 6))
+        self.b_menu.pack(side="right")
+        self.head = lab(b, "", "strong"); self.head.pack(fill="x", pady=(px(4), 0))
+        self.b_mouse = Button(b, "Choose", lambda: win.pick_any(role), icon="pick", name=f"Choose {nm}",
+                              tipt="Choose the window for this end of the cable", pad=(12, 8))
+        self.b_mouse.pack(fill="x", pady=(px(8), 0))
         sr = tk.Frame(b, bg=C["bg"]); sr.pack(fill="x", pady=(px(6), 0))
         self.ic = theme.icon_label(sr, "pick", "muted"); self.ic.pack(side="left", padx=(0, px(6)))
         self.pill = lab(sr, "", "strong"); self.pill.pack(side="left", fill="x", expand=True); self.pill.a11y = f"{nm} state"
-        self.sub = lab(b, "", "caption", "muted"); self.sub.pack(anchor="w")
-        self.title = lab(b, "-", "mono"); self.title.pack(fill="x", pady=(px(4), 0))
-        self.l1, self.l2, self.l3 = (lab(b, "", "caption", "muted", wrap=True) for _ in range(3))
+        self.title = lab(b, "", "caption", "muted", wrap=True)
+        self.notes_box = tk.Frame(b, bg=C["bg"])
+        self.sub = lab(self.notes_box, "", "caption", "muted"); self.sub.pack(anchor="w")
+        self.l1, self.l2, self.l3 = (lab(self.notes_box, "", "caption", "muted", wrap=True) for _ in range(3))
         for l in (self.l1, self.l2, self.l3): l.pack(fill="x")
-        self.asof = lab(b, "", "caption", "muted"); self.asof.pack(anchor="w")
+        self.asof = lab(self.notes_box, "", "caption", "muted"); self.asof.pack(anchor="w")
         self.choice = tk.Frame(b, bg=C["bg"])            # shown only when CPR needs you to choose
-        self.l_match = lab(b, "", "caption", "muted", wrap=True); self.l_match.pack(fill="x", pady=(px(4), 0))
+        self.tail = tk.Frame(b, bg=C["bg"], height=1); self.tail.pack(fill="x")
+        self.l_match = lab(self.tail, "", "caption", "muted", wrap=True)
         self.notes = []
         self.set_side("none")
+
+    def window_menu(self):
+        w, r = self.win, self.role
+        if w.running() or w.countdown_left: return
+        b = self.b_menu; menu = tk.Menu(b, tearoff=0)
+        menu.add_command(label="Pick with mouse", command=lambda: w.pick_mouse(r))
+        menu.add_command(label="Choose from list", command=lambda: w.pick_list(r))
+        menu.add_command(label="Recheck window (read-only)", command=lambda: w.recheck(r),
+                         state="normal" if w.chosen(r) else "disabled")
+        try: menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+        finally: menu.grab_release()
+
+    def show_notes_box(self, on):
+        if on: self.notes_box.pack(fill="x", before=self.tail)
+        else: self.notes_box.pack_forget()
 
     def set_names(self, name, sub):
         self.head.configure(text=name); self.sub.configure(text=sub)
@@ -79,8 +92,17 @@ class Panel(Card):
         icon = {"done": "check", "busy": "busy", "not_found": "cross", "error": "cross", "idle": "idle"}.get(st, "question")
         theme.set_icon(self.ic, icon, "critical" if st in ("not_found", "error") else "text"); self.pill.configure(text=word); set_colour(self.pill, "text")
 
+    def set_title(self, text):
+        self.title.configure(text=text[:86] + "\u2026" if len(text) > 86 else text)
+        if text:
+            if not self.title.winfo_manager(): self.title.pack(fill="x", pady=(px(4), 0), before=self.tail)
+        else: self.title.pack_forget()
+
     def set_match(self, text, colour):
         self.l_match.configure(text=text); set_colour(self.l_match, colour)
+        if text:
+            if not self.l_match.winfo_manager(): self.l_match.pack(fill="x", pady=(px(4), 0))
+        else: self.l_match.pack_forget()
 
     def show_notes(self, notes):
         """Discovery results while idle: [(icon, words)]; the icon is drawn as a symbol at the start of the line."""
@@ -102,7 +124,7 @@ class Panel(Card):
             Button(self.choice, label, lambda v=val: choose(v), pad=(10, 4), name=f"Use {label}").pack(anchor="w", pady=(0, px(4)))
         for label, fn, tipt in (extra or []):
             Button(self.choice, label, fn, kind="subtle", pad=(10, 4), tipt=tipt).pack(anchor="w")
-        self.choice.pack(fill="x", before=self.l_match)
+        self.choice.pack(fill="x", before=self.tail)
 
     def show_look(self, d, has_stop_text=False, running=False):
         set_colour(self.l3, "muted")
@@ -111,7 +133,7 @@ class Panel(Card):
             return
         st = d["state"]; self.set_pill(st)
         t = d.get("title") or d.get("error") or "window not found"
-        self.title.configure(text=t if len(t) < 90 else t[:89] + "\u2026", font=F["mono" if d.get("title") else "caption"])
+        self.set_title(t)
         n = d.get("n", 1)
         self.l1.configure(text="" if st == "not_found" else (f"\u26a0 {n} windows match \u2014 you'll be asked which one" if n > 1 else "1 matching window"))
         set_colour(self.l1, "caution" if n > 1 else "muted")
@@ -133,7 +155,7 @@ class Panel(Card):
         self.asof.configure(text=("Watching" if running else "Last looked") + (f" \u00b7 as of {time.strftime('%H:%M:%S', time.localtime(tm))}" if tm else ""))
 
     def set_enabled(self, on):
-        self.b_mouse.set_enabled(on); self.b_list.set_enabled(on); self.b_recheck.set_enabled(on)
+        self.b_mouse.set_enabled(on); self.b_menu.set_enabled(on)
         for w in self.choice.winfo_children():
             if isinstance(w, Button): w.set_enabled(on)
 
@@ -243,7 +265,7 @@ class Window:
         if g and len(g) == 4 and 0 <= g[0] < sw - 80 and 0 <= g[1] < sh - 80:
             root.geometry(f"{max(640, g[2])}x{max(480, g[3])}+{g[0]}+{g[1]}")
         else:
-            w, h = min(px(900), sw - 40), min(px(780), sh - 80); root.geometry(f"{w}x{h}+{(sw - w) // 2}+{max(10, (sh - h) // 3)}")
+            w, h = min(px(850), sw - 40), min(px(570), sh - 80); root.geometry(f"{w}x{h}+{(sw - w) // 2}+{max(10, (sh - h) // 3)}")
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.tick()
         if args.autostart:
@@ -263,7 +285,7 @@ class Window:
         self.b_help = Button(head, "", self.about, kind="subtle", icon="help", name="Help", tipt="Help: guides, keyboard shortcuts, version (F1)", pad=(6, 4)); self.b_help.pack(side="right", padx=(px(4), 0))
         self.b_settings = Button(head, "", lambda: self.show_page(1), kind="subtle", icon="settings", name="Settings", tipt="Settings (Ctrl+2)", pad=(6, 4)); self.b_settings.pack(side="right", padx=(px(4), 0))
         self.b_log = Button(head, "", lambda: self.show_page(2), kind="subtle", icon="log", name="Log", tipt="Log (Ctrl+3)", pad=(6, 4)); self.b_log.pack(side="right", padx=(px(4), 0))
-        self.b_home = Button(head, "", lambda: self.show_page(0), kind="subtle", icon="home", name="Back to the connection", tipt="Back to the connection (Esc or Ctrl+1)", pad=(6, 4))
+        self.b_home = Button(head, "", self.return_from_page, kind="subtle", icon="home", name="Back to the connection", tipt="Back to the connection (Esc or Ctrl+1)", pad=(6, 4))
         self.badge = Badge(head); self.badge.pack(side="right", padx=(px(8), 0))
         # the name and subtitle are packed last, so in a narrow window they are cut first, never the badge or the icons
         lab(head, APP_NAME, "title").pack(side="left", padx=(0, px(12)))
@@ -272,7 +294,7 @@ class Window:
         self.keywarn = Card(outer, edge=C["caution"]); self.keywarn_l = lab(self.keywarn.body, "", "body", "caution", wrap=True); self.keywarn_l.pack(fill="x")
         # the dock is packed before the tabs so Start / Stop always stay visible, even at 640 x 480
         dock = Card(outer); dock.pack(side="bottom", fill="x", pady=(px(8), 0)); d = dock.body
-        mr = tk.Frame(d, bg=C["bg"]); mr.pack(fill="x"); mr.columnconfigure(0, weight=1, uniform="m"); mr.columnconfigure(1, weight=1, uniform="m")
+        mr = self._meters = tk.Frame(d, bg=C["bg"]); mr.columnconfigure(0, weight=1, uniform="m"); mr.columnconfigure(1, weight=1, uniform="m")
         for col, (name, attr) in enumerate((("Rounds", "round"), ("Current wait", "wait"))):
             c = tk.Frame(mr, bg=C["bg"]); c.grid(row=0, column=col, sticky="ew", padx=(0, px(8)) if col == 0 else (px(8), 0))
             t = tk.Frame(c, bg=C["bg"]); t.pack(fill="x"); lab(t, name, "caption", "muted").pack(side="left")
@@ -287,15 +309,14 @@ class Window:
         # (small window, 150 % scaling, a long primary label) Pause / Continue move to a second row instead of being cut off
         self.l_time = lab(br, "", "caption", "muted"); br.grid_columnconfigure(4, weight=1); self._dock_br, self._dock_wide = br, None
         br.bind("<Configure>", lambda e: self.dock_layout())
-        self.dock_layout()
+        self.l_next_hint = lab(d, "", "caption", "text", wrap=True); self.l_next_hint.a11y = "Why the next action is unavailable"
         sr = tk.Frame(d, bg=C["bg"]); sr.pack(fill="x", pady=(px(4), 0))
+        self._dock_status = sr
+        self.l_live_phase = lab(d, "", "strong", wrap=True); self.l_live_phase.a11y = "Current relay activity"
         self.ic_status = theme.icon_label(sr, "check", "success", size=px(16)); self.ic_status.pack(side="left", padx=(0, px(6)))
-        op = tk.Frame(sr, bg=C["bg"]); op.pack(side="right", padx=(px(12), 0))
-        lab(op, "\u25d0", "caption", "muted").pack(side="left")
-        self.s_opacity = Slider(op, theme.OPACITY_MIN, theme.OPACITY_MAX, self.opacity, self.opacity_changed, "Window opacity", width=64)
-        self.s_opacity.pack(side="left"); theme.tip(self.s_opacity, "Opacity of this window and the run bar (30-100%). Prompts that need you are always fully opaque.")
-        self.l_keys = lab(sr, "", "caption", "muted"); self.l_keys.pack(side="right")
+        self.l_keys = lab(sr, "", "caption", "muted")
         self.l_status = lab(sr, "Ready.", "strong", "success", wrap=True); self.l_status.pack(side="left", fill="x", expand=True); self.l_status.a11y = "Status"
+        self.dock_layout()
         ttk.Style(r).layout("Plain.TNotebook.Tab", [])           # pages without tabs: the header icons switch them
         self.tabs = ttk.Notebook(outer, style="Plain.TNotebook"); self.tabs.pack(fill="both", expand=True)
         self.tabs.bind("<<NotebookTabChanged>>", lambda e: self.page_changed())
@@ -312,31 +333,42 @@ class Window:
         for sc in (self.relay_scroll, self.settings_scroll): theme.follow_focus(sc)
         r.bind("<Control-Return>", lambda e: self.primary_action()); r.bind("<F1>", lambda e: self.about())
         for i in range(3): r.bind(f"<Control-Key-{i + 1}>", lambda e, i=i: self.show_page(i))
-        r.bind("<Escape>", lambda e: self.show_page(0) if self.tabs.index("current") else None)
+        r.bind("<Escape>", lambda e: self.return_from_page())
         r.bind("<Control-o>", lambda e: self.open_saved()); r.bind("<Control-n>", lambda e: self.new_profile()); r.bind("<Control-s>", lambda e: self.save_connection())
         if not (self.chosen("a") or self.chosen("b")):
             # nothing connected yet: say what to do (not "Ready"), and a new connection asks before each paste (in memory; saved only if you change it)
-            self.flash("Idle. Select App A and App B to begin.", "muted")
+            self.flash("Nothing connected yet.", "muted")
             if not self.ask: self.ask = True; self.t_ask.set(True); self.update_state()
         self.show_dirty(); self.update_keys_hint(); self.b_start.focus_set()
 
     def dock_layout(self, force=False):
         br = self._dock_br; bs = (self.b_start, self.b_stop, self.b_pause, self.b_confirm)
-        need = sum(b.winfo_reqwidth() for b in bs) + px(16 + 16 + 8 + 8)
-        w = br.winfo_width()
-        wide = w <= 1 or w >= need
-        if wide == self._dock_wide and not force: return
-        self._dock_wide = wide
+        busy = self.running() or bool(self.countdown_left)
+        need = sum(b.winfo_reqwidth() for b in bs[1:]) + px(40)
+        w = br.winfo_width(); wide = w <= 1 or w >= need
+        layout = (wide if busy else True, busy)
+        if self._dock_wide == layout and not force: return
+        self._dock_wide = layout
+        focus = self.root.focus_get()
         for b in bs + (self.l_time,): b.grid_forget()
-        self.b_start.grid(row=0, column=0, padx=(0, px(16)), sticky="w"); self.b_stop.grid(row=0, column=1, padx=(0, px(16)), sticky="w")
+        if not busy:
+            self._meters.pack_forget(); self.l_keys.pack_forget(); self.l_live_phase.pack_forget()
+            self.b_start.grid(row=0, column=0, sticky="w")
+            if focus in bs[1:]: self.b_start.focus_set()
+            return
+        self._meters.pack(fill="x", before=br)
+        self.l_live_phase.pack(fill="x", pady=(px(4), 0), before=self._dock_status)
+        self.b_stop.grid(row=0, column=0, padx=(0, px(16)), sticky="w")
+        if focus is self.b_start: self.b_stop.focus_set()
         if wide:
-            self.b_pause.grid(row=0, column=2, padx=(0, px(8)), sticky="w"); self.b_confirm.grid(row=0, column=3, padx=(0, px(8)), sticky="w")
+            self.b_pause.grid(row=0, column=1, padx=(0, px(8)), sticky="w")
+            self.b_confirm.grid(row=0, column=2, padx=(0, px(8)), sticky="w")
+            self.l_keys.pack(side="right", before=self.l_status)
         else:
-            self.b_pause.grid(row=1, column=0, padx=(0, px(16)), pady=(px(8), 0), sticky="w"); self.b_confirm.grid(row=1, column=1, pady=(px(8), 0), sticky="w")
+            self.b_pause.grid(row=1, column=0, padx=(0, px(8)), sticky="w")
+            self.b_confirm.grid(row=1, column=1, sticky="w")
+            self.l_keys.pack_forget()
         self.l_time.grid(row=0, column=4, sticky="e")
-        if hasattr(self, "l_keys"):    # the keys hint repeats the tooltips; in a narrow dock it gives way rather than being cut off
-            if wide: self.l_keys.pack(side="right", before=self.l_status)
-            else: self.l_keys.pack_forget()
 
     def more_menu(self):
         m = tk.Menu(self.root, tearoff=0)
@@ -354,42 +386,51 @@ class Window:
         self.b_saved = Button(pr, "", self.open_saved, icon="link", name="Saved connections", tipt="Saved connections (Ctrl+O)", pad=(6, 4))
         self.b_saved.pack(side="left", padx=(0, px(8)))
         self.l_conn = lab(pr, "-", "h2"); self.l_conn.pack(side="left", fill="x", expand=True); self.l_conn.a11y = "Connection name"
-        self.b_manage = Button(pr, "", self.manage_menu, icon="more", name="Manage connections", tipt="Duplicate, rename, delete, import, export", pad=(6, 4))
-        self.b_edit = Button(pr, "", self.edit_profile, icon="edit", name="Edit connection details (advanced)", tipt="Edit details (advanced: message boxes, finished detection, hand-off)", pad=(6, 4))
-        self.b_save_conn = Button(pr, "", self.save_connection, icon="save", name="Save this connection", tipt="Save this connection with a name (Ctrl+S)", pad=(6, 4))
-        self.b_new = Button(pr, "", self.new_profile, icon="plus", name="New connection", tipt="New connection (Ctrl+N)", pad=(6, 4))
-        for b in (self.b_manage, self.b_edit, self.b_save_conn, self.b_new): b.pack(side="right", padx=(px(4), 0))
+        adv = tk.Frame(v, bg=C["bg"])
+        self.options_panel = adv
+        tools = tk.Frame(adv, bg=C["bg"]); tools.pack(pady=(px(4), px(8)), **pad)
+        self.b_manage = Button(tools, "", self.manage_menu, icon="more", name="Manage connections", tipt="Duplicate, rename, delete, import, export", pad=(6, 4))
+        self.b_edit = Button(tools, "", self.edit_profile, icon="edit", name="Edit connection details (advanced)", tipt="Edit details (advanced: message boxes, finished detection, hand-off)", pad=(6, 4))
+        self.b_save_conn = Button(tools, "Save connection", self.save_connection, icon="save", name="Save this connection", tipt="Save this connection with a name (Ctrl+S)", pad=(6, 4))
+        self.b_new = Button(tools, "", self.new_profile, icon="plus", name="New connection", tipt="New connection (Ctrl+N)", pad=(6, 4))
+        self.b_save_conn.pack(side="left")
+        for b in (self.b_new, self.b_edit, self.b_manage): b.pack(side="left", padx=(px(4), 0))
         self.cb_profile = Combo(v, [], 0, "Connection", 30); self.cb_profile.ids = []        # kept for keyboard users / tests; not shown
         self.reload_profiles(self.profile["id"]); self.cb_profile.bind("<<ComboboxSelected>>", lambda e: self.profile_changed())
-        self.tag = lab(v, "", "caption", "caution", wrap=True); self.tag.pack(**pad)
-        sr = tk.Frame(v, bg=C["bg"]); sr.pack(pady=(px(4), px(6)), **pad)
+        sr = self._conn_status = tk.Frame(v, bg=C["bg"])
         self.ic_state = theme.icon_label(sr, "idle", "muted"); self.ic_state.pack(side="left", padx=(0, px(6)))
         self.l_state = lab(sr, "", "strong", wrap=True); self.l_state.pack(side="left", fill="x", expand=True); self.l_state.a11y = "Connection state"
-        self.l_desc = lab(v, "", "caption", "muted", wrap=True)
+        self.tag = lab(v, "", "caption", "caution", wrap=True)
+        self.l_desc = lab(adv, "", "caption", "muted", wrap=True)
         self.halt = HaltCard(v, self.halt_action)
         # the cable: App A, direction, App B
         self.panels = tk.Frame(v, bg=C["bg"]); self.panels.pack(pady=(0, px(8)), **pad)
         self.p_a, self.p_b = Panel(self.panels, "a", self), Panel(self.panels, "b", self)
         self.dirbox = tk.Frame(self.panels, bg=C["bg"])
-        self.flow_btns = {}
-        for f in ("a_to_b", "b_to_a", "two_way"):
-            b = Button(self.dirbox, "", lambda f=f: self.set_flow(f), icon=connection.FLOW_ICON[f], name=connection.FLOW_TEXT[f],
-                       tipt=connection.FLOW_TEXT[f], pad=(10, 6), isize=px(22))
-            self.flow_btns[f] = b
-        self.l_flow = lab(self.dirbox, "", "caption", "muted"); self.l_flow.configure(justify="center", anchor="center", wraplength=px(110))
+        self.cable_in = tk.Frame(self.dirbox, bg=C["line"])
+        self.cable_out = tk.Frame(self.dirbox, bg=C["line"])
+        self.b_direction = Button(self.dirbox, "Direction", self.direction_menu, icon="a_to_b", kind="secondary",
+                                  name="Change transfer direction", tipt="Choose which way text travels", pad=(10, 6), isize=px(22))
         self._pwide = None; self.panels.bind("<Configure>", self._panels_layout); self._panels_layout()
+        self.l_flow = lab(v, "", "body", wrap=True); self.l_flow.pack(pady=(0, px(12)), **pad)
+        self.l_transfer_policy = lab(v, "", "caption", "muted", wrap=True)
+        self.b_options = Button(v, "Connection options", self.toggle_options, kind="subtle", icon="expand",
+                                name="Show connection options", tipt="Show run settings, saved connection actions and details", pad=(8, 4))
+        self.b_options.pack(anchor="w", padx=px(4), pady=(px(4), 0))
+        self.options_open = False
         # preview (the Dry-run's result)
         # preview (the Dry-run's result): one status line; the details fold out on demand; anything unresolved always shows
         self.reh_card = tk.Frame(v, bg=C["bg"]); self.reh_open = False
         rr = tk.Frame(self.reh_card, bg=C["bg"]); rr.pack(fill="x")
         self.b_reh = Button(rr, "Preview details", self.toggle_reh, icon="expand", name="Preview details (collapsed)", pad=(8, 4), isize=px(16),
                             tipt="Show or hide what the preview found (Enter or Space)")
-        self.b_reh.pack(side="left")
-        self.l_reh = lab(rr, "", "strong"); self.l_reh.pack(side="left", padx=(px(10), 0), fill="x", expand=True); self.l_reh.a11y = "Preview result"
+        self.l_reh = lab(rr, "", "strong", wrap=True); self.l_reh.pack(side="top", fill="x"); self.l_reh.a11y = "Preview result"
+        self.b_reh.pack(side="top", anchor="w", pady=(px(4), 0))
         self.l_reh_block = lab(self.reh_card, "", "body", "caution", wrap=True); self.l_reh_block.a11y = "Unresolved"
         self.reh_body = Card(self.reh_card, None)
         self.reh_lines = lab(self.reh_body.body, "", "caption", wrap=True); self.reh_lines.pack(fill="x")
-        # run options
+        # Run settings retain their existing behavior but live inside a disclosure.
+        v = adv
         self.run_hdr = theme.section_header(v, "Run"); self.run_hdr.pack(pady=(px(4), px(8)), **pad)
         mr = tk.Frame(v, bg=C["bg"]); mr.pack(**pad)
         lab(mr, "Mode", "body", "muted").pack(side="left", padx=(0, px(8)))
@@ -428,24 +469,48 @@ class Window:
         else: self.details.pack(**self.details_pad); self.b_details.a11y = "Hide details"
 
     def _panels_layout(self, e=None):
-        wide = (e.width if e else 900) >= px(640)
+        wide = (e.width if e else 900) >= 535
         if wide == self._pwide: return
         self._pwide = wide
+        self.update_direction_icon()
         for p in (self.p_a, self.p_b, self.dirbox): p.grid_forget()
-        for b in self.flow_btns.values(): b.pack_forget()
-        self.l_flow.pack_forget()
+        for w in (self.cable_in, self.b_direction, self.cable_out): w.pack_forget()
         if wide:
+            self.cable_in.configure(width=px(12), height=px(2)); self.cable_out.configure(width=px(12), height=px(2))
+            for w in (self.cable_in, self.b_direction, self.cable_out): w.pack(side="left")
             self.panels.columnconfigure(0, weight=1, uniform="p"); self.panels.columnconfigure(1, weight=0, uniform=""); self.panels.columnconfigure(2, weight=1, uniform="p")
-            self.p_a.grid(row=0, column=0, sticky="nsew"); self.dirbox.grid(row=0, column=1, sticky="n", padx=px(8), pady=(px(24), 0))
+            self.p_a.grid(row=0, column=0, sticky="nsew"); self.dirbox.grid(row=0, column=1, sticky="n", padx=px(8), pady=(px(20), 0))
             self.p_b.grid(row=0, column=2, sticky="nsew")
-            for b in self.flow_btns.values(): b.pack(pady=(0, px(6)))
-            self.l_flow.pack(pady=(px(2), 0))
         else:
+            self.cable_in.configure(width=px(2), height=px(6)); self.cable_out.configure(width=px(2), height=px(6))
+            for w in (self.cable_in, self.b_direction, self.cable_out): w.pack(side="top")
             for c in (1, 2): self.panels.columnconfigure(c, weight=0, uniform="")
             self.panels.columnconfigure(0, weight=1, uniform="")
-            self.p_a.grid(row=0, column=0, sticky="ew"); self.dirbox.grid(row=1, column=0, sticky="w", pady=px(6)); self.p_b.grid(row=2, column=0, sticky="ew")
-            for b in self.flow_btns.values(): b.pack(side="left", padx=(0, px(6)))
-            self.l_flow.pack(side="left", padx=(px(8), 0))
+            self.p_a.grid(row=0, column=0, sticky="ew"); self.dirbox.grid(row=1, column=0, pady=px(6)); self.p_b.grid(row=2, column=0, sticky="ew")
+
+    def toggle_options(self):
+        self.options_open = not self.options_open
+        self.b_options.set_text("Connection options", icon="collapse" if self.options_open else "expand")
+        self.b_options.a11y = ("Hide" if self.options_open else "Show") + " connection options"
+        if self.options_open: self.options_panel.pack(fill="x", pady=(px(8), 0))
+        else: self.options_panel.pack_forget()
+        for p in (self.p_a, self.p_b): p.show_notes_box(self.options_open)
+
+    def update_direction_icon(self):
+        flow = self.flow()
+        icon = (connection.FLOW_ICON if self._pwide else
+                {"a_to_b": "down", "b_to_a": "up", "two_way": "up_down"})[flow]
+        if self.b_direction.icon != icon: self.b_direction.set_text("Direction", icon=icon)
+
+    def direction_menu(self):
+        if self.running() or self.countdown_left: return
+        b = self.b_direction; menu = tk.Menu(b, tearoff=0)
+        choice = tk.StringVar(master=menu, value=self.flow())
+        labels = ("Left to right", "Right to left", "Both ways") if self._pwide else ("Top to bottom", "Bottom to top", "Both ways")
+        for key, label in zip(("a_to_b", "b_to_a", "two_way"), labels):
+            menu.add_radiobutton(label=label, variable=choice, value=key, command=lambda k=key: self.set_flow(k))
+        try: menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height())
+        finally: menu.grab_release()
 
     def manage_menu(self):
         m = tk.Menu(self.root, tearoff=0)
@@ -539,8 +604,20 @@ class Window:
                                 lambda b: Toggle(b, "", bool(ui.get("reduce_motion", False)), self.motion_changed, "Reduce animations"), dirty=False)
         self.t_outline, _ = card(None, "Outline message boxes while setting up", "On: while you set up a connection, the message box CPR found in each app gets a gold outline (dashed while you choose between several) until you start a run. The outline is CPR's own see-through mark: it never clicks or focuses the app.",
                                  lambda b: Toggle(b, "", bool(ui.get("box_outline", True)), self.outline_changed, "Outline message boxes while setting up"), dirty=False)
-        self.t_ontop, _ = card(None, "Keep the run bar on top", "Off: while CPR works, its window and the run bar stay behind your other apps and come forward only when CPR needs you. The opacity slider is at the bottom right of the window.",
+        self.t_ontop, _ = card(None, "Keep the run bar on top", "Off: while CPR works, its window and the run bar stay behind your other apps and come forward only when CPR needs you. Window opacity is available below.",
                                lambda b: Toggle(b, "", bool(ui.get("run_bar_on_top", False)), self.ontop_changed, "Keep the run bar on top"), dirty=False)
+        def opacity_controls(b):
+            f = tk.Frame(b, bg=C["bg"])
+            self.s_opacity = Slider(f, theme.OPACITY_MIN, theme.OPACITY_MAX, self.opacity, self.opacity_changed, "Window opacity", width=64)
+            self.s_opacity.pack(side="top", anchor="e")
+            theme.tip(self.s_opacity, "Window and run bar opacity (30-100%). Prompts that need you stay fully opaque.")
+            self.b_reset_opacity = Button(f, "Reset to 100%", lambda: self.s_opacity.set(100, notify=True),
+                                          name="Reset window opacity to 100%")
+            self.b_reset_opacity.pack(side="top", anchor="e", pady=(px(4), 0))
+            return f
+
+        card(None, "Window opacity", "Text may be harder to read below 70%. Prompts that need your input remain fully opaque.",
+             opacity_controls, dirty=False)
         cur = {1.0: 0, 1.15: 1, 1.3: 2, 1.5: 3}.get(round(float(c_.get("ui", {}).get("text_scale", 1.0)), 2), 0)
         self.cb_scale, _ = card("scale", "Text size", "Takes effect the next time CPR starts.", lambda b: Combo(b, ["100%", "115%", "130%", "150%"], cur, "Text size", 8))
         section("Advanced", "advanced")
@@ -721,6 +798,13 @@ class Window:
         if self.running() and i == 1: pass
         self.tabs.select(i)
 
+    def return_from_page(self):
+        i = self.tabs.index("current")
+        if not i: return None
+        self.show_page(0)
+        self.root.after_idle((self.b_settings if i == 1 else self.b_log).focus_set)
+        return "break"
+
     def page_changed(self):
         i = self.tabs.index("current")
         if i: self.b_home.pack(side="right", padx=(px(4), 0), before=self.badge)
@@ -776,9 +860,16 @@ class Window:
             st = "stopped" if (r and (r.halt or {}).get("code") == "user_stop") else "failed"
         icon, colour, words = connection.STATES[st]
         if st == "preview_failed" and self.previewed: words += ": " + "; ".join(self.previewed[2])
-        if st == "running" and self.mode == "dry-run": words = "Dry-run running \u2014 nothing will be sent"
+        if st == "running" and self.mode == "dry-run": words = "Preview running \u2014 nothing will be sent"
         elif st == "running": words = "Live running" + (" \u2014 asking before each paste and each Enter" if self.ask else "")
         theme.set_icon(self.ic_state, icon, colour); self.l_state.configure(text=words); set_colour(self.l_state, colour); self.conn_state = st
+        if st == "none": self._conn_status.pack_forget()
+        if st == "none" and self.l_status.cget("text") == "Nothing connected yet.":
+            self._dock_status.pack_forget()
+        elif not self._dock_status.winfo_manager():
+            self._dock_status.pack(fill="x", pady=(px(4), 0))
+        if st != "none" and not self._conn_status.winfo_manager():
+            self._conn_status.pack(fill="x", padx=(px(4), px(12)), pady=(px(4), px(6)), before=self.panels)
         for role, p in (("a", self.p_a), ("b", self.p_b)):
             if not run:
                 s_ = sa if role == "a" else sb
@@ -787,12 +878,39 @@ class Window:
         k, words, icon, en = connection.primary(st if not run else "running", sa, sb, self.mode, self.ask, run or bool(self.countdown_left))
         self.primary_key = k
         if run or self.countdown_left:
-            self.b_start.set_text("Running\u2026" if run else "Starting\u2026", icon="play")
-        else:
+            words, icon = ("Running\u2026" if run else "Starting\u2026"), "play"
+        if self.b_start.text().strip() != words or self.b_start.icon != icon:
             self.b_start.set_text(words, icon=icon)
         self.b_start.enabled_by_state = en
-        for f, b in self.flow_btns.items(): b.set_kind("selected" if f == self.flow() else "secondary")
-        self.l_flow.configure(text=connection.FLOW_TEXT[self.flow()])
+        hint = connection.action_hint(k, sa, sb)
+        if hint:
+            self.l_next_hint.configure(text=hint)
+            if not self.l_next_hint.winfo_manager():
+                self.l_next_hint.pack(fill="x", pady=(px(4), 0), before=self._dock_status)
+        else:
+            self.l_next_hint.pack_forget()
+        flow = self.flow()
+        a = self.p_a.head.cget("text") if sa != "none" else "the first window"
+        b = self.p_b.head.cget("text") if sb != "none" else "the second window"
+        if flow == "two_way": sentence = f"Text travels both ways between {a} and {b}."
+        else:
+            source, target = (b, a) if flow == "b_to_a" else (a, b)
+            sentence = f"Text goes from {source} to {target}."
+        self.update_direction_icon()
+        self.l_flow.configure(text=sentence)
+        if sa != "none" and sb != "none":
+            self.l_transfer_policy.configure(text=(
+                "Live: CPR asks before each paste and each Enter." if self.ask else
+                "Live: CPR pastes and presses Enter without asking each time."))
+            if not self.l_transfer_policy.winfo_manager():
+                self.l_transfer_policy.pack(fill="x", padx=(px(4), px(12)), pady=(0, px(8)), before=self.b_options)
+        else: self.l_transfer_policy.pack_forget()
+        self.p_a.port.configure(text="End 1" if flow == "two_way" else "To" if flow == "b_to_a" else "From")
+        self.p_b.port.configure(text="End 2" if flow == "two_way" else "From" if flow == "b_to_a" else "To")
+        tag_text = self.tag.cget("text")
+        if tag_text and tag_text.startswith("\u26a0"):
+            if not self.tag.winfo_manager(): self.tag.pack(fill="x", padx=(px(4), px(12)), before=self.panels)
+        else: self.tag.pack_forget()
         self.refresh_buttons()
 
     def conn_key(self):
@@ -809,8 +927,7 @@ class Window:
         if k == "preview":
             self.set_mode("dry-run"); self.preview_once = True; return self.request_start()
         if k == "go_live":
-            self.set_mode("live")
-        self.request_start()
+            self.set_mode("live"); return self.request_start()
 
     def pick_any(self, role):
         if picker.available(): self.pick_mouse(role)
@@ -837,7 +954,7 @@ class Window:
                 if err:
                     self.disc[role] = dict(error=err); self.update_state(); return
                 if len(self.hits[role]) == 1:
-                    h = self.hits[role][0]; panel.title.configure(text=h["title"][:89], font=F["mono"])
+                    h = self.hits[role][0]; panel.set_title(h["title"])
                     self.discover(role, h, same_app=True)
                 else:
                     self.disc[role] = None
@@ -1011,7 +1128,7 @@ class Window:
         except Exception as e:
             self.flash(f"Couldn't save the window choice: {e}", "critical"); return
         self.hits[role] = [dict(hit)]
-        panel = self.p_a if role == "a" else self.p_b; panel.title.configure(text=(hit.get("title") or "")[:89], font=F["mono"])
+        panel = self.p_a if role == "a" else self.p_b; panel.set_title(hit.get("title") or "")
         self.conn_changed("window changed"); self.discover(role, hit, same_app=same_app)
         if self.chosen("a") and self.chosen("b"): self.revalidate(roles=(other,)) if not self.hits.get(other) else None
         self.show_match(role)
@@ -1057,15 +1174,21 @@ class Window:
     def apply_profile(self, revalidate=True):
         p = self.profile; flow = self.flow(); two = flow == "two_way"; a, b = p["a"], p["b"]
         own = p["id"] != profiles.DEFAULT_ID
-        self.p_a.set_names((a["name"] if own and self.chosen("a") else "App A"), (a.get("subtitle") or "") if self.chosen("a") else "Not selected yet")
-        self.p_b.set_names((b["name"] if own and self.chosen("b") else "App B"), (b.get("subtitle") or "") if self.chosen("b") else "Not selected yet")
+        self.p_a.set_names((a["name"] if own and self.chosen("a") else "First window"), (a.get("subtitle") or "") if self.chosen("a") else "")
+        self.p_b.set_names((b["name"] if own and self.chosen("b") else "Second window"), (b.get("subtitle") or "") if self.chosen("b") else "")
         for r, pn in (("a", self.p_a), ("b", self.p_b)):
             if not self.chosen(r):
-                pn.title.configure(text="Click the window icon, then click the app's window.", font=F["caption"]); pn.show_notes([]); pn.show_choice("", [], None)
-        arrow = {"a_to_b": "\u2192", "b_to_a": "\u2190", "two_way": "\u21c4"}[flow]
-        self.l_sub.configure(text=f"{self.p_a.head.cget('text')} {arrow} {self.p_b.head.cget('text')}")
+                pn.set_title(""); pn.show_notes([]); pn.show_choice("", [], None)
+            label = "Change" if self.chosen(r) else "Choose"
+            if pn.b_mouse.text().strip() != label: pn.b_mouse.set_text(label, icon="pick")
+            pn.b_mouse.a11y = f"{label} the {'first' if r == 'a' else 'second'} window"
+        self.l_sub.configure(text="Connect two windows")
         self.l_conn.configure(text=p["name"] if own else "New connection")
-        self.l_desc.configure(text=p.get("description") or "")
+        desc = p.get("description") or ""
+        self.l_desc.configure(text=desc)
+        if desc:
+            if not self.l_desc.winfo_manager(): self.l_desc.pack(fill="x", padx=(px(4), px(12)), before=self.run_hdr)
+        else: self.l_desc.pack_forget()
         errs = profiles.validate(p) if own else []; tested = profiles.is_tested(p)
         errs = [e for e in errs if "no window chosen yet" not in e]
         self.tag.configure(text=("\u26a0 Needs attention: " + "; ".join(errs)) if errs else (profiles.tested_text(p) if own and self.chosen("a") and self.chosen("b") else ""))
@@ -1196,12 +1319,13 @@ class Window:
         if self.b_confirm.icon != ("play" if cont else "check"): self.b_confirm.set_text("&Continue" if cont else "&Confirm paste", icon="play" if cont else "check")
         self.b_confirm.set_kind("primary" if can_go else "secondary")
         for w in (self.b_new, self.b_edit, self.b_manage, self.b_testkey, self.p_a, self.p_b, self.seg_mode, self.seg_start, self.t_ask, self.t_wait,
-                  self.b_saved, self.b_save_conn, *self.flow_btns.values()):
+                  self.b_saved, self.b_save_conn, self.b_direction):
             w.set_enabled(not busy)
         for w in (self.s_rounds, self.cb_profile):
             w.state(["disabled"] if busy else ["!disabled"])
         if not busy: self.cb_profile.state(["readonly"])
         self.b_open_last.set_enabled(bool(r and r.last_saved))
+        self.dock_layout()
 
     # ---- settings
     def mark_dirty(self, *_):
@@ -1445,15 +1569,14 @@ class Window:
         out.append(("\u2713 Nothing unresolved. Next: Start Live \u2014 the Target check shows exactly where text goes before anything is sent." if ok
                     else "\u26a0 Unresolved: " + "; ".join(probs)))
         self.reh_lines.configure(text="\n\n".join(out)); self._reh_shown = True
-        n = len(probs)
-        self.l_reh.configure(text="\u2713 Preview done, nothing sent" if ok else f"\u26a0 Preview done, nothing sent \u00b7 {n} item{'s' if n != 1 else ''} to resolve")
+        self.l_reh.configure(text=("\u2713 " if ok else "\u26a0 ") + connection.preview_headline(ok, len(probs)))
         set_colour(self.l_reh, "text" if ok else "caution")
         if ok: self.l_reh_block.pack_forget()
         else:                                   # a blocker is never hidden behind the fold
             self.l_reh_block.configure(text="Unresolved: " + "; ".join(probs)); self.l_reh_block.pack(fill="x", pady=(px(4), 0), before=self.reh_body if self.reh_open else None)
         self.set_reh_open(self.reh_open)
         self.previewed = (self.conn_key(), ok, probs)
-        if not self.reh_card.winfo_manager(): self.reh_card.pack(fill="x", padx=(px(4), px(12)), pady=(0, px(8)), before=self.run_hdr)
+        if not self.reh_card.winfo_manager(): self.reh_card.pack(fill="x", padx=(px(4), px(12)), pady=(0, px(8)), before=self.b_options)
         self.update_state()
 
     def halt_action(self, k):
@@ -1542,6 +1665,7 @@ class Window:
             txt = "Waiting \u2014 you're using the keyboard or mouse; CPR types when you stop"
         if self.stopping and run: txt = "Stopping\u2026"
         self.l_phase.configure(text=txt)
+        self.l_live_phase.configure(text=txt if run else "")
         step = ({"wait_a": 0, "a_start": 0, "to_b": 1, "b_start": 2, "wait_b": 2, "to_a": 3} if two else {"wait_a": 0, "a_change": 0, "to_b": 1}).get(ph, -1)
         if step != self.steps.active: self.steps.set_active(step)
         frac = ({"wait_a": 0.0, "to_b": 0.25, "b_start": 0.4, "wait_b": 0.5, "to_a": 0.75, "a_start": 0.9, "finished": 1.0} if two

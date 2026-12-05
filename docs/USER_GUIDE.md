@@ -53,23 +53,21 @@ Only one CPR runs at a time; starting it again brings the open window to the fro
 ## First run: connect two windows
 Pick two windows. Preview the connection. Start the relay. You don't need a profile first.
 
-1. **Select App A** (the pick icon on the A card, or the list icon for the keyboard). CPR reads that window right away, **read-only**: it never types, clicks or sends while it looks.
-2. **Select App B** the same way. Each card then says what CPR found: the message box, how it reads text, how it tells the app has finished, and a state such as *Found what CPR needs (read-only)*, *Needs your choice* or *Not open*. If something is unclear CPR asks only that one question (for example *Which box should CPR type into?*); it never claims a window is ready when it isn't. While you set up, CPR draws a gold outline round the message box it found in each app (dashed round each candidate while it asks which one). The outline is CPR's own see-through, click-through frame: it never takes focus, follows the window when you move it, stays behind any app in front, and goes away when the relay starts, when you change or close the window, or when you switch connections. Turn it off in **Settings › Display › Outline message boxes while setting up**.
-3. **Direction:** A → B (the default for a new connection), B → A, or two-way, with the three arrow buttons between the cards.
-4. **Preview** (the primary button) runs a short Dry-run: what CPR would take, where it would paste it, and which checks pass. Nothing is sent.
-5. **Start Live (ask before each paste)** opens the Target check. A new or changed connection always asks before each paste and before each Enter; you answer on the run bar.
-6. After a good run, **Save** (or Ctrl+S) suggests a name such as *Chat to Target*. Saving never stores a permanent Live permission.
+1. **Choose first window**, then **Choose second window**. CPR looks at each window read-only; nothing is typed, clicked or sent during discovery. Each end has one main window button. Its **More** menu offers **Pick with mouse**, **Choose from list**, and **Recheck window**.
+2. The cable starts one-way, from the first window to the second. The **Direction** button can reverse it or make it two-way. The sentence below the cable spells out where the text goes.
+3. **Preview (Dry-run)** shows what CPR would take and where it would go. Nothing is sent. Any unresolved choice stays visible.
+4. **Start Live** opens the Target check. New or changed connections ask before each paste and each Enter. You answer on the run bar.
+5. **Connection options > Save connection** (or Ctrl+S) saves the setup, never permanent permission to run Live.
 
-The old five-step setup guide is still under **More (⋯) › Setup guide**.
+Gold outlines show the message boxes found while setting up. Dashed outlines show candidates. They never take focus and go away when a run starts. Turn them off in **Settings > Display**. The older setup guide is still under **More > Setup guide**.
 
 ## The home screen
-- **Header:** the CPR logo, the mode badge (*Dry-run*, *Live* or *Live · Ask*), and icon buttons for **Log**, **Settings**, **Help** (F1) and **More** (folders, `config.json`, setup guide, About). On the Settings and Log pages a **Back** (home) icon returns to the connection; Esc does the same.
-- **Connection bar:** the saved-connections icon (Ctrl+O), the connection name, *Tested* if a full asked Live round passed with these settings, and icons for **New** (Ctrl+N), **Save** (Ctrl+S), **Edit** (the advanced profile editor) and **Manage**.
-- **App A and App B cards:** the app name, the window title, its state in words and an icon, and the pick, list and recheck icons.
-- **The cable:** the direction buttons between the cards, with the direction also in words.
-- **Preview details:** one status line (*Preview done, nothing sent*, or how many items are left to resolve) with a folded **Preview details** button (chevron; click it or press Enter / Space) that opens the full result: from → to, the text or its size, the checks. Anything unresolved is always shown under the status line, folded or not.
-- **Run:** mode (*Dry-run (preview)* or *Live*), max rounds, *Start with* (two-way only), **Ask me before each paste and each Enter** and **Wait for me**. **Details** shows the loop steps, the checks and the last text sent.
-- **Control dock (always visible):** one primary button that names the next step (*Select App A*, *Select App B*, *Preview*, *Start Live (ask before each paste)…*, …), **Stop**, **Pause** / **Continue** (*Confirm paste* at an Ask prompt), the round meter (completed rounds only), the status line and the opacity slider.
+- **Two cable ends:** **From** and **To** for one-way transfer, or **End 1** and **End 2** for two-way. Each shows the app name, window title and current state when known. Choose or change a window at either end.
+- **Direction:** one arrow button, with the direction also spelled out in words. On a narrow window the cable stacks vertically.
+- **Next action:** a single primary button guides selection, Preview and Start Live. The dock explains why setup is waiting or blocked. Active runs show the actual current phase, round and labelled Stop, Pause and Continue controls instead of idle meters.
+- **Preview details:** the outcome and **Dry-run: nothing sent** come first. Expand for checks and a description of the text; unresolved items are always shown.
+- **Connection options:** opens the existing mode, rounds, first sender, Ask, Wait for me, technical window details and profile actions. **Saved connections** is still one click from the header or Ctrl+O.
+- **App settings:** the gear opens global settings, including the opacity slider and reset. **Esc** returns to Home and restores keyboard focus to the control that opened the page.
 
 Changing a window or the direction drops the preview and turns *Ask* back on. Discovery results for a window you have since replaced are thrown away.
 
@@ -93,7 +91,7 @@ Every icon is drawn by CPR (no icon font, no emoji). Hover or Tab to an icon to 
 ![The home screen: App A and App B, the direction, and the next step](screenshots/home.png)
 
 ### Opacity and staying out of the way
-- **Opacity:** the slider at the bottom right of the window (◐ 30–100 %) makes the CPR window and the run bar see-through, so you can watch the windows behind them. It applies right away and is remembered. With the keyboard: Tab to it, then ← / → (5 % a step), Page Up / Page Down (10 %), Home / End (30 % / 100 %). Anything that needs you is always fully opaque: the paste and Enter prompts, *Waiting for you*, the report after a stop with a problem, and all dialogs.
+- **Opacity:** the slider under **Settings > Display** (◐ 30–100 %) makes the CPR window and the run bar see-through, so you can watch the windows behind them. It applies right away and is remembered. Below 70%, text may be harder to read. Use **Settings > Display > Reset to 100%** to restore a fully opaque window and run bar. With the keyboard: Tab to it, then ← / → (5 % a step), Page Up / Page Down (10 %), Home / End (30 % / 100 %). Anything that needs you is always fully opaque: the paste and Enter prompts, *Waiting for you*, the report after a stop with a problem, and all dialogs.
 - **Behind your apps while CPR works:** when you start a run (Dry-run or Live), the CPR window moves behind all your other windows, without taking the focus, so it never covers the Source or Target window. The run bar stays behind your apps too. When the run ends the CPR window comes back in front. To reach CPR during a run, click its taskbar button, or use the keys (F9 stop, F8 pause, F7 continue).
 - **Forward when CPR needs you:** an Ask prompt or *Waiting for you* puts the run bar on top of everything, fully opaque, and flashes the taskbar button (still without taking the focus); after you answer it goes back behind. A stop with a problem brings the CPR window forward with the report.
 - Prefer the run bar always visible? Turn on **Settings › Display › Keep the run bar on top**.

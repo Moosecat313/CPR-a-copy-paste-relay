@@ -242,7 +242,12 @@ def lab(parent, text="", role="body", colour="text", wrap=False, bg=None, **kw):
     l = tk.Label(parent, text=text, font=F[role], fg=C.get(colour, colour), bg=bg or C["bg"], anchor="w", justify="left", bd=0, **kw)
     l.colour = colour
     if wrap:
-        l.bind("<Configure>", lambda e: l.configure(wraplength=max(40, e.width - 2)))
+        def resize(e):
+            # Hidden notebook pages can be laid out at width 1 before mapping.
+            # Do not feed their provisional geometry back into the layout.
+            if e.width > 40 and l.winfo_ismapped() and int(l.cget("wraplength")) != e.width - 2:
+                l.configure(wraplength=e.width - 2)
+        l.bind("<Configure>", resize)
     return l
 
 
@@ -554,8 +559,19 @@ class ScrollFrame(tk.Frame):
         self.win = self.cv.create_window(0, 0, window=self.inner, anchor="nw")
         self.cv.configure(yscrollcommand=self.sb.set)
         self.cv.pack(side="left", fill="both", expand=True); self.sb.pack(side="right", fill="y")
-        self.inner.bind("<Configure>", lambda e: self.cv.configure(scrollregion=self.cv.bbox("all")))
-        self.cv.bind("<Configure>", lambda e: self.cv.itemconfigure(self.win, width=e.width))
+        def fit(e=None):
+            width = self.cv.winfo_width()
+            if width > 1 and self.cv.winfo_ismapped() and int(float(self.cv.itemcget(self.win, "width"))) != width:
+                self.cv.itemconfigure(self.win, width=width)
+
+        def region(e=None):
+            box = self.cv.bbox("all")
+            if self.cv.winfo_ismapped() and box and self.cv.cget("scrollregion") != " ".join(map(str, box)):
+                self.cv.configure(scrollregion=box)
+
+        self.inner.bind("<Configure>", region)
+        self.cv.bind("<Configure>", fit)
+        self.cv.bind("<Map>", lambda e: (fit(), region()))
         for w in (self.cv, self.inner):
             w.bind("<Enter>", lambda e: self.bind_all("<MouseWheel>", self._wheel)); w.bind("<Leave>", lambda e: self.unbind_all("<MouseWheel>"))
         self.inner.bind("<FocusIn>", lambda e: None)
