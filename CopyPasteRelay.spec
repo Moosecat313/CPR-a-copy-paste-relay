@@ -48,7 +48,10 @@ a = Analysis(
               "pywinauto", "win32com", "win32api", "win32con", "win32gui", "win32ui", "win32clipboard", "win32process",
               "win32timezone", "pywintypes", "pythoncom", "pythonwin", "win32", "win32comext", "six",
               # 0.8.1: OCR needs only Media.Ocr, Graphics.Imaging, Storage.Streams and Foundation(.Collections)
-              "winrt.windows.globalization"],
+              "winrt.windows.globalization",
+              # 0.8.1: modules nothing in CPR loads (mail, tracing, COM servers and shell links)
+              "smtplib", "tracemalloc", "py_compile", "getopt", "quopri", "comtypes.server", "comtypes.shelllink",
+              "comtypes.persist", "comtypes.viewobject"],
     noarchive=False,
 )
 # 0.8.1: Tcl/Tk data the UI never uses: time-zone tables and clock messages (CPR never calls Tcl's clock), Tk demo images,
@@ -69,7 +72,20 @@ def _keep_data(dest):
     return True
 
 
-a.datas = [e for e in a.datas if _keep_data(e[0])]
+def _keep_extra(dest):
+    """Type stubs, package metadata and comtypes' own test files are never read at run time."""
+    d = dest.replace("\\", "/")
+    return not (d.endswith(".pyi") or ".dist-info/" in d or d.startswith("comtypes/test/"))
+
+
+def _keep_bin(dest):
+    """Windows 10/11 (CPR's stated requirement) ship the Universal C Runtime, so its redistributable copies are left out."""
+    d = dest.replace("\\", "/").lower()
+    return not (d == "ucrtbase.dll" or (d.startswith("api-ms-win-") and d.endswith(".dll")))
+
+
+a.datas = [e for e in a.datas if _keep_data(e[0]) and _keep_extra(e[0])]
+a.binaries = [e for e in a.binaries if _keep_bin(e[0])]
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, a.binaries, a.datas, [],
