@@ -45,6 +45,25 @@ a = Analysis(
               "calendar"],
     noarchive=False,
 )
+# 0.8.1: Tcl/Tk data the UI never uses: time-zone tables and clock messages (CPR never calls Tcl's clock), Tk demo images,
+# Tcl's test/http/platform packages, and the multi-byte encodings that are never a Windows system code page (the cp*
+# tables, cp932/936/949/950 included, and all single-byte ones stay). msgcat, ttk, Tk's scripts and messages stay.
+TCL_DROP_DIRS = ("_tcl_data/tzdata/", "_tcl_data/msgs/", "_tcl_data/http1.0/", "_tcl_data/opt0.4/", "_tk_data/images/",
+                 "tcl8/8.4/", "tcl8/8.6/http")
+TCL_DROP_ENC = {"big5", "cns11643", "euc-cn", "euc-jp", "euc-kr", "gb12345", "gb1988", "gb2312", "gb2312-raw", "iso2022",
+                "iso2022-jp", "iso2022-kr", "jis0201", "jis0208", "jis0212", "ksc5601", "macJapan", "shiftjis"}
+
+
+def _keep_data(dest):
+    d = dest.replace("\\", "/")
+    if d.startswith(TCL_DROP_DIRS) or d.startswith("tcl8/8.5/tcltest"):
+        return False
+    if d.startswith("_tcl_data/encoding/") and d.rsplit("/", 1)[-1][:-4] in TCL_DROP_ENC:
+        return False
+    return True
+
+
+a.datas = [e for e in a.datas if _keep_data(e[0])]
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, a.binaries, a.datas, [],
