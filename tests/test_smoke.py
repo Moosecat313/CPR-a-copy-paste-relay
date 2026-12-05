@@ -522,6 +522,51 @@ if root is not None:
         inside = lambda b: b.winfo_ismapped() and b.winfo_rootx() + b.winfo_width() <= root.winfo_rootx() + root.winfo_width() + 1 and b.winfo_rooty() + b.winfo_height() <= root.winfo_rooty() + root.winfo_height() + 1
         hdr = (w.b_more, w.b_help, w.b_settings, w.b_log, w.badge)
         check("at 640 x 480 nothing in the dock or the header is cut off: Start, Stop, Pause, Continue, the badge and the header icons are inside the window", all(inside(b) for b in (w.b_start, w.b_stop, w.b_pause, w.b_confirm) + hdr))
+        # 0.8.1 review: bigger window-select buttons, folding preview details, gold outlines (fake windows and dry data only)
+        picks = [b for p in (w.p_a, w.p_b) for b in (p.b_mouse, p.b_list)]
+        [print("PICK", b.a11y, b.winfo_width(), b.winfo_height()) for b in picks]
+        check("window-select buttons are big (at least 40 px) and not cut off at 640 x 480", all(b.winfo_width() >= theme.px(40) and b.winfo_height() >= theme.px(40) and inside(b) for b in picks))
+        w.show_rehearsal({}); root.update()
+        check("preview details start folded: a short status line shows, the details don't", w.reh_open is False and w.l_reh.winfo_ismapped() and not w.reh_body.winfo_ismapped() and "nothing sent" in w.l_reh.cget("text"))
+        check("unresolved items stay visible with the details folded", w.l_reh_block.winfo_ismapped() and w.l_reh_block.cget("text").startswith("Unresolved:") and "to resolve" in w.l_reh.cget("text"))
+        w.b_reh.focus_force(); root.update(); w.b_reh.event_generate("<Return>"); root.update()
+        k_open = w.reh_open and w.reh_body.winfo_ismapped()
+        w.b_reh.event_generate("<space>"); root.update()
+        check("the keyboard folds the details out and back in (Enter, Space)", k_open and not w.reh_open and not w.reh_body.winfo_ismapped())
+        w.toggle_reh(); root.update()
+        check("unfolded: the details show and the button says expanded", w.reh_body.winfo_ismapped() and "expanded" in w.b_reh.a11y and w.b_reh.icon == "collapse")
+        w.toggle_reh(); w.reh_card.pack_forget(); w.previewed = None; root.update()
+        import boxmark, ctypes, ctypes.wintypes, time  # noqa: E402
+        u32 = ctypes.windll.user32; u32.GetWindowLongW.restype = ctypes.c_long
+        fake = tk_.Toplevel(root); fake.title("CPR test target (fake)"); fake.geometry("420x300+150+150"); root.update()
+        fhw = u32.GetParent(fake.winfo_id()) or fake.winfo_id()
+        wr = ctypes.wintypes.RECT(); u32.GetWindowRect(fhw, ctypes.byref(wr)); win = (wr.left, wr.top, wr.right, wr.bottom)
+        box = (win[0] + 20, win[3] - 80, win[2] - 20, win[3] - 20)
+        fg0 = u32.GetForegroundWindow(); gone = []
+        mk = boxmark.Marks(root, theme.px(3), "#FFD60A", interval_ms=50, on_gone=gone.append)
+        mk.set({("b", 0): (fhw, box, win, False), ("b", 1): (fhw, (box[0], box[1] - 60, box[2], box[1] - 10), win, True)}); root.update()
+        st = mk.state()
+        check("an outline appears round each found box (solid = the one used, dashed = a candidate)", len(st) == 2 and all(x[5] for x in st) and [x[4] for x in st] == [False, True])
+        ex = [u32.GetWindowLongW(x[1], -20) & 0xFFFFFFFF for x in st]
+        check("outlines are click-through, never activated, not in the taskbar and not topmost", all(e & 0x80000A0 == 0x80000A0 and e & 0x80000 and not e & 0x8 for e in ex))
+        check("showing the outlines does not change which window has focus", u32.GetForegroundWindow() == fg0)
+        p0 = st[0][2]; u32.SetWindowPos(fhw, None, win[0] + 37, win[1] + 23, 0, 0, 0x0001 | 0x0004 | 0x0010)
+        t_end = time.time() + 2
+        while time.time() < t_end and mk.state()[0][2] == p0: root.update(); time.sleep(0.02)
+        check("the outline follows when the app window moves", mk.state()[0][2] == (p0[0] + 37, p0[1] + 23))
+        check("following the window does not change focus either", u32.GetForegroundWindow() == fg0)
+        mk.clear(); check("clear() removes every outline (Start, cancel, a window change, switching connections, exit)", mk.state() == [] and not any(u32.IsWindow(x[1]) for x in st))
+        mk.set({("a", 0): (fhw, box, win, False)}); root.update(); h1 = mk.state()[0][1]
+        fake.destroy(); t_end = time.time() + 2
+        while time.time() < t_end and mk.state(): root.update(); time.sleep(0.02)
+        check("an outline goes away by itself when its window closes", mk.state() == [] and gone == [["a"]] and not u32.IsWindow(h1))
+        check("box_marks: one box is solid; several candidates are dashed until one is chosen; none without a box",
+              connection.box_marks({"hwnd": 1, "win_rect": (0, 0, 9, 9), "box": (1, 1, 5, 5), "cands": []}) == [((1, 1, 5, 5), False)]
+              and all(dsh for _, dsh in connection.box_marks({"hwnd": 1, "win_rect": (0, 0, 9, 9), "box": None, "choice": {"kind": "composer"}, "cands": [("x", (1, 1, 5, 5)), ("y", (1, 6, 5, 8))]}))
+              and connection.box_marks(None) == [] and connection.box_marks({"hwnd": 1}) == [])
+        w.marks_armed = True; w.box_outline = False; w.update_marks(); off_ok = w.marks.state() == []
+        w.box_outline = True; w.marks_armed = False; w.update_marks()
+        check("the outline setting turns them off; nothing shows before discovery", off_ok and w.marks.state() == [])
         tc = dialogs.TargetCheck(root, args.config, home, w.profile, "live", 3, (True, ""), w.build_run_cfg(), ask=False); root.update()
         check("Target check names the Live start and starts disabled until the windows are checked", tc.ok.text() == "Start Live" and tc.ok.enabled is False)
         tc.reject()
