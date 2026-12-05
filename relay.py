@@ -648,7 +648,40 @@ def attach_console():
         sys.stderr = sys.stdout
 
 
+def selfcheck(out_path):
+    """Packaging self-check (dev aid, env CPR_SELFCHECK=<result file>): imports every lazily loaded part and runs the
+    read-only pieces a trimmed build could lose (UI Automation, clipboard read, Tk, OCR, hashing, log rotation).
+    Never clicks, types, pastes or writes the clipboard. CPR_SELFCHECK_OCR=<window title> also OCRs that window."""
+    res = {}
+    def step(name, fn):
+        try: res[name] = ["ok", str(fn())[:200]]
+        except Exception as e: res[name] = ["FAIL", repr(e)[:300]]
+    step("hash", lambda: hashlib.sha1(b"x").hexdigest()[:8] + hashlib.sha256(b"x").hexdigest()[:8])
+    step("uia", lambda: len(uia.snapshot(ctypes.windll.user32.GetShellWindow(), 0)) >= 0)
+    step("clipboard_read", lambda: type(uia.clip_get()).__name__)
+    step("clipboard_snapshot", lambda: sorted((uia.clip_snapshot() or {}).keys()))
+    def tk():
+        import tkinter, tkinter.font, tkinter.ttk, tkinter.filedialog  # noqa: F401
+        r = tkinter.Tk(); r.withdraw(); v = (r.tk.call("info", "patchlevel"), r.tk.call("encoding", "system"), len(tkinter.font.families(r)) > 0)
+        r.destroy(); return v
+    step("tk", tk)
+    step("webbrowser", lambda: __import__("webbrowser").__name__)
+    step("log_rotation", lambda: logging.handlers.RotatingFileHandler.__name__)
+    def ocr():
+        title = os.environ.get("CPR_SELFCHECK_OCR", "")
+        hit = detect.find_window(dict(title_regex=[f"^{re.escape(title)}$"])) if title else None
+        if not hit:
+            from winrt.windows.media.ocr import OcrEngine
+            return "engine " + str(OcrEngine.try_create_from_user_profile_languages() is not None)
+        return [t for t, *_ in detect.ocr_lines(detect.capture(hit[0]))][:6]
+    step("ocr", ocr)
+    json.dump(dict(version=__version__, frozen=bool(getattr(sys, "frozen", False)), results=res), open(out_path, "w", encoding="utf-8"), indent=1)
+    return 0 if all(v[0] == "ok" for v in res.values()) else 1
+
+
 def main():
+    if os.environ.get("CPR_SELFCHECK"):
+        sys.exit(selfcheck(os.environ["CPR_SELFCHECK"]))
     ap = argparse.ArgumentParser(description=__doc__)
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--dry-run", action="store_true", help="default: read-only rehearsal + state watcher")
