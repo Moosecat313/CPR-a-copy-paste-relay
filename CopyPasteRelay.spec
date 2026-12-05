@@ -23,7 +23,7 @@ binaries, hiddenimports = [], [
     "tkinter", "tkinter.ttk", "tkinter.font", "tkinter.filedialog",
     "comtypes", "comtypes.client", "comtypes.gen.UIAutomationClient",
     "winrt", "winrt.windows.media.ocr", "winrt.windows.graphics.imaging",
-    "winrt.windows.storage.streams", "winrt.windows.globalization",
+    "winrt.windows.storage.streams",
     "winrt.windows.foundation", "winrt.windows.foundation.collections",
 ]
 for pkg in ("winrt", "comtypes"):
@@ -46,7 +46,9 @@ a = Analysis(
               "calendar", "xml", "pyexpat", "_elementtree", "multiprocessing", "difflib",
               # pywin32 / pywinauto are no longer used (in case they are installed in the build environment)
               "pywinauto", "win32com", "win32api", "win32con", "win32gui", "win32ui", "win32clipboard", "win32process",
-              "win32timezone", "pywintypes", "pythoncom", "pythonwin", "win32", "win32comext", "six"],
+              "win32timezone", "pywintypes", "pythoncom", "pythonwin", "win32", "win32comext", "six",
+              # 0.8.1: OCR needs only Media.Ocr, Graphics.Imaging, Storage.Streams and Foundation(.Collections)
+              "winrt.windows.globalization"],
     noarchive=False,
 )
 # 0.8.1: Tcl/Tk data the UI never uses: time-zone tables and clock messages (CPR never calls Tcl's clock), Tk demo images,
