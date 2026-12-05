@@ -1,9 +1,134 @@
-"""UIA (pywinauto) targets + actions + clipboard for the relay. Reading functions are side-effect free;
-only copy_via / paste / send change anything (clipboard, focus, keystrokes)."""
-import ctypes, re, time
-import win32clipboard, win32con, win32gui
-from pywinauto import Desktop
-from pywinauto.keyboard import send_keys
+"""UI Automation targets + actions + clipboard for the relay. Reading functions are side-effect free;
+only copy_via / paste / send change anything (clipboard, focus, keystrokes).
+0.8.1: UI Automation is used directly through comtypes, and the clipboard, focus, keys and clicks through ctypes, the
+same Windows calls (in the same order, with the same pauses) the earlier helper libraries made."""
+import ctypes, re, sys, time
+from ctypes import wintypes
+if not hasattr(sys, "coinit_flags"):
+    sys.coinit_flags = 0       # COM in the importing (main) thread stays multithreaded, as before
+import comtypes, comtypes.client  # noqa: E402
+
+# ---------------------------------------------------------------- Windows API (own instances: prototypes stay local)
+_u32 = ctypes.WinDLL("user32", use_last_error=True)
+_k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+_H = wintypes.HANDLE
+for _n, _res, _args in (
+        ("GetForegroundWindow", wintypes.HWND, ()), ("IsIconic", wintypes.BOOL, (wintypes.HWND,)),
+        ("ShowWindow", wintypes.BOOL, (wintypes.HWND, ctypes.c_int)), ("SetForegroundWindow", wintypes.BOOL, (wintypes.HWND,)),
+        ("OpenClipboard", wintypes.BOOL, (wintypes.HWND,)), ("CloseClipboard", wintypes.BOOL, ()),
+        ("EmptyClipboard", wintypes.BOOL, ()), ("IsClipboardFormatAvailable", wintypes.BOOL, (wintypes.UINT,)),
+        ("GetClipboardData", _H, (wintypes.UINT,)), ("SetClipboardData", _H, (wintypes.UINT, _H)),
+        ("EnumClipboardFormats", wintypes.UINT, (wintypes.UINT,)), ("MapVirtualKeyW", wintypes.UINT, (wintypes.UINT, wintypes.UINT)),
+        ("VkKeyScanW", ctypes.c_short, (wintypes.WCHAR,)), ("SetCursorPos", wintypes.BOOL, (ctypes.c_int, ctypes.c_int)),
+        ("GetCursorPos", wintypes.BOOL, (ctypes.POINTER(wintypes.POINT),)), ("GetDoubleClickTime", wintypes.UINT, ()),
+        ("keybd_event", None, (ctypes.c_ubyte, ctypes.c_ubyte, wintypes.DWORD, ctypes.c_size_t)),
+        ("mouse_event", None, (wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.c_size_t))):
+    _f = getattr(_u32, _n); _f.restype = _res; _f.argtypes = _args
+for _n, _res, _args in (("GlobalAlloc", _H, (wintypes.UINT, ctypes.c_size_t)), ("GlobalLock", ctypes.c_void_p, (_H,)),
+                        ("GlobalUnlock", wintypes.BOOL, (_H,)), ("GlobalFree", _H, (_H,)), ("GlobalSize", ctypes.c_size_t, (_H,))):
+    _f = getattr(_k32, _n); _f.restype = _res; _f.argtypes = _args
+CF_TEXT, CF_OEMTEXT, CF_UNICODETEXT, CF_LOCALE = 1, 7, 13, 16
+SW_RESTORE, GMEM_MOVEABLE, KEYEVENTF_KEYUP, VK_CONTROL, VK_RETURN = 9, 0x0002, 0x0002, 0x11, 0x0D
+MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
+
+
+def _check(ok):
+    if not ok:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return ok
+
+
+def _fg():
+    return _u32.GetForegroundWindow() or 0
+
+
+# ---------------------------------------------------------------- UI Automation (comtypes)
+comtypes.client.GetModule("UIAutomationCore.dll")
+from comtypes.gen import UIAutomationClient as _C  # noqa: E402
+_IUIA = comtypes.CoCreateInstance(_C.CUIAutomation._reg_clsid_, interface=_C.IUIAutomation, clsctx=comtypes.CLSCTX_INPROC_SERVER)
+_TRUE = _IUIA.CreateTrueCondition()
+_CTYPES = {getattr(_C, a): a[4:-13] for a in dir(_C) if a.startswith("UIA_") and a.endswith("ControlTypeId")}   # 50004 -> "Edit"
+
+
+class NoPattern(Exception):
+    """The element does not offer that UI Automation pattern (e.g. no Value on a button)."""
+
+
+def _pattern(e, pid, iface):
+    p = e.GetCurrentPattern(pid)
+    if not p:
+        raise NoPattern(iface.__name__)
+    return p.QueryInterface(iface)
+
+
+class Rect:
+    __slots__ = ("left", "top", "right", "bottom")
+
+    def __init__(self, r):
+        self.left, self.top, self.right, self.bottom = r.left, r.top, r.right, r.bottom
+
+    def width(self):
+        return self.right - self.left
+
+    def height(self):
+        return self.bottom - self.top
+
+    def __repr__(self):
+        return f"(L{self.left}, T{self.top}, R{self.right}, B{self.bottom})"
+
+
+class Element:
+    """One UI Automation element: the few reads and actions CPR uses."""
+    __slots__ = ("e",)
+
+    def __init__(self, e):
+        self.e = e
+
+    @property
+    def iface_value(self):
+        return _pattern(self.e, _C.UIA_ValuePatternId, _C.IUIAutomationValuePattern)
+
+    def invoke(self):
+        _pattern(self.e, _C.UIA_InvokePatternId, _C.IUIAutomationInvokePattern).Invoke()
+
+    def set_focus(self):
+        try:
+            self.e.SetFocus()
+        except comtypes.COMError:
+            pass    # as before: not fatal here; the focus and foreground checks that follow decide
+
+    def has_keyboard_focus(self):
+        return self.e.CurrentHasKeyboardFocus == 1
+
+    def click_input(self):
+        """A real left click at the element's centre (pointer moved there first)."""
+        r = self.e.CurrentBoundingRectangle
+        x, y = r.left + int((r.right - r.left) / 2), r.top + int((r.bottom - r.top) / 2)
+        while 0 < user_idle_s() * 1000 < _u32.GetDoubleClickTime():   # don't turn it into a double click
+            time.sleep(0.09)
+        for _ in (1, 2):
+            _u32.SetCursorPos(x, y); time.sleep(0.01)
+            pt = wintypes.POINT(); _u32.GetCursorPos(ctypes.byref(pt))
+            if (pt.x, pt.y) == (x, y):
+                break
+        _u32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0); _u32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+        time.sleep(0.09)
+
+
+def _key(vk, up=False):
+    _u32.keybd_event(vk, _u32.MapVirtualKeyW(vk, 0) & 0xFF, KEYEVENTF_KEYUP if up else 0, 0)
+
+
+def _send_ctrl_v(pause=0.05):
+    """Ctrl down, V down+up, Ctrl up, with a pause after each step."""
+    vk = _u32.VkKeyScanW("v") & 0xFF
+    _key(VK_CONTROL); time.sleep(pause)
+    _key(vk); _key(vk, up=True); time.sleep(pause)
+    _key(VK_CONTROL, up=True); time.sleep(pause)
+
+
+def _send_enter_key(pause=0.05):
+    _key(VK_RETURN); _key(VK_RETURN, up=True); time.sleep(pause)
 
 
 class Halt(Exception):
@@ -53,13 +178,18 @@ class Item:
 def snapshot(hwnd, min_elements=60):
     """Flat list of UIA elements in tree order. Some apps only expose their accessibility tree after the first query,
     so a tiny first result is retried once."""
-    w = Desktop(backend="uia").window(handle=hwnd)
+    root = _IUIA.ElementFromHandle(hwnd)
     for attempt in (1, 2):
         out = []
-        for i, e in enumerate(w.descendants()):
+        try:
+            arr = root.FindAll(_C.TreeScope_Descendants, _TRUE)
+            n = arr.Length if arr else 0
+        except (comtypes.COMError, ValueError):
+            n = 0
+        for i in range(n):
             try:
-                ei = e.element_info
-                out.append(Item(i, ei.control_type, ei.name or "", ei.rectangle, e))
+                e = arr.GetElement(i)
+                out.append(Item(i, _CTYPES.get(e.CurrentControlType), e.CurrentName or "", Rect(e.CurrentBoundingRectangle), Element(e)))
             except Exception:
                 pass
         if len(out) >= min_elements or attempt == 2:
@@ -222,18 +352,38 @@ def clip_seq():
 def clip_get():
     for _ in range(10):
         try:
-            win32clipboard.OpenClipboard()
+            _check(_u32.OpenClipboard(None))
             try:
-                return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT) if \
-                    win32clipboard.IsClipboardFormatAvailable(win32con.CF_UNICODETEXT) else ""
+                return _get_text() if _u32.IsClipboardFormatAvailable(CF_UNICODETEXT) else ""
             finally:
-                win32clipboard.CloseClipboard()
+                _u32.CloseClipboard()
         except Exception:
             time.sleep(0.1)
     return ""
 
 
 _EXCLUDE = {}
+
+
+def _get_text():
+    """CF_UNICODETEXT of the open clipboard (up to the first NUL)."""
+    h = _check(_u32.GetClipboardData(CF_UNICODETEXT))
+    p = _check(_k32.GlobalLock(h))
+    try:
+        return ctypes.wstring_at(p, _k32.GlobalSize(h) // 2).split("\0", 1)[0]
+    finally:
+        _k32.GlobalUnlock(h)
+
+
+def _set_data(fmt, data):
+    """Put str (as UTF-16 + NUL) or bytes on the open clipboard under `fmt`."""
+    raw = (data + "\0").encode("utf-16-le") if isinstance(data, str) else bytes(data)
+    h = _check(_k32.GlobalAlloc(GMEM_MOVEABLE, len(raw)))
+    try:
+        p = _check(_k32.GlobalLock(h)); ctypes.memmove(p, raw, len(raw)); _k32.GlobalUnlock(h)
+        _check(_u32.SetClipboardData(fmt, h))
+    except Exception:
+        _k32.GlobalFree(h); raise
 
 
 def _private_formats():
@@ -250,21 +400,21 @@ def clip_set(text, private=None):
     private = PRIVATE[0] if private is None else private
     for _ in range(10):
         try:
-            win32clipboard.OpenClipboard()
+            _check(_u32.OpenClipboard(None))
             try:
-                win32clipboard.EmptyClipboard()
-                win32clipboard.SetClipboardData(win32con.CF_UNICODETEXT, text)
+                _check(_u32.EmptyClipboard())
+                _set_data(CF_UNICODETEXT, text)
                 if private:
                     try:
                         f = _private_formats(); zero = b"\x00\x00\x00\x00"
-                        win32clipboard.SetClipboardData(f["history"], zero)
-                        win32clipboard.SetClipboardData(f["cloud"], zero)
-                        win32clipboard.SetClipboardData(f["monitor"], b"\x00")
+                        _set_data(f["history"], zero)
+                        _set_data(f["cloud"], zero)
+                        _set_data(f["monitor"], b"\x00")
                     except Exception:
                         pass
                 return
             finally:
-                win32clipboard.CloseClipboard()
+                _u32.CloseClipboard()
         except Exception:
             time.sleep(0.1)
     raise Halt("could not write the clipboard", code="clipboard")
@@ -275,19 +425,22 @@ def clip_snapshot():
     something besides text (an image, files), which CPR cannot put back."""
     for _ in range(10):
         try:
-            win32clipboard.OpenClipboard()
+            _check(_u32.OpenClipboard(None))
             try:
                 fmts, f = [], 0
                 while True:
-                    f = win32clipboard.EnumClipboardFormats(f)
+                    ctypes.set_last_error(0)
+                    f = _u32.EnumClipboardFormats(f)
                     if not f:
+                        if ctypes.get_last_error():
+                            raise ctypes.WinError(ctypes.get_last_error())
                         break
                     fmts.append(f)
-                text = win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT) if win32con.CF_UNICODETEXT in fmts else None
-                textish = {win32con.CF_UNICODETEXT, win32con.CF_TEXT, win32con.CF_OEMTEXT, win32con.CF_LOCALE}
+                text = _get_text() if CF_UNICODETEXT in fmts else None
+                textish = {CF_UNICODETEXT, CF_TEXT, CF_OEMTEXT, CF_LOCALE}
                 return dict(text=text, other=any(x not in textish and x < 0xC000 for x in fmts))
             finally:
-                win32clipboard.CloseClipboard()
+                _u32.CloseClipboard()
         except Exception:
             time.sleep(0.1)
     return None
@@ -303,11 +456,11 @@ def clip_restore(snap, log=None):
             clip_set(snap["text"], private=True)
             if log: log.info("  clipboard restored to what you had before")
         else:
-            win32clipboard.OpenClipboard()
+            _check(_u32.OpenClipboard(None))
             try:
-                win32clipboard.EmptyClipboard()
+                _check(_u32.EmptyClipboard())
             finally:
-                win32clipboard.CloseClipboard()
+                _u32.CloseClipboard()
             if log: log.info("  clipboard emptied (it held %s before)", "an image or files that CPR can't put back" if snap.get("other") else "nothing")
     except Exception as e:
         if log: log.warning("  could not restore the clipboard: %s", e)
@@ -316,20 +469,17 @@ def clip_restore(snap, log=None):
 # ---------------------------------------------------------------- actions
 def foreground(hwnd):
     """Bring a window to the foreground (restore if minimised). True if it ended up in front."""
-    if win32gui.GetForegroundWindow() == hwnd and not win32gui.IsIconic(hwnd):
+    if _fg() == hwnd and not _u32.IsIconic(hwnd):
         return True
-    if win32gui.IsIconic(hwnd):
-        win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+    if _u32.IsIconic(hwnd):
+        _u32.ShowWindow(hwnd, SW_RESTORE)
     _mark()
     ctypes.windll.user32.keybd_event(0x12, 0, 0, 0)       # ALT tap lets SetForegroundWindow through
     ctypes.windll.user32.keybd_event(0x12, 0, 2, 0)
-    try:
-        win32gui.SetForegroundWindow(hwnd)
-    except Exception:
-        pass
+    _u32.SetForegroundWindow(hwnd)     # may be refused; the check below decides
     for _ in range(10):
         time.sleep(0.1)
-        if win32gui.GetForegroundWindow() == hwnd:
+        if _fg() == hwnd:
             return True
     return False
 
@@ -394,7 +544,7 @@ def paste_text(win_hwnd, find_edit_fn, text, u, log, confirm, pixel_nonempty=Non
         log.info("  clipboard set to the relay text")
     _mark(); edit.w.set_focus()
     time.sleep(0.2)
-    if win32gui.GetForegroundWindow() != win_hwnd:
+    if _fg() != win_hwnd:
         raise Halt("destination window lost the foreground before paste", code="lost_focus")
     try:
         focused = edit.w.has_keyboard_focus()
@@ -403,7 +553,7 @@ def paste_text(win_hwnd, find_edit_fn, text, u, log, confirm, pixel_nonempty=Non
     log.info("  composer focused=%s; sending Ctrl+V", focused)
     if focused is False:
         raise Halt("composer did not take keyboard focus", code="no_focus")
-    _mark(); send_keys("^v", pause=0.05); _mark()
+    _mark(); _send_ctrl_v(); _mark()
     if progress is not None:
         progress["pasted"] = "maybe"
     if _verify_text(find_edit_fn, text, u["paste_wait_s"], pixel_nonempty):
@@ -432,16 +582,16 @@ def _verify_text(find_edit_fn, text, wait_s, pixel_nonempty):
 
 def send_enter(win_hwnd, find_edit_fn, u, log, confirm):
     confirm("send")
-    if win32gui.GetForegroundWindow() != win_hwnd:
+    if _fg() != win_hwnd:
         if not foreground(win_hwnd):
             raise Halt("destination window lost the foreground before Enter", code="lost_focus")
         e = find_edit_fn()
         if e is None:
             raise Halt("destination composer (Edit) not found", code="no_composer")
         _mark(); e.w.set_focus(); time.sleep(0.2)
-        if win32gui.GetForegroundWindow() != win_hwnd:
+        if _fg() != win_hwnd:
             raise Halt("destination window lost the foreground before Enter", code="lost_focus")
-    _mark(); send_keys("{ENTER}", pause=0.05); _mark()
+    _mark(); _send_enter_key(); _mark()
     end = time.time() + u["sent_wait_s"]
     while time.time() < end:
         e = find_edit_fn()

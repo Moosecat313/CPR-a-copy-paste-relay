@@ -1314,7 +1314,7 @@ class Window:
 
         def work():
             try:
-                import pythoncom; pythoncom.CoInitialize()
+                import comtypes; comtypes.CoInitialize()   # this worker thread: single-threaded COM, as before
             except Exception: pass
             try: res = R.run_session(relay, start, secs)
             except Exception as e: res = f"internal error: {e}"

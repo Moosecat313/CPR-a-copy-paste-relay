@@ -21,7 +21,7 @@ def run_bg(widget, fn, done):
     def go():
         try:
             try:
-                import pythoncom; pythoncom.CoInitialize()
+                import comtypes; comtypes.CoInitialize()   # this worker thread: single-threaded COM, as before
             except Exception:
                 pass
             box["r"] = (fn(), "")
