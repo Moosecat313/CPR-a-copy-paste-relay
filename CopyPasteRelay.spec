@@ -36,7 +36,13 @@ a = Analysis(
     hookspath=WINRT_HOOKS,
     hooksconfig={}, runtime_hooks=[],
     excludes=["PySide6", "shiboken6", "PyQt5", "PyQt6", "cv2", "numpy", "PIL", "matplotlib", "scipy", "pandas",
-              "IPython", "jupyter", "pytest", "comtypes.test", "lib2to3", "pydoc_data", "tkinter.test", "idlelib", "turtledemo", "turtle"],
+              "IPython", "jupyter", "pytest", "comtypes.test", "lib2to3", "pydoc_data", "tkinter.test", "idlelib", "turtledemo", "turtle",
+              # 0.8.1: standard-library parts CPR never loads (no network, no archives, no mail). ssl/_hashlib/lzma/bz2 are
+              # optional imports with fallbacks (asyncio, hashlib, zipfile), so OpenSSL (libcrypto/libssl) drops out too
+              "ssl", "_ssl", "_hashlib", "email", "http", "urllib.request", "urllib.error", "urllib.response", "urllib.robotparser",
+              "xmlrpc", "ftplib", "netrc", "mimetypes", "lzma", "_lzma", "bz2", "_bz2", "tarfile", "statistics",
+              "_pydatetime", "pydoc", "doctest", "unittest", "getpass", "csv", "sqlite3", "unicodedata", "importlib.metadata",
+              "calendar"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
