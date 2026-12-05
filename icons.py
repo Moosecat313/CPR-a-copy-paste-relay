@@ -66,6 +66,8 @@ ICONS = {
     "cross": [_L(5.5, 5.5, 18.5, 18.5, 2.8), _L(18.5, 5.5, 5.5, 18.5, 2.8)],
     "idle": [_O(12, 12, 6.5, 2.0)],
     "busy": [_A(12, 12, 7, 0, 270, 2.4)],
+    "expand": [_L(9, 5, 16, 12, 2.6), _L(16, 12, 9, 19, 2.6)],          # chevron right: show more
+    "collapse": [_L(5, 9, 12, 16, 2.6), _L(12, 16, 19, 9, 2.6)],        # chevron down: shown, click to hide
     "question": [_A(12, 8.5, 4.2, -60, 180, 2.6), _L(14.1, 12.1, 12, 14.8, 2.6), _D(12, 19, 1.6)],
 }
 # the document icon's folded corner and lines are drawn in the background colour (cut out)
@@ -78,7 +80,8 @@ MEANING = {"play": "Start", "pause": "Pause", "stop": "Stop", "preview": "Previe
            "plus": "New connection", "edit": "Edit", "save": "Save", "trash": "Remove", "refresh": "Recheck", "a_to_b": "A to B",
            "b_to_a": "B to A", "two_way": "Two-way", "copy": "Copy", "import": "Import", "export": "Export", "help": "Help",
            "log": "Log", "settings": "Settings", "more": "More options", "home": "Back to the connection", "check": "Ready / done",
-           "warn": "Warning", "cross": "Failed / not found", "idle": "Not checked", "busy": "Working", "question": "Needs a choice"}
+           "warn": "Warning", "cross": "Failed / not found", "idle": "Not checked", "busy": "Working", "question": "Needs a choice",
+           "expand": "Show details", "collapse": "Hide details"}
 
 
 def _seg_d2(px, py, x1, y1, x2, y2):

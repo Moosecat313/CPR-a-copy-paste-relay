@@ -221,7 +221,7 @@ Keys are registered only while they are needed, so they don't steal F7–F9 from
   |---|---|---|---|
   | Black | `#000000` | 0 | background, text on fills |
   | Dark grey | `#333333` | 51 | hover, disabled borders, meter track |
-  | Red | `#FF3B30` | 116 | Stop only, and errors (with ✗) |
+  | Red | `#FF5555` | 136 | CPR's brand red: Stop only, and errors (with ✗) |
   | Light grey | `#A3A3A3` | 163 | secondary text, borders |
   | Yellow | `#FFD60A` | 203 | focus ring, selected choice, warnings (with ⚠), the waiting prompt |
   | White | `#FFFFFF` | 255 | text, the main button, the logo |

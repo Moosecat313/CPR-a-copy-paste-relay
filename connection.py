@@ -122,7 +122,27 @@ def discover(hwnd, old_ep=None, same_app=False, items=None, reads=True):
     edit = uia.find_edit(items, ep["composer"].get("edit_name", "")) if boxes_ok else None
     txt, why = uia.last_text(items, edit, profiles.merge(profiles.EP_DEFAULTS["copy"], ep.get("copy", {})))
     notes.append(("check", f"Readable text now: {len(txt):,} characters") if txt else ("idle", f"No finished text to read right now ({why})"))
-    return dict(ep=ep, notes=notes, boxes=len(boxes), has_box=boxes_ok, choice=choice, readable=bool(txt), n_items=len(items))
+    import detect
+    box = (edit.rect.left, edit.rect.top, edit.rect.right, edit.rect.bottom) if edit is not None else None
+    return dict(ep=ep, notes=notes, boxes=len(boxes), has_box=boxes_ok, choice=choice, readable=bool(txt), n_items=len(items),
+                hwnd=hwnd, win_rect=detect.window_rect(hwnd), box=box, cands=[(b["name"], tuple(b["rect"])) for b in boxes])
+
+
+def box_marks(d):
+    """Where to outline the message box(es) of one discovery result while a connection is set up:
+    [(rect, dashed)] in screen pixels as read. A pending choice outlines every candidate dashed; otherwise the box CPR
+    will use (the last one with the chosen name, as find_edit picks it) is outlined solid."""
+    if not isinstance(d, dict) or not d.get("hwnd") or not d.get("win_rect"):
+        return []
+    cands = d.get("cands") or []
+    if d.get("choice") and d["choice"].get("kind") == "composer":
+        return [(r, True) for _, r in cands]
+    name = ((d.get("ep") or {}).get("composer") or {}).get("edit_name", "")
+    pick = [r for n, r in cands if not name or n.strip().lower() == name.strip().lower()]
+    if pick:
+        others = [(r, True) for _, r in cands if r != pick[-1]] if d.get("choice") else []   # "use the bottom one": the rest dashed
+        return others + [(pick[-1], False)]
+    return [(tuple(d["box"]), False)] if d.get("box") else []
 
 
 def side_status(chosen, info, hits=None, flow="two_way", role="a"):

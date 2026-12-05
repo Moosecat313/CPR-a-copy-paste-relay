@@ -1,7 +1,7 @@
 """CPR theme (tkinter / ttk): high contrast only.
 
 Six colours (assets/tokens.json "palette"): black, dark grey, red, light grey, yellow and white, chosen so their grey
-values are far apart (0, 51, 116, 163, 203, 255) and the app reads on a monochrome display. Meaning never rides on
+values are far apart (0, 51, 136, 163, 203, 255; red and light grey are the closest pair, 27 apart) and the app reads on a monochrome display. Meaning never rides on
 colour alone: every state also has a symbol (check, cross, warning sign, square), a word, a border or a fill.
 When Windows high contrast is on, the six slots take the Windows system colours (Window, WindowText, GrayText,
 Highlight, HighlightText, HotLight) instead.

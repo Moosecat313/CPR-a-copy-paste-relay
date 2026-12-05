@@ -5,7 +5,7 @@ window picker in picker.py. Run modes: Dry-run (read-only preview) and Live (cop
 import ctypes, json, logging, os, queue, re, shutil, sys, threading, time
 import tkinter as tk
 from tkinter import filedialog, ttk
-import connection, detect, guards, hotkeys, messages, picker, profiles, theme
+import boxmark, connection, detect, guards, hotkeys, messages, picker, profiles, theme
 import relay as R
 from dialogs import AboutDialog, ConnectionsDialog, FirstRunGuide, ProbeDialog, ProfileEditor, TargetCheck, WindowPicker, run_bg
 from hud import Badge, RunHud
@@ -47,10 +47,11 @@ class Panel(Card):
         self.head = lab(top, "-", "h2"); self.head.pack(side="left", fill="x", expand=True)
         ic = tk.Frame(top, bg=C["bg"]); ic.pack(side="right")
         nm = f"App {role.upper()}"
+        # selecting the window is the main thing on a card: bigger icons and hit targets than the other card icons
         self.b_mouse = Button(ic, "", lambda: win.pick_mouse(role), icon="pick", name=f"Select {nm}'s window with the mouse",
-                              tipt=f"Select {nm}: click its window (Esc cancels)", pad=(6, 4))
+                              tipt=f"Select {nm}: click its window (Esc cancels)", pad=(10, 8), isize=px(28))
         self.b_list = Button(ic, "", lambda: win.pick_list(role), icon="list", name=f"Choose {nm}'s window from a list",
-                             tipt=f"Choose {nm} from a list of open windows (keyboard)", pad=(6, 4))
+                             tipt=f"Choose {nm} from a list of open windows (keyboard)", pad=(10, 8), isize=px(28))
         self.b_recheck = Button(ic, "", lambda: win.recheck(role), icon="refresh", name=f"Recheck {nm}", tipt=f"Recheck {nm} (read-only)", pad=(6, 4))
         for x in (self.b_mouse, self.b_list, self.b_recheck): x.pack(side="left", padx=(px(4), 0))
         sr = tk.Frame(b, bg=C["bg"]); sr.pack(fill="x", pady=(px(6), 0))
@@ -222,6 +223,8 @@ class Window:
         self.keys = hotkeys.keys_from_cfg(self.cfg)
         self.stop_status = self.hk.probe(self.keys["stop"])
         self.hud = RunHud(root, self.ev_confirm.set, self.ev_skip.set, self.stop, self.ev_toggle.set, self.bring_to_front)
+        # gold outlines on the message boxes found while you set up a connection (until a run starts)
+        self.marks = boxmark.Marks(root, px(3), C["accent"], on_gone=self._marks_gone); self.marks_armed = False
         ui0 = self.file_cfg.get("ui", {})
         self.opacity = theme.clamp_opacity(ui0.get("opacity", 100)); self.attn, self._op_job = False, None
         self.hud.set_opacity(self.opacity); self.hud.set_on_top(bool(ui0.get("run_bar_on_top", False)))
@@ -376,8 +379,16 @@ class Window:
         self.l_flow = lab(self.dirbox, "", "caption", "muted"); self.l_flow.configure(justify="center", anchor="center", wraplength=px(110))
         self._pwide = None; self.panels.bind("<Configure>", self._panels_layout); self._panels_layout()
         # preview (the Dry-run's result)
-        self.reh_card = Card(v, "Preview (Dry-run): what the next transfer would take \u2014 nothing was sent")
-        self.reh_lines = lab(self.reh_card.body, "", "caption", wrap=True); self.reh_lines.pack(fill="x")
+        # preview (the Dry-run's result): one status line; the details fold out on demand; anything unresolved always shows
+        self.reh_card = tk.Frame(v, bg=C["bg"]); self.reh_open = False
+        rr = tk.Frame(self.reh_card, bg=C["bg"]); rr.pack(fill="x")
+        self.b_reh = Button(rr, "Preview details", self.toggle_reh, icon="expand", name="Preview details (collapsed)", pad=(8, 4), isize=px(16),
+                            tipt="Show or hide what the preview found (Enter or Space)")
+        self.b_reh.pack(side="left")
+        self.l_reh = lab(rr, "", "strong"); self.l_reh.pack(side="left", padx=(px(10), 0), fill="x", expand=True); self.l_reh.a11y = "Preview result"
+        self.l_reh_block = lab(self.reh_card, "", "body", "caution", wrap=True); self.l_reh_block.a11y = "Unresolved"
+        self.reh_body = Card(self.reh_card, None)
+        self.reh_lines = lab(self.reh_body.body, "", "caption", wrap=True); self.reh_lines.pack(fill="x")
         # run options
         self.run_hdr = theme.section_header(v, "Run"); self.run_hdr.pack(pady=(px(4), px(8)), **pad)
         mr = tk.Frame(v, bg=C["bg"]); mr.pack(**pad)
@@ -526,6 +537,8 @@ class Window:
              lambda b: lab(b, "\u25d1 High contrast" + (" (Windows)" if theme.STATE["hc"] else ""), "strong"), dirty=False)
         self.t_motion, _ = card(None, "Reduce animations", "Animations are also off when animation effects are off in Windows.",
                                 lambda b: Toggle(b, "", bool(ui.get("reduce_motion", False)), self.motion_changed, "Reduce animations"), dirty=False)
+        self.t_outline, _ = card(None, "Outline message boxes while setting up", "On: while you set up a connection, the message box CPR found in each app gets a gold outline (dashed while you choose between several) until you start a run. The outline is CPR's own see-through mark: it never clicks or focuses the app.",
+                                 lambda b: Toggle(b, "", bool(ui.get("box_outline", True)), self.outline_changed, "Outline message boxes while setting up"), dirty=False)
         self.t_ontop, _ = card(None, "Keep the run bar on top", "Off: while CPR works, its window and the run bar stay behind your other apps and come forward only when CPR needs you. The opacity slider is at the bottom right of the window.",
                                lambda b: Toggle(b, "", bool(ui.get("run_bar_on_top", False)), self.ontop_changed, "Keep the run bar on top"), dirty=False)
         cur = {1.0: 0, 1.15: 1, 1.3: 2, 1.5: 3}.get(round(float(c_.get("ui", {}).get("text_scale", 1.0)), 2), 0)
@@ -559,6 +572,9 @@ class Window:
 
     def motion_changed(self, on):
         theme.STATE["reduce_motion"] = bool(on); self.write_cfg(lambda c: c.setdefault("ui", {}).update(reduce_motion=bool(on)))
+
+    def outline_changed(self, on):
+        self.box_outline = bool(on); self.write_cfg(lambda c: c.setdefault("ui", {}).update(box_outline=bool(on))); self.update_marks()
 
     def ontop_changed(self, on):
         self.hud.set_on_top(on); self.write_cfg(lambda c: c.setdefault("ui", {}).update(run_bar_on_top=bool(on)))
@@ -730,8 +746,24 @@ class Window:
     def side_state(self, role):
         return connection.side_status(self.chosen(role), self.disc.get(role), self.hits.get(role), self.flow(), role)
 
+    def update_marks(self):
+        """Outline the message boxes discovery found (solid = the one CPR will use, dashed = candidates while you choose)
+        from the first discovery until a run starts. Never during a run (the Preview included), never when turned off."""
+        want = {}
+        if self.marks_armed and not self.running() and getattr(self, "box_outline", self.file_cfg.get("ui", {}).get("box_outline", True)):
+            for role in ("a", "b"):
+                d = self.disc.get(role)
+                for i, (rect, dashed) in enumerate(connection.box_marks(d)):
+                    want[(role, i)] = (d["hwnd"], tuple(rect), tuple(d["win_rect"]), dashed)
+        try: self.marks.set(want)
+        except Exception as e: self.log.warning("box outline: %s", e)
+
+    def _marks_gone(self, roles):
+        self.log.info("outline removed: the window for %s closed", ", ".join(r.upper() for r in roles))
+
     def update_state(self):
         if hasattr(self, "_dock_br"): self.root.after_idle(self.dock_layout)
+        if hasattr(self, "marks"): self.update_marks()
         if not hasattr(self, "l_state"): return
         sa, sb = self.side_state("a"), self.side_state("b")
         fp = self.conn_key()
@@ -833,7 +865,7 @@ class Window:
                 self.log.info("discovery result for an earlier window choice was dropped (%s)", role.upper()); return
             if d is None:
                 self.disc[role] = dict(error=err); panel.show_notes([("warn", f"Couldn't read this window: {err}")]); self.update_state(); return
-            d["secs"] = round(time.time() - t0, 2); self.disc[role] = d
+            d["secs"] = round(time.time() - t0, 2); self.disc[role] = d; self.marks_armed = True
             self.log.info("discovery for %s took %.2f s (%d parts read)", role.upper(), d["secs"], d.get("n_items", 0))
             if not same_app:
                 self.save_ep(role, d["ep"])
@@ -841,6 +873,16 @@ class Window:
             self.update_state()
         reads = "read" in connection.needs(role, self.flow())
         run_bg(self.root, lambda: connection.discover(hwnd, old, same_app, reads=reads), done)
+
+    def toggle_reh(self):
+        self.set_reh_open(not self.reh_open)
+
+    def set_reh_open(self, on):
+        """Fold the preview details out or in (mouse or keyboard: the button takes Enter / Space)."""
+        self.reh_open = bool(on); b = self.b_reh
+        b.icon = "collapse" if on else "expand"; b.a11y = "Preview details (" + ("expanded" if on else "collapsed") + ")"; b.paint()
+        if on: self.reh_body.pack(fill="x", pady=(px(6), 0))
+        else: self.reh_body.pack_forget()
 
     def show_choice(self, role):
         d = self.disc.get(role); panel = self.p_a if role == "a" else self.p_b
@@ -1301,6 +1343,8 @@ class Window:
         self.cfg = cfg; self.profile = profiles.unswapped(cfg["profile"])
         for e in (self.ev_stop, self.ev_toggle, self.ev_confirm, self.ev_skip): e.clear()
         self.result, self.stopping = None, False; self.halt.hide(); self.reh_card.pack_forget()
+        if not getattr(self, "preview_once", False): self.marks_armed = False     # a real run started: the outlines are done
+        self.marks.clear()
         if not keys_done:
             R.start_hotkeys(self.hk, cfg, self.ev_toggle, self.ev_stop)
         ask = self.ask and self.mode == "live"
@@ -1401,6 +1445,13 @@ class Window:
         out.append(("\u2713 Nothing unresolved. Next: Start Live \u2014 the Target check shows exactly where text goes before anything is sent." if ok
                     else "\u26a0 Unresolved: " + "; ".join(probs)))
         self.reh_lines.configure(text="\n\n".join(out)); self._reh_shown = True
+        n = len(probs)
+        self.l_reh.configure(text="\u2713 Preview done, nothing sent" if ok else f"\u26a0 Preview done, nothing sent \u00b7 {n} item{'s' if n != 1 else ''} to resolve")
+        set_colour(self.l_reh, "text" if ok else "caution")
+        if ok: self.l_reh_block.pack_forget()
+        else:                                   # a blocker is never hidden behind the fold
+            self.l_reh_block.configure(text="Unresolved: " + "; ".join(probs)); self.l_reh_block.pack(fill="x", pady=(px(4), 0), before=self.reh_body if self.reh_open else None)
+        self.set_reh_open(self.reh_open)
         self.previewed = (self.conn_key(), ok, probs)
         if not self.reh_card.winfo_manager(): self.reh_card.pack(fill="x", padx=(px(4), px(12)), pady=(0, px(8)), before=self.run_hdr)
         self.update_state()
@@ -1529,7 +1580,7 @@ class Window:
             if r.state() == "normal":
                 g = [r.winfo_x(), r.winfo_y(), r.winfo_width(), r.winfo_height()]
                 self.write_cfg(lambda c: c.setdefault("ui", {}).update(geometry=g))
-        self.hk.unregister_all()
+        self.hk.unregister_all(); self.marks.clear()
         try: self.hud.destroy()
         except tk.TclError: pass
         self.root.destroy()
