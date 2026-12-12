@@ -495,6 +495,9 @@ class Window:
         lab(head, APP_NAME, "title").pack(side="left", padx=(0, px(12)))
         tcol = tk.Frame(head, bg=C["bg"]); tcol.pack(side="left", fill="x", expand=True)
         self.l_sub = lab(tcol, "Copy a reply from one app, paste it into another", "body", "muted"); self.l_sub.pack(anchor="w")
+        sub_full = self.l_sub.cget("text")
+        # a subtitle that doesn't fit is left out rather than cut mid-word
+        tcol.bind("<Configure>", lambda e: self.l_sub.configure(text=sub_full if e.width >= F["body"].measure(sub_full) + px(4) else ""), add="+")
         self.keywarn = Card(outer, edge=C["caution"], thick=px(2)); self.keywarn_l = lab(self.keywarn.body, "", "body", "text", wrap=True); self.keywarn_l.pack(fill="x")
         # the dock is packed before the pages so Start / Stop always stay visible, even at 640 x 480. Stop is always
         # shown and never moves: idle it is greyed (its square stays red), running it is the red button.

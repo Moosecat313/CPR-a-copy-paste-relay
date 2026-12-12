@@ -96,10 +96,6 @@ CPR uses one outline icon set (from the open-source Lucide set, ISC License, bui
 - Prefer the run bar always visible? Turn on **Settings › Display › Keep the run bar on top**.
 - Don't want the gold setup outlines? Turn off **Settings › Display › Outline chat boxes while setting up** (on by default).
 
-![The CPR window at 60 % opacity, with the example window showing through](screenshots/lw_opacity.png)
-
-![During a Dry-run CPR stays behind the example window](screenshots/lw_behind.png)
-
 The window remembers its size and position and the last profile you used (in `config.json`). It works down to 640×480 (also at 150 % display scaling): the panels stack, the tabs scroll, and the control dock and the dialog buttons stay visible.
 
 ## Saved connections and profiles
@@ -115,8 +111,6 @@ A connection is stored as a profile. A profile describes one pairing: which wind
 - **Tested** is set by CPR, not by you: after a full Live round with *Ask me before each paste* on, the profile is marked *Tested* with the date. Changing the windows or how they are read clears it.
 - `profiles\my_relay.json` is your private working profile (gitignored). Without `--profile`, CPR opens the profile you used last, else `my_relay`, else the example.
 
-![The profile editor: profile name, direction, and the Source window (A), Target window (B) and Checks tabs](screenshots/profile_editor.png)
-
 ## Choosing a window: Pick with the mouse or from a list
 On the App A and App B cards (the **⋮** menu), in the profile editor and in the setup guide:
 
@@ -124,10 +118,6 @@ On the App A and App B cards (the **⋮** menu), in the profile editor and in th
 - **Choose from a list** does the same from the keyboard: it lists visible windows with their title, program and size. Type to filter, then Enter or double-click. In the profile editor the list fills in a title pattern that ignores changing parts such as counters; you can edit it.
 - On the Relay tab, a pick in the example profile is saved to your own profile, `my_relay`, so the example stays as shipped. The same window can't be both the source and the target.
 - **Find parts automatically…** (profile editor) reads one window through UI Automation (read-only) and lists candidates in plain words: *chat box*, *copy button*, *send/stop button*, *message text*. Select a row to outline it on screen, then use it: *Use as chat box*, *Use as Copy button*, *Use as Stop button*, *Read the last message text*, or *Finished = text stops changing*.
-
-![Pick with the mouse: the window under the pointer is outlined, with its title and program](screenshots/lw_pick_hover.png)
-
-![After the pick: the window is saved and matches exactly one window](screenshots/lw_pick_done.png)
 
 ## Modes: Dry-run and Live
 | Mode | What happens |
@@ -155,12 +145,6 @@ While CPR waits, the run bar says **Waiting for you: do the action in ‹window�
 
 The run bar never takes the keyboard focus, so you can work in the other window while it shows. F7 is registered only while CPR waits for you.
 
-![Waiting for you: a hand-off before CPR pastes](screenshots/lw_wait.png)
-
-![Waiting for you after a time-out](screenshots/lw_wait_timeout.png)
-
-![Paused: use your windows, then Continue](screenshots/lw_paused.png)
-
 ## The Safety check
 Before every Live run (also from a shortcut with `--autostart`), the Safety check shows:
 
@@ -174,7 +158,6 @@ Before every Live run (also from a shortcut with `--autostart`), the Safety chec
 **Cancel** is the default button. **Check again** looks at both windows once more. The start button names the action: **Start Live** or **Start Live (ask before each paste)**. CPR then sticks to the windows you confirmed: if one closes, its title stops matching, or it belongs to another program, the run stops with *The window changed* or *The window was closed*.
 
 A Live run started from a shortcut counts down for 5 seconds (Settings › Safety) on the run bar with a **Cancel** button before the first action.
-
 
 ## The run bar
 While a Live run is active a small bar sits at the top of the screen. It stays behind your other apps (unless *Keep the run bar on top* is on) and comes on top, fully opaque, when CPR needs you. It shows the mode, the round, the current action and **Pause**, **Stop** and **Details** (brings the main window back). It never takes keyboard focus, so the app CPR is typing into keeps it. Drag it to move it; click the CPR mark to bring the main window back.
@@ -304,4 +287,4 @@ All paths are relative to the folder that holds `config.json`.
 Treat these files as private. More in [PRIVACY.md](PRIVACY.md).
 
 ## Responsible use
-CPR sends keystrokes and text on your behalf. Use it only with your own apps and accounts, watch the first Live runs with *Ask me before each paste* on, start with *Max rounds* 1, and respect each app's terms of service and usage limits; some services forbid automation. Read [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) and the [disclaimer](../README.md#disclaimer).
+CPR sends keystrokes and text on your behalf. Use it only with your own apps and accounts, watch the first Live runs with *Ask me before each paste* on, start with *Max rounds* 1, and respect each app's terms of service and usage limits; some services forbid automation. Read [Safety and responsible use](SAFETY.md#responsible-use) and the [disclaimer](../README.md#disclaimer).

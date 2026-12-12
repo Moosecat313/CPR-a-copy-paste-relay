@@ -3,6 +3,8 @@
 CPR — Copy-Paste Relay. The current published release is [v0.10.0](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.10.0), December 12, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
 
 ## [Unreleased]
+- **Docs:** a new demo GIF at the top of the README shows the 0.10 home screen (pick, Preview, Start Live, the reply streaming in and landing). Screenshots refreshed; the house-style, responsible-use and releasing pages were merged into the safety page and CONTRIBUTING, and outdated screenshots and a screenshot helper script were removed.
+- Small interface touches: a subtitle that does not fit is left out instead of being cut mid-word, and the run bar says "chat box".
 
 ## [0.10.0] - 2026-12-12
 - **Step rail home screen:** A visible rail (Pick → Check → Preview → Live) shows your current step and what comes next. A banner names the one next action in plain words. The main button always matches the step.
@@ -44,7 +46,7 @@ CPR — Copy-Paste Relay. The current published release is [v0.10.0](https://git
 - **Cable-first Home:** choose two windows, read the direction at a glance, and follow one main action. The cable stacks vertically in a narrow window.
 - **Preview before Live:** Home reports whether the connection is ready and confirms nothing was sent. The existing Target check still requires approval before Live starts.
 - **Less clutter:** run controls show while a relay is active. Connection options keep profiles and other advanced setup off the main path.
-- **[Windows Utility House Style v1.1](docs/WINDOWS_UTILITY_HOUSE_STYLE.md):** shared icons and semantic red, CPR's yellow accent, visible keyboard focus, explicit safety labels and Windows contrast support.
+- **Shared house style v1.1:** shared icons and semantic red, CPR's yellow accent, visible keyboard focus, explicit safety labels and Windows contrast support.
 
 ## [0.8.1] - 2026-12-04
 

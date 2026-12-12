@@ -49,7 +49,7 @@
 Only what CPR types and pastes into the **target window you chose**: the relayed text. What that app then does with it (including sending it over a network) is governed by that app, not CPR. Choose your pairing accordingly.
 
 ## Repository and releases
-The repository ignores `logs\`, round files, `state.json`, `*.log`, `my_*.json` profiles, screenshots folders and the built exe, and CI scans the full git history for secrets. The screenshots in `docs\screenshots\` show only CPR windows with the example profile (the Safety check is pointed at two empty example windows); they contain no text from other apps and no personal paths. If you contribute, never commit logs, round texts, private profiles or screenshots of real conversations.
+The repository ignores `logs\`, round files, `state.json`, `*.log`, `my_*.json` profiles, screenshots folders and the built exe, and CI scans the full git history for secrets. The screenshots in `docs\screenshots\` and the demo GIF (`docs/demo.gif`) show only CPR windows and made-up example windows; they contain no text from other apps and no personal paths. If you contribute, never commit logs, round texts, private profiles or screenshots of real conversations.
 
 ## Sharing logs for support
 Use **Copy log for sharing** on the Log tab: it copies the log with window titles and quoted text replaced by placeholders. Read it before posting. Never attach `logs\rounds\*.txt` or `my_relay.json`.

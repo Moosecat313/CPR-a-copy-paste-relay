@@ -7,6 +7,8 @@
 </p>
 <p align="center"><a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.10.0">Download v0.10.0</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
+<p align="center"><img src="docs/demo.gif" alt="CPR demo: pick App A and App B, choose the direction, Preview, Start Live; the reply streams into App A, CPR waits, and the full reply lands in App B" width="820"></p>
+
 CPR watches two selected Windows applications, reads a completed reply, and transfers text to the other application's chat box. A two-way profile can relay the reply back. It uses Windows UI Automation with optional pixel and OCR checks, not an AI model or a service-specific API. It is intended for authorized, user-controlled workflows.
 
 **Current release: v0.10.0 (December 12, 2026), a simpler home screen: pick App A and App B, choose the direction, Preview, then Start Live.** A step rail and one banner always say what comes next; advanced controls stay one click away under **More options**. The Windows x64 executable is about 34 MB, most of it the optional offline OCR engine. The release page lists the exact SHA-256 checksums.
@@ -77,7 +79,7 @@ See [architecture](docs/ARCHITECTURE.md) for the complete lifecycle, threading, 
 
 CPR runs locally with no telemetry or network code in the relay. Help may open online documentation when local guides are missing. The applications being controlled may themselves send text to remote services. Live requires explicit target confirmation; guards check empty/busy targets, focus, repeat text, size, optional matching rules, suspected secrets and max rounds (default one). A failed check halts rather than silently retrying a send. Clipboard text is restored; images and files on the clipboard are not restored. Local round-text logging is optional and subject to retention; private profiles and logs are excluded from the repository.
 
-Use CPR only with authorized applications and accounts, respect their terms, controls and usage limits, and do not use it to evade them. Read [Security](SECURITY.md), [Privacy](docs/PRIVACY.md), [Threat model](docs/THREAT_MODEL.md) and [Responsible use](docs/RESPONSIBLE_USE.md). Secret detection and window checks reduce risk; they do not guarantee protection from every failure or make untrusted content safe.
+Use CPR only with authorized applications and accounts, respect their terms, controls and usage limits, and do not use it to evade them. Read [Security](SECURITY.md), [Privacy](docs/PRIVACY.md), [Threat model](docs/THREAT_MODEL.md) and [Safety and responsible use](docs/SAFETY.md). Secret detection and window checks reduce risk; they do not guarantee protection from every failure or make untrusted content safe.
 
 ## Development progression
 
@@ -108,7 +110,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\pyinstaller --noconfirm --clean CopyPasteRelay.spec
 ```
 
-The interactive `python selftest.py` uses fake windows and the clipboard; run it only on a suitable Windows test desktop, not real accounts. CI compiles, lints, runs smoke and link checks, audits pinned dependencies, scans secrets and packages the executable with SHA-256 checksums. CodeQL adds static security analysis. CI does not run the live interactive self-test. See [Contributing](CONTRIBUTING.md) and [Releasing](docs/RELEASING.md).
+The interactive `python selftest.py` uses fake windows and the clipboard; run it only on a suitable Windows test desktop, not real accounts. CI compiles, lints, runs smoke and link checks, audits pinned dependencies, scans secrets and packages the executable with SHA-256 checksums. CodeQL adds static security analysis. CI does not run the live interactive self-test. See [Contributing](CONTRIBUTING.md) (it also covers releasing).
 
 ## Documentation
 
@@ -116,12 +118,10 @@ The interactive `python selftest.py` uses fake windows and the clipboard; run it
 |---|---|
 | [User guide](docs/USER_GUIDE.md) | [Architecture](docs/ARCHITECTURE.md) |
 | [Chat-box relay guide](docs/CHATBOX_GUIDE.md) | [Configuration reference](docs/CONFIGURATION.md) |
-| [Safety model](docs/SAFETY.md) | [Security report](SECURITY-REPORT.md) |
-| [Profiles](docs/PROFILES.md) | [Contributing](CONTRIBUTING.md) |
-| [Troubleshooting](docs/TROUBLESHOOTING.md) | [Releasing](docs/RELEASING.md) |
-| [Privacy](docs/PRIVACY.md) | [Threat model](docs/THREAT_MODEL.md) |
-| [Responsible use](docs/RESPONSIBLE_USE.md) | [Security](SECURITY.md) |
-| | [Shared house style v1.1](docs/WINDOWS_UTILITY_HOUSE_STYLE.md) |
+| [Safety and responsible use](docs/SAFETY.md) | [Security report](SECURITY-REPORT.md) |
+| [Profiles](docs/PROFILES.md) | [Contributing and releasing](CONTRIBUTING.md) |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | [Threat model](docs/THREAT_MODEL.md) |
+| [Privacy](docs/PRIVACY.md) | [Security](SECURITY.md) |
 
 All screenshots use example windows, not private conversations. The user guide retains the full walkthrough and current UI examples.
 

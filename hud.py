@@ -224,7 +224,7 @@ class RunHud(tk.Toplevel):
         else:
             paste = info.get("action") == "paste"
             self._prompt(("Paste %s characters into %s?" % (f"{info.get('chars', 0):,}", dest)) if paste else f"Press Enter (send) in {dest}?",
-                         "Window: \u201c%s\u201d   \u00b7   message box: %s" % (info.get("title", "?"), info.get("composer") or "(found)"), "",
+                         "Window: \u201c%s\u201d   \u00b7   chat box: %s" % (info.get("title", "?"), info.get("composer") or "(found)"), "",
                          info.get("preview") or "", "\u2713  Paste" if paste else "\u2713  Send", paste,
                          (f"{ck} = confirm" if ck else "Use the buttons to confirm"))
 
