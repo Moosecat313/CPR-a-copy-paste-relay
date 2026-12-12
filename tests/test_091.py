@@ -211,5 +211,16 @@ with tempfile.TemporaryDirectory() as tmpdir:
     st = settle.SettleTuner(path, floor=1.0, ceiling=10.0)
     check("13: damaged file", st.value("k") == 1.0)
 
+# Test 14: a panel with side margins of another colour still splits into bands (empty rows match the most common row)
+def margined(w, h, rows):
+    im = canvas(w, h, rows); b = bytearray(im.buf)
+    for y in range(h):
+        for x in list(range(0, 4)) + list(range(w - 4, w)):
+            o = (y * w + x) * 4; b[o:o + 3] = bytes((200, 200, 200))
+    return Img(w, h, bytes(b))
+mg = margined(100, 80, [(10, 16), (40, 46)])
+check("14a: margins do not merge the bands", len(spotocr.bands(mg)) == 2)
+check("14b: empty margined rows are blank", spotocr.blank_rows(mg)[0] is True and spotocr.blank_rows(mg)[12] is False)
+
 print("ALL PASS" if ok else "SOME FAILED")
 sys.exit(0 if ok else 1)

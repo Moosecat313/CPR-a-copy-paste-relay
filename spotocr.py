@@ -17,13 +17,32 @@ def row_is_blank(img, y, tol=12):
     return True
 
 
+def blank_rows(img, tol=12):
+    """[bool] per row: True when the row holds only background. A row is background when it is one flat colour, or when it
+    matches the most common row of the picture (a window with side margins or a panel has the same margins on every empty row)."""
+    w4 = img.w * 4
+    rows = [img.buf[y * w4:(y + 1) * w4] for y in range(img.h)]
+    counts = collections.Counter(rows)
+    ref, n = counts.most_common(1)[0] if rows else (None, 0)
+    if n < max(3, img.h // 10):
+        ref = None
+    out = []
+    for y, row in enumerate(rows):
+        if ref is not None and (row == ref or not any(abs(a - b) > tol for a, b in zip(row, ref))):
+            out.append(True)
+        else:
+            out.append(row_is_blank(img, y, tol))
+    return out
+
+
 def bands(img, tol=12, min_gap=2, pad=4):
     """Horizontal bands of non-blank rows: [(y0, y1)] half-open, top to bottom, padded and merged."""
     if img.w == 0 or img.h == 0:
         return []
+    blank = blank_rows(img, tol)
     raw, in_band, start, gap = [], False, 0, 0
     for y in range(img.h):
-        if not row_is_blank(img, y, tol):
+        if not blank[y]:
             if not in_band:
                 start, in_band = y, True
             gap = 0

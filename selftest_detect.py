@@ -5,7 +5,7 @@ import copy, json, os, shutil, subprocess, sys, time
 import profiles
 
 HERE = os.path.dirname(os.path.abspath(__file__)); os.chdir(HERE)
-LOGS = "logs_detect"; shutil.rmtree(LOGS, ignore_errors=True); os.makedirs(LOGS)
+LOGS = "logs_detect"; shutil.rmtree(LOGS, ignore_errors=True); os.makedirs(LOGS, exist_ok=True)
 cfg = json.load(open("config.json"))
 cfg["pixel_check"] = False; cfg["uia"]["min_elements"] = 0; cfg["poll_interval_s"] = 0.3
 cfg["ocr"]["enabled"] = True
@@ -166,7 +166,7 @@ json.dump(cfg3, open(f"{LOGS}/config_case3.json", "w"), indent=1)
 src3 = win(base["a"], "RelayFake-DetP")
 src3["composer"]["edit_name"] = ""
 src3["copy"].update(mode="ocr", min_chars=20)
-src3["copy"]["ocr_region"] = [0.0, 0.08, 1.0, 0.62]
+src3["copy"]["ocr_region"] = [0.0, 0.2, 1.0, 0.66]          # the painted reply panel (not the search box above it)
 src3["busy"].update(method="text_stable", text_stable_s=1.0, stop_button_regex="")
 tgt3 = win(base["b"], "RelayFake-Target")
 prof3 = profiles.normalize(dict(
@@ -203,6 +203,38 @@ try:
     check("the mid-reply pause was learned for the settle wait", settle_ok)
 finally:
     stop(procs3, [FP, FAKE])
+
+# ---- Case 4: spot reading on a painted window: while a reply grows, the finished paragraph is not read again
+import detect, ocrengine, spotocr  # noqa: E402
+FS = os.path.join(LOGS, "fs"); os.makedirs(FS, exist_ok=True)
+procs4 = []
+try:
+    procs4.append(start("RelayFake-DetS", FS, "-Paint"))
+    time.sleep(7)
+    P1 = "The first paragraph is finished early and never changes again while the rest of the reply is written."
+    P2 = ("The second paragraph keeps growing for several seconds, so it is the only part that has to be read again. " * 3).strip()
+    open(os.path.join(FS, "stream_pause_ms.txt"), "w").write("100")
+    open(os.path.join(FS, "stream_go.txt"), "w", encoding="utf-8").write(P1 + "\n\n" + P2)
+    hw = detect.find_window(dict(title_regex=["^RelayFake-DetS$"]))[0]
+    def area():
+        img = detect.capture(hw); return img.crop(0, int(img.h * 0.2), img.w, int(img.h * 0.66))
+    read_ocr = ocrengine.reader({"engine": "bundled"})
+    sp = spotocr.SpotReader(read_ocr)
+    time.sleep(8)                                            # P1 done, P2 still streaming
+    sp.read(area()); c1, r1 = sp.stats["calls"], sp.stats["reused"]
+    time.sleep(2)
+    a2 = area(); t0 = time.perf_counter(); sp.read(a2); t_spot = time.perf_counter() - t0
+    t0 = time.perf_counter(); full = read_ocr(a2); t_full = time.perf_counter() - t0
+    print(f"spot read {t_spot * 1000:.0f} ms vs whole area {t_full * 1000:.0f} ms; stats {sp.stats}")
+    check("spot reading: the finished paragraph was reused, only the growing part was read again",
+          sp.stats["reused"] > r1 and sp.stats["calls"] == c1 + 1)
+    time.sleep(10)
+    a3 = area(); txt = sp.text(a3); c3 = sp.stats["calls"]; again = sp.text(a3)
+    check("spot reading: an unchanged area is not read again at all", sp.stats["calls"] == c3 and again == txt)
+    check("spot reading gives the same text as reading the whole area",
+          " ".join(txt.split()) == " ".join(" ".join(t for t, _, _ in read_ocr(a3)).split()))
+finally:
+    stop(procs4, [FS])
 
 print("ALL PASS" if ok else "SOME FAILED")
 sys.exit(0 if ok else 1)
