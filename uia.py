@@ -216,11 +216,18 @@ def _name_match(name, spec):
 
 
 def find_edit(items, name):
-    """The composer: the last Edit with this name (exact, or 're:<regex>'); name '' = the last Edit in the window."""
-    c = [it for it in items if it.ctype == "Edit" and (not name or _name_match(it.name, name))]
-    if not c and name:  # some apps expose the composer as a Document
-        c = [it for it in items if it.ctype == "Document" and _name_match(it.name, name)]
-    return c[-1] if c else None
+    """The composer: the last Edit with this name (exact, or 're:<regex>'). With name '' it is the chat box: of the
+    visible Edits (or Documents, if there are none) the lowest one on screen, so a search box at the top never wins."""
+    if name:
+        c = [it for it in items if it.ctype == "Edit" and _name_match(it.name, name)]
+        if not c:  # some apps expose the composer as a Document
+            c = [it for it in items if it.ctype == "Document" and _name_match(it.name, name)]
+        return c[-1] if c else None
+    for ct in ("Edit", "Document"):
+        c = [it for it in items if it.ctype == ct and it.rect.right > it.rect.left and it.rect.bottom > it.rect.top]
+        if c:
+            return max(c, key=lambda it: (it.rect.bottom, it.idx))
+    return None
 
 
 def last_index(items, ctype, pattern):

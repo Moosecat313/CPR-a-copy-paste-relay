@@ -326,8 +326,9 @@ class Relay:
             state = "unknown"
         elif pix == "busy" or stop:
             state = "busy"
-        elif ep["busy"]["method"] == "text_stable":
-            state = "done" if stable_for >= ep["busy"]["text_stable_polls"] * poll else "busy"
+        elif ep["busy"]["method"] == "text_stable":     # finished = the text stopped changing for long enough
+            need = ep["busy"].get("text_stable_s") or ep["busy"]["text_stable_polls"] * poll
+            state = "done" if stable_for >= need else "busy"
         else:
             state = "done" if pix in ("done", "n/a") else "unknown"
         banner = uia.current_banner(items, edit, self.u["banner_max_gap_px"], ep["stop_text"],
@@ -440,13 +441,27 @@ class Relay:
         self.log.info("ACTION copy from %s: %s", self.nm(src), item)
         return uia.copy_via(item, r["hwnd"], self.w["copy_wait_s"], self.u["copy_click_fallback"], self.log)
 
+    def settled(self, src, r):
+        """Last check before taking a reply: read the window again after waits.settle_s; if the text still changes
+        (a reply that paused mid-stream) wait until it is done again. Returns the fresh look."""
+        gap = self.w.get("settle_s", 1.0)
+        for _ in range(5):
+            if gap <= 0:
+                return r
+            self.sleep(gap); r2 = self.look(src)
+            if r2["sig"] == r["sig"] and r2["state"] != "busy":
+                return r2
+            self.log.info("  %s is still writing - waiting for it to finish", self.nm(src))
+            r = self.wait_state(src, "done", self.w.get("a_timeout_s", 1800) if src == "a" else self.w.get("b_timeout_s", 14400), self.w["stable_polls"])
+        raise Halt(f"{self.nm(src)} kept changing; not taking a half-written reply", code="timeout", who=self.nm(src))
+
     def transfer(self, src, dest, rnd):
         """Take text from src, paste + Enter into dest. self.progress records what was done (for the halt report)."""
         pr = self.progress = dict(src=src, dest=dest, round=rnd, copied=False, pasted=False, entered=False, saved=None,
                                   chars=0, preview="", dest_title="", time=time.time())
         snap = uia.clip_snapshot() if self.priv["restore_clipboard"] else None
         try:
-            r = self.look(src)
+            r = self.settled(src, self.look(src))
             text = self.pick_source_text(src, r)
             pr.update(copied=True, chars=len(text), preview=guards.preview(text))
             digest, key = self.check_text(src, dest, text)
