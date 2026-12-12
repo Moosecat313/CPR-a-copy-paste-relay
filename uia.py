@@ -14,7 +14,7 @@ _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _H = wintypes.HANDLE
 for _n, _res, _args in (
         ("GetForegroundWindow", wintypes.HWND, ()), ("IsIconic", wintypes.BOOL, (wintypes.HWND,)),
-        ("ShowWindow", wintypes.BOOL, (wintypes.HWND, ctypes.c_int)), ("SetForegroundWindow", wintypes.BOOL, (wintypes.HWND,)),
+        ("ShowWindow", wintypes.BOOL, (wintypes.HWND, ctypes.c_int)), ("SetForegroundWindow", wintypes.BOOL, (wintypes.HWND,)), ("BringWindowToTop", wintypes.BOOL, (wintypes.HWND,)),
         ("OpenClipboard", wintypes.BOOL, (wintypes.HWND,)), ("CloseClipboard", wintypes.BOOL, ()),
         ("EmptyClipboard", wintypes.BOOL, ()), ("IsClipboardFormatAvailable", wintypes.BOOL, (wintypes.UINT,)),
         ("GetClipboardData", _H, (wintypes.UINT,)), ("SetClipboardData", _H, (wintypes.UINT, _H)),
@@ -142,6 +142,7 @@ class Skip(Exception):
     """Step mode: you chose Skip at the paste prompt; nothing was pasted."""
 
 
+OWN_CLIP = [None]     # clipboard sequence number right after CPR's own last write (or the Copy it triggered)
 PRIVATE = [True]      # mark relayed clipboard text 'not for clipboard history / cloud clipboard' (privacy setting)
 LAST_INJECT = [0.0]   # time of the last keystroke / click CPR itself sent (to tell your input from ours)
 
@@ -178,7 +179,12 @@ class Item:
 def snapshot(hwnd, min_elements=60):
     """Flat list of UIA elements in tree order. Some apps only expose their accessibility tree after the first query,
     so a tiny first result is retried once."""
-    root = _IUIA.ElementFromHandle(hwnd)
+    try:
+        root = _IUIA.ElementFromHandle(hwnd)
+    except (comtypes.COMError, ValueError, OSError):     # window busy or just closed: one short retry, then nothing
+        time.sleep(0.3)
+        try: root = _IUIA.ElementFromHandle(hwnd)
+        except (comtypes.COMError, ValueError, OSError): return []
     for attempt in (1, 2):
         out = []
         try:
@@ -412,9 +418,10 @@ def clip_set(text, private=None):
                         _set_data(f["monitor"], b"\x00")
                     except Exception:
                         pass
-                return
             finally:
                 _u32.CloseClipboard()
+            OWN_CLIP[0] = clip_seq()
+            return
         except Exception:
             time.sleep(0.1)
     raise Halt("could not write the clipboard", code="clipboard")
@@ -438,6 +445,7 @@ def clip_snapshot():
                     fmts.append(f)
                 text = _get_text() if CF_UNICODETEXT in fmts else None
                 textish = {CF_UNICODETEXT, CF_TEXT, CF_OEMTEXT, CF_LOCALE}
+                OWN_CLIP[0] = None
                 return dict(text=text, other=any(x not in textish and x < 0xC000 for x in fmts))
             finally:
                 _u32.CloseClipboard()
@@ -450,6 +458,11 @@ def clip_restore(snap, log=None):
     """Put the earlier clipboard text back (kept out of clipboard history so it isn't duplicated there).
     If there was no text before, empty the clipboard so the relayed text doesn't linger."""
     if not snap:
+        return
+    if OWN_CLIP[0] is None:
+        return                                  # CPR never changed the clipboard: nothing to put back
+    if clip_seq() != OWN_CLIP[0]:               # something else copied since CPR's last write: that wins
+        if log: log.info("  clipboard left as is: something new was copied while CPR worked")
         return
     try:
         if snap.get("text") is not None:
@@ -476,11 +489,15 @@ def foreground(hwnd):
     _mark()
     ctypes.windll.user32.keybd_event(0x12, 0, 0, 0)       # ALT tap lets SetForegroundWindow through
     ctypes.windll.user32.keybd_event(0x12, 0, 2, 0)
-    _u32.SetForegroundWindow(hwnd)     # may be refused; the check below decides
-    for _ in range(10):
-        time.sleep(0.1)
-        if _fg() == hwnd:
-            return True
+    for attempt in (1, 2):                 # Windows may refuse the first request; one more try, then give up
+        _u32.SetForegroundWindow(hwnd)
+        for _ in range(10):
+            time.sleep(0.1)
+            if _fg() == hwnd:
+                return True
+        if attempt == 1:
+            _u32.BringWindowToTop(hwnd); _mark()
+            ctypes.windll.user32.keybd_event(0x12, 0, 0, 0); ctypes.windll.user32.keybd_event(0x12, 0, 2, 0)
     return False
 
 
@@ -494,8 +511,12 @@ def copy_via(item, hwnd, wait_s, click_fallback, log):
     def changed():
         end = time.time() + wait_s
         while time.time() < end:
-            if clip_seq() != seq0 and clip_get().strip():
-                return True
+            s = clip_seq()
+            if s != seq0 and clip_get().strip():
+                time.sleep(0.15)                 # let an app that writes in several steps finish
+                if clip_seq() == s:
+                    return True
+                continue
             time.sleep(0.1)
         return False
 
@@ -509,7 +530,7 @@ def copy_via(item, hwnd, wait_s, click_fallback, log):
         log.warning("  clipboard unchanged after Invoke -> real mouse click on the Copy button")
         _mark(); item.w.click_input()
         ok = changed()
-    text = clip_get()
+    text = clip_get(); OWN_CLIP[0] = clip_seq()
     if not ok or not text.strip():
         raise Halt("clipboard did not change / is empty after Copy", code="copy_failed")
     if text == prev:

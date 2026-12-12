@@ -26,10 +26,21 @@ if WIN:
     gdi32.SelectObject.argtypes = [wt.HDC, wt.HGDIOBJ]; gdi32.SelectObject.restype = wt.HGDIOBJ
     gdi32.DeleteObject.argtypes = [wt.HGDIOBJ]; gdi32.DeleteDC.argtypes = [wt.HDC]
     gdi32.GetDIBits.argtypes = [wt.HDC, wt.HBITMAP, wt.UINT, wt.UINT, ctypes.c_void_p, ctypes.c_void_p, wt.UINT]
+    try: user32.GetDpiForWindow.argtypes = [wt.HWND]; user32.GetDpiForWindow.restype = wt.UINT
+    except AttributeError: pass
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
     except Exception:
         pass
+
+
+def dpi_scale(hwnd):
+    """Display scale of a window (1.0 at 100 %, 1.5 at 150 %). CPR is DPI aware, so captures are in real pixels."""
+    try:
+        d = user32.GetDpiForWindow(hwnd)
+        return d / 96 if d else 1.0
+    except Exception:
+        return 1.0
 
 
 # ---------------------------------------------------------------- windows
@@ -156,6 +167,12 @@ class Img:
         s = self.w * 4
         return Img(x1 - x0, y1 - y0, b"".join(self.buf[y * s + x0 * 4:y * s + x1 * 4] for y in range(y0, y1)))
 
+    def resize(self, w, h):
+        """Nearest-neighbour copy at w x h (for comparing a reference taken at another display scale)."""
+        w, h = max(1, int(w)), max(1, int(h)); s, b = self.w * 4, self.buf
+        xs = [min(self.w - 1, x * self.w // w) * 4 for x in range(w)]
+        return Img(w, h, b"".join(b"".join(b[r + x:r + x + 4] for x in xs) for r in (min(self.h - 1, y * self.h // h) * s for y in range(h))))
+
     def gray(self):
         """Luma (0.299 R + 0.587 G + 0.114 B) bytes."""
         b = self.buf
@@ -176,13 +193,17 @@ class Img:
 
 
 def capture(hwnd, rect=None):
-    """PrintWindow capture (works while occluded). Returns an Img (BGRA)."""
+    """PrintWindow capture (works while occluded). Returns an Img (BGRA); an empty Img (w = 0) when the window has no
+    size (minimised) or refuses to draw, so a failed capture never reads as a real picture."""
     l, t, r, b = rect or _rect(hwnd)
     w, h = r - l, b - t
+    if w <= 0 or h <= 0 or user32.IsIconic(hwnd):
+        return Img(0, 0, b"")
     wdc = user32.GetWindowDC(hwnd); mem = gdi32.CreateCompatibleDC(wdc)
     bmp = gdi32.CreateCompatibleBitmap(wdc, w, h); old = gdi32.SelectObject(mem, bmp)
     try:
-        user32.PrintWindow(hwnd, mem, 2)  # 2 = PW_RENDERFULLCONTENT
+        if not user32.PrintWindow(hwnd, mem, 2):  # 2 = PW_RENDERFULLCONTENT
+            gdi32.SelectObject(mem, old); return Img(0, 0, b"")
         hdr = (ctypes.c_uint32 * 10)(40, w, (-h) & 0xFFFFFFFF, 1 | (32 << 16), 0, 0, 0, 0, 0, 0)   # BITMAPINFOHEADER, top-down, 32 bpp
         buf = ctypes.create_string_buffer(w * h * 4)
         gdi32.SelectObject(mem, old)
@@ -220,11 +241,13 @@ def _hsv(b, g, r):
 
 
 # ---------------------------------------------------------------- button
-def find_button(img, cfg):
+def find_button(img, cfg, scale=1.0):
     """Locate the round blue composer button. Returns dict(cx, cy, r, glyph metrics) or None.
     Blue pixels in the search area are grouped into connected blobs; a blob counts as round when its bounding box is
-    about square and its filled area (holes such as the white glyph included) is close to the circle that fits the box."""
+    about square and its filled area (holes such as the white glyph included) is close to the circle that fits the box.
+    scale = the window's display scale: the size limits (set at 100 %) only widen with it, never narrow."""
     H, W = img.h, img.w
+    a_lo, a_hi = cfg["min_area"] * min(1.0, scale * scale), cfg["max_area"] * max(1.0, scale * scale)
     fx0, fy0, fx1, fy1 = cfg["search_frac"]
     x0, y0, x1, y1 = int(fx0 * W), int(fy0 * H), int(fx1 * W), int(fy1 * H)
     lo, hi = cfg["hsv_lo"], cfg["hsv_hi"]; buf, bw = img.buf, img.w
@@ -249,7 +272,7 @@ def find_button(img, cfg):
         xs, ys = [c[0] for c in comp], [c[1] for c in comp]
         bx0, bx1, by0, by1 = min(xs), max(xs), min(ys), max(ys); w, h = bx1 - bx0 + 1, by1 - by0 + 1
         area = _filled_area(set(comp), bx0, by0, w, h) * (w - 1) * (h - 1) / (w * h)   # pixel count -> outline area
-        if not cfg["min_area"] <= area <= cfg["max_area"] or not 0.75 <= w / h <= 1.33:
+        if not a_lo <= area <= a_hi or not 0.75 <= w / h <= 1.33:
             continue
         roundness = area / (math.pi * ((max(w, h) - 1) / 2) ** 2)     # 1.0 for a circle, 1.27 for a square
         if not cfg["min_circularity"] <= roundness <= 1.12:
@@ -297,12 +320,37 @@ def classify_glyph(btn, cfg):
     return "stop" if solid else "other"
 
 
-def match_ref(img, ref_path, near=None, reach=3):
+_REFS = {}
+
+
+def _ref(path, bcfg):
+    """Reference crop and the radius of the button in it, cached until the file changes (read once, not every poll)."""
+    mt = os.path.getmtime(path); hit = _REFS.get(path)
+    if not hit or hit[0] != mt:
+        ref = Img.from_png(path)
+        rb = find_button(ref, dict(bcfg, search_frac=[0, 0, 1, 1], min_area=1, max_area=10 ** 7)) if bcfg else None
+        hit = _REFS[path] = (mt, ref, rb["r"] if rb else None)
+    return hit[1], hit[2]
+
+
+def match_ref(img, ref_path, near=None, reach=3, r_now=None, bcfg=None):
     """Best normalised correlation (grey) of a reference crop placed on the detected button, trying shifts of up to
-    `reach` pixels (the crop is saved centred on the button by capture_refs.py). None if the ref file is missing."""
+    `reach` pixels (the crop is saved centred on the button by capture_refs.py). None if the ref file is missing.
+    With r_now (the button radius found now) a reference taken at another display scale is also tried resized to
+    match, and the better score counts."""
     if not ref_path or not os.path.exists(ref_path):
         return None
-    ref = Img.from_png(ref_path); rg = ref.gray(); rw, rh = ref.w, ref.h
+    ref, r_ref = _ref(ref_path, bcfg)
+    best = _ncc(img, ref, near, reach)
+    if r_now and r_ref and abs(r_now / r_ref - 1) > 0.08:
+        k = r_now / r_ref; alt = _ncc(img, ref.resize(round(ref.w * k), round(ref.h * k)), near, reach)
+        if alt is not None and (best is None or alt > best):
+            best = alt
+    return best
+
+
+def _ncc(img, ref, near, reach):
+    rg = ref.gray(); rw, rh = ref.w, ref.h
     if near is None:
         near = (img.w // 2, img.h // 2)
     cx, cy = near; m = max(rw, rh)
@@ -319,16 +367,18 @@ def match_ref(img, ref_path, near=None, reach=3):
     return round(best, 2)
 
 
-def composer_state(img, refs, cfg):
+def composer_state(img, refs, cfg, scale=1.0):
     """refs = dict(idle=path, busy=path) reference crops ('' = none). Returns (state, info): busy / done / unknown."""
     bcfg = cfg["button"]
-    btn = find_button(img, bcfg)
+    if not img.w:
+        return "unknown", dict(reason="window could not be captured (minimised or not drawing)")
+    btn = find_button(img, bcfg, scale)
     if btn is None:
         return "unknown", dict(reason="no round blue button found")
     glyph = classify_glyph(btn, bcfg)
     near = (btn["cx"], btn["cy"])
-    idle = match_ref(img, refs.get("idle", ""), near)
-    busy = match_ref(img, refs.get("busy", ""), near)
+    idle = match_ref(img, refs.get("idle", ""), near, r_now=btn["r"], bcfg=bcfg)
+    busy = match_ref(img, refs.get("busy", ""), near, r_now=btn["r"], bcfg=bcfg)
     info = dict(btn=(btn["cx"], btn["cy"], btn["r"]), fill=btn["fill"], aspect=btn["aspect"],
                 glyph=glyph, idle_score=idle, busy_score=busy)
     thr = bcfg["idle_template_threshold"]
@@ -387,15 +437,17 @@ def ocr_lines(img, scale=2):
     return [(t, y0 / s, y1 / s) for t, y0, y1 in asyncio.run(_ocr_async(ocr_png(img, s)))]
 
 
-def banner_ocr(img, btn, cfg, regex):
-    """OCR the strip just above the composer for `regex` (e.g. a usage-limit banner)."""
+def banner_ocr(img, btn, cfg, regex, scale=1.0):
+    """OCR the strip just above the composer for `regex` (e.g. a usage-limit banner). Pixel offsets are set at
+    100 %; at another display scale the strip only grows (never misses what it saw before)."""
     o = cfg["ocr"]
-    if not o["enabled"] or btn is None:
+    if not o["enabled"] or btn is None or not img.w:
         return dict(banner=None)
-    top, bottom = o["above_button_px"]
+    up, dn = max(1.0, scale), min(1.0, scale)
+    top, bottom = o["above_button_px"]; top, bottom = int(top * up), int(bottom * dn)
     y0, y1 = max(btn["cy"] - top, 0), max(btn["cy"] - bottom, 1)
     lines = ocr_lines(img.crop(0, y0, img.w, y1), o["scale"])
-    s_top, s_bot = o["banner_strip_above_button_px"]
+    s_top, s_bot = o["banner_strip_above_button_px"]; s_top, s_bot = int(s_top * up), int(s_bot * dn)
     sy0, sy1 = btn["cy"] - s_top, btn["cy"] - s_bot
     banner = None
     for text, a, b in lines:

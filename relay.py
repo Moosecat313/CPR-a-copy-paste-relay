@@ -36,6 +36,33 @@ def project_dir():
 
 HERE = project_dir()
 OTHER = {"a": "b", "b": "a"}
+
+
+def text_digest(text):
+    """Fingerprint for the same-text check: line endings and runs of spaces don't make a text 'different'."""
+    return hashlib.sha1(re.sub(r"\s+", " ", text).strip().encode("utf-8")).hexdigest()
+
+
+def _legacy_digest(text):                      # 0.8 state files: sha1 of the stripped text
+    return hashlib.sha1(text.strip().encode("utf-8")).hexdigest()
+
+
+def load_state(path):
+    """The last-sent fingerprints; an unreadable file (cut off by a crash) starts empty instead of failing."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(path, data):
+    """Write via a temporary file and a rename, so a crash never leaves half a file."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
 PRIVACY_DEFAULTS = {"save_full_text": True, "log_text_preview": False, "keep_days": 30, "restore_clipboard": True,
                     "hide_from_clipboard_history": True}
 SAFETY_DEFAULTS = {"sensitive_guard": True, "pause_on_user_activity": True, "autostart_countdown_s": 5}
@@ -106,7 +133,7 @@ class Relay:
         uia.PRIVATE[0] = bool(self.priv["hide_from_clipboard_history"])
         self.ep, self.profile, self.two_way = cfg["ep"], cfg["profile"], cfg["two_way"]
         self.state_path = cfg["paths"]["state"]
-        self.last_sent = json.load(open(self.state_path)) if os.path.exists(self.state_path) else {}
+        self.last_sent = load_state(self.state_path)
         self.pins = dict(pins or {})          # role -> dict(hwnd, title, exe): the windows you confirmed
         self.hk, self.allow_once = hotkey_mgr, set(allow_once or ())
         # read by the GUI (display only)
@@ -284,7 +311,8 @@ class Relay:
         pix, info, img, btn = "n/a", {}, None, None
         if self.cfg["pixel_check"] and ep["pixel"]["enabled"]:
             img = detect.capture(hwnd)
-            pix, info = detect.composer_state(img, dict(idle=ep["pixel"]["idle_ref"], busy=ep["pixel"]["busy_ref"]), self.cfg)
+            scale = detect.dpi_scale(hwnd)
+            pix, info = detect.composer_state(img, dict(idle=ep["pixel"]["idle_ref"], busy=ep["pixel"]["busy_ref"]), self.cfg, scale)
             btn = dict(cx=info["btn"][0], cy=info["btn"][1], r=info["btn"][2]) if "btn" in info else None
         # text-stability signal (generic 'done' fallback): changed text = still busy. The first look is NOT stable:
         # the text has to stay unchanged for text_stable_polls checks first.
@@ -305,7 +333,7 @@ class Relay:
         banner = uia.current_banner(items, edit, self.u["banner_max_gap_px"], ep["stop_text"],
                                     (ep["copy"]["button"], ep["copy"]["user_msg_copy"]), ep.get("message_item_regex", ""))
         if not banner and ep["stop_text"] and ep["ocr_banner"] and img is not None and self.cfg["ocr"]["enabled"]:
-            banner = detect.banner_ocr(img, btn, self.cfg, ep["stop_text"])["banner"]
+            banner = detect.banner_ocr(img, btn, self.cfg, ep["stop_text"], detect.dpi_scale(hwnd))["banner"]
         self.last_look[role] = dict(state=state, title=title, exe=w["exe"], pix=pix, stop=bool(stop), banner=banner, time=now,
                                     composer_empty=not (edit and uia.edit_text(edit)), composer=edit.name if edit else None,
                                     has_composer=edit is not None, sig=sig, n=w.get("n", 1), hwnd=hwnd)
@@ -329,7 +357,9 @@ class Relay:
             r = self.look(role)
             self.guard(r)
             if r["state"] != last:
-                self.log.info("  %s state: %s (pixel=%s, stop_btn=%s)", self.nm(role), r["state"], r["pix"], bool(r["stop"]))
+                inf = r.get("info") or {}
+                why = inf.get("reason") or ", ".join(f"{k}={inf[k]}" for k in ("idle_score", "busy_score", "glyph") if inf.get(k) is not None)
+                self.log.info("  %s state: %s (pixel=%s, stop_btn=%s%s)", self.nm(role), r["state"], r["pix"], bool(r["stop"]), f"; {why}" if why else "")
                 last = r["state"]
             streak = streak + 1 if r["state"] == want else 0
             if streak >= stable:
@@ -374,8 +404,8 @@ class Relay:
         rx = self.profile["a_to_b" if dest == "b" else "b_to_a"]["must_match"]
         if rx:
             add(re.search(rx, text[:300]), "guard", "Matches your check for this direction", rx)
-        h = hashlib.sha1(text.strip().encode("utf-8")).hexdigest()
-        same = self.last_sent.get(f"{self.profile['id']}:{dest}") == h and h not in self.allow_once
+        h = text_digest(text)
+        same = self.last_sent.get(f"{self.profile['id']}:{dest}") in (h, _legacy_digest(text)) and h not in self.allow_once
         add(not same, "same_text", "Not the same as the last text sent")
         if self.s.get("sensitive_guard"):
             found = guards.sensitive_findings(text)
@@ -383,7 +413,7 @@ class Relay:
         return out
 
     def check_text(self, src, dest, text):
-        h = hashlib.sha1(text.strip().encode("utf-8")).hexdigest()
+        h = text_digest(text)
         for v in self.verdicts(dest, text):
             if not v["ok"]:
                 raw = {"empty": "text to send is empty", "too_long": f"text too long ({len(text)} chars)",
@@ -452,12 +482,13 @@ class Relay:
             try:
                 uia.send_enter(d["hwnd"], find, self.u, self.log, self.confirm)
             except Halt as e:
-                if e.code == "send_unverified":
+                if e.code == "send_unverified":     # it may have gone out: remember it, so it is never sent twice
                     pr["entered"] = "maybe"
+                    self.last_sent[key] = digest; save_state(self.state_path, self.last_sent)
                 raise
             pr["entered"] = True
             self.last_sent[key] = digest
-            json.dump(self.last_sent, open(self.state_path, "w"))
+            save_state(self.state_path, self.last_sent)
             if ho.get("when") == "after_send":
                 self.hand_off(dest, "step", f"the profile asks you to act in {self.nm(dest)} after sending", ho.get("note", ""), skippable=False)
         finally:

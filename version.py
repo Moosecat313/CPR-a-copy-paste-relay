@@ -2,4 +2,4 @@
 APP_NAME = "CPR"
 APP_LONG = "Copy-Paste Relay"
 APP_TITLE = f"{APP_NAME} \u2014 {APP_LONG}"
-__version__ = "0.8.2"
+__version__ = "0.9.0-dev"

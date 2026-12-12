@@ -325,6 +325,59 @@ with tempfile.TemporaryDirectory() as h2:
     check("Help opens the local guide when it exists", local and t_ == os.path.join(h2, "docs", "USER_GUIDE.md"))
     check("the guides folder falls back online too", dialogs.help_target(os.path.join(h2, "nope"), "")[0].endswith("/tree/main/docs"))
 
+# ---- 0.9 detection and automation hardening (synthetic pictures, CPR's own clipboard writes; no other app is touched)
+import detect as _d  # noqa: E402
+def _scene(k, w=400, h=200):
+    """A light window picture with the round blue send button at display scale k (radius 12 px at 100 %)."""
+    buf = bytearray([240, 240, 240, 255] * (w * h)); cx, cy, r = int(w * 0.85), int(h * 0.93) - int(14 * k), 12 * k
+    for y in range(h):
+        for x in range(w):
+            dx, dy = x - cx, y - cy; i = (y * w + x) * 4
+            if dx * dx + dy * dy <= r * r: buf[i:i + 3] = bytes([235, 130, 20])
+            if abs(dx) <= max(1, k) and -0.5 * r <= dy <= 0.5 * r or (abs(dy + 0.5 * r) <= max(1, k) and abs(dx) <= 0.35 * r): buf[i:i + 3] = b"\xff\xff\xff"
+    return _d.Img(w, h, bytes(buf)), (cx, cy)
+_bc = json.load(open(os.path.join(ROOT, "config.json")))["button"]
+im1, c1 = _scene(1); im3, c3 = _scene(3, 600, 300)
+b1, b3 = _d.find_button(im1, _bc), _d.find_button(im3, _bc)
+check("the send button is found at 100 %", b1 is not None and abs(b1["cx"] - c1[0]) <= 2 and abs(b1["cy"] - c1[1]) <= 2)
+check("at 300 % the 100 % size limits alone miss it; with the window's display scale it is found", b3 is None and _d.find_button(im3, _bc, 3.0) is not None)
+check("the display scale only widens the size limits (what was found at 100 % is still found)", _d.find_button(im1, _bc, 1.5) is not None and _d.find_button(im1, _bc, 0.8) is not None)
+with tempfile.TemporaryDirectory() as _t:
+    rp = os.path.join(_t, "idle.png"); im1.crop(c1[0] - 20, c1[1] - 20, c1[0] + 20, c1[1] + 20).to_png(rp)
+    im15, c15 = _scene(1.5, 500, 250); b15 = _d.find_button(im15, _bc, 1.5)
+    plain = _d.match_ref(im15, rp, (b15["cx"], b15["cy"]))
+    scaled = _d.match_ref(im15, rp, (b15["cx"], b15["cy"]), r_now=b15["r"], bcfg=_bc)
+    print("ref score at 150 %: plain", plain, "rescaled", scaled)
+    check("a reference taken at 100 % still matches at 150 % (resized to the button found now)", scaled is not None and scaled >= 0.8 and scaled > plain)
+    check("the reference is read once and cached until the file changes", rp in _d._REFS)
+    check("same picture, same scale: the reference still matches exactly", _d.match_ref(im1, rp, c1, r_now=b1["r"], bcfg=_bc) >= 0.99)
+st, inf = _d.composer_state(_d.Img(0, 0, b""), {}, json.load(open(os.path.join(ROOT, "config.json"))))
+check("a window that could not be captured reads as unknown, with the reason (never as idle or busy)", st == "unknown" and "captured" in inf["reason"])
+check("Img.resize keeps the corners", _d.Img(2, 2, bytes([1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0])).resize(4, 4).px(3, 3) == (4, 0, 0))
+check("same-text check ignores line endings and extra spaces", relay.text_digest("Hello  world\r\nok ") == relay.text_digest("Hello world\nok"))
+check("same-text check still tells different texts apart", relay.text_digest("Hello world") != relay.text_digest("Hello world!"))
+with tempfile.TemporaryDirectory() as _t:
+    sp = os.path.join(_t, "state.json"); relay.save_state(sp, {"p:b": "abc"})
+    ok1 = relay.load_state(sp) == {"p:b": "abc"} and not os.path.exists(sp + ".tmp")
+    open(sp, "w").write('{"p:b": "ab'); ok2 = relay.load_state(sp) == {}
+    check("last-sent state is written whole (temp file + rename) and a cut-off file starts empty instead of crashing", ok1 and ok2 and relay.load_state(os.path.join(_t, "none.json")) == {})
+if sys.platform == "win32":
+    _snap0 = uia.clip_snapshot()
+    try:
+        uia.clip_set("CPR smoke: before", private=True); snap = uia.clip_snapshot()
+        uia.clip_set("CPR smoke: relayed", private=True); uia.clip_restore(snap)
+        r1 = uia.clip_get() == "CPR smoke: before"
+        snap = uia.clip_snapshot(); uia.clip_set("CPR smoke: relayed", private=True)
+        uia._u32.OpenClipboard(None); uia._u32.EmptyClipboard(); uia._set_data(uia.CF_UNICODETEXT, "CPR smoke: you copied this"); uia._u32.CloseClipboard()
+        uia.clip_restore(snap); r2 = uia.clip_get() == "CPR smoke: you copied this"
+        snap = uia.clip_snapshot(); uia.clip_restore(snap); r3 = uia.clip_get() == "CPR smoke: you copied this"
+        check("clipboard: CPR puts back what you had before", r1)
+        check("clipboard: something you copied while CPR worked is never overwritten by the restore", r2)
+        check("clipboard: nothing to restore when CPR never wrote it", r3)
+    finally:
+        if _snap0 and _snap0.get("text") is not None:   # leave the clipboard as the test found it
+            uia.clip_set(_snap0["text"], private=True)
+
 # ---- GUI (tkinter): keyboard reachable, run bar never takes focus, Stop is the biggest, 640 x 480 works
 import argparse, shutil  # noqa: E402
 import tkinter as tk_  # noqa: E402
