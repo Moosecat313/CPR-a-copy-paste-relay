@@ -238,7 +238,8 @@ _BLANK = []
 def hide_title_icon(win):
     """No icon in CPR's own title bar (less on screen), while the taskbar and Alt+Tab keep CPR's icon. Uses the
     system's "don't draw the caption icon" window attribute; if that isn't available, the small icon (WM_SETICON,
-    ICON_SMALL) becomes a fully transparent one. The big icon is left alone either way."""
+    ICON_SMALL) becomes a fully transparent one as well. The big icon (taskbar, Alt+Tab) stays CPR's: if the window has
+    none of its own, it gets the window class icon."""
     if not WIN: return False
     try:                       # the documented way: don't draw the title bar icon (WTA_NONCLIENT, WTNCA_NODRAWICON)
         class WTA(ctypes.Structure): _fields_ = [("flags", ctypes.c_uint), ("mask", ctypes.c_uint)]
@@ -246,7 +247,7 @@ def hide_title_icon(win):
         ux.SetWindowThemeAttribute.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint]
         ux.SetWindowThemeAttribute(hwnd_of(win), 1, ctypes.byref(o), ctypes.sizeof(o))
     except Exception: pass     # some title bars ignore the attribute, so the transparent small icon is set as well
-    try:                       # fallback: a fully transparent small icon
+    try:                       # and a fully transparent small icon
         u = ctypes.windll.user32
         u.CreateIcon.restype = ctypes.c_void_p
         u.CreateIcon.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_ubyte, ctypes.c_ubyte, ctypes.c_void_p, ctypes.c_void_p]
@@ -258,7 +259,13 @@ def hide_title_icon(win):
             and_bits, xor_bits = (ctypes.c_ubyte * n)(*([0xFF] * n)), (ctypes.c_ubyte * n)()   # all transparent
             _BLANK.append(u.CreateIcon(None, w, h, 1, 1, and_bits, xor_bits))
         if not _BLANK[0]: return False
-        u.SendMessageW(hwnd_of(win), 0x0080, 0, _BLANK[0])                        # WM_SETICON, ICON_SMALL
+        h = hwnd_of(win)
+        if not u.SendMessageW(h, 0x007F, 1, None):                               # no big icon (WM_GETICON, ICON_BIG):
+            u.GetClassLongPtrW.restype = ctypes.c_void_p                         # give the taskbar the class icon as the
+            u.GetClassLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int]       # big one, so it never falls back to the blank
+            big = u.GetClassLongPtrW(h, -14)                                     # GCLP_HICON
+            if big: u.SendMessageW(h, 0x0080, 1, big)                            # WM_SETICON, ICON_BIG
+        u.SendMessageW(h, 0x0080, 0, _BLANK[0])                                  # WM_SETICON, ICON_SMALL
         return True
     except Exception:
         return False

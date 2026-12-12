@@ -102,8 +102,9 @@ CPR — Copy-Paste Relay. The current published release is [v0.10.0](https://git
 
 - Read-only window/pixel detection, template matching, optional Windows OCR, configuration, hotkeys and local logging.
 
-[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.9.1...HEAD
-[0.9.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.9.1
+[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.10.0
+[0.9.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/a2f4fdd4978713e6803245d4368091eede2d3657
 [0.9.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/69958b5699d3b626941df9ddc6d97ff8d3f2c313
 [0.8.2]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/78de8ae
 [0.8.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/6e4030574b60b6500f351ba32a9a8d6881383ca7
