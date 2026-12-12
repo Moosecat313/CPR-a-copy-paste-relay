@@ -327,9 +327,10 @@ def _ref(path, bcfg):
     """Reference crop and the radius of the button in it, cached until the file changes (read once, not every poll)."""
     mt = os.path.getmtime(path); hit = _REFS.get(path)
     if not hit or hit[0] != mt:
-        ref = Img.from_png(path)
-        rb = find_button(ref, dict(bcfg, search_frac=[0, 0, 1, 1], min_area=1, max_area=10 ** 7)) if bcfg else None
-        hit = _REFS[path] = (mt, ref, rb["r"] if rb else None)
+        hit = _REFS[path] = [mt, Img.from_png(path), None]
+    if bcfg and hit[2] is None:
+        rb = find_button(hit[1], dict(bcfg, search_frac=[0, 0, 1, 1], min_area=1, max_area=10 ** 7))
+        hit[2] = rb["r"] if rb else 0
     return hit[1], hit[2]
 
 
