@@ -116,6 +116,8 @@ A connection is stored as a profile. A profile describes one pairing: which wind
 - **Tested** is set by CPR, not by you: after a full Live round with *Ask me before each paste* on, the profile is marked *Tested* with the date. Changing the windows or how they are read clears it.
 - `profiles\my_relay.json` is your private working profile (gitignored). Without `--profile`, CPR opens the profile you used last, else `my_relay`, else the example.
 
+![The profile editor: profile name, direction, and the Source window (A), Target window (B) and Checks tabs](screenshots/profile_editor.png)
+
 ## Choosing a window: Pick with mouse or from a list
 Next to each window (Source A and Target B) on the Relay tab, in the profile editor and in the setup guide:
 
@@ -301,14 +303,3 @@ Treat these files as private. More in [PRIVACY.md](PRIVACY.md).
 
 ## Responsible use
 CPR sends keystrokes and text on your behalf. Use it only with your own apps and accounts, watch the first Live runs with *Ask me before each paste* on, start with *Max rounds* 1, and respect each app's terms of service and usage limits; some services forbid automation. Read [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md) and the [disclaimer](../README.md#disclaimer).
-
-
-## Additional v0.7.0 interface examples
-
-These current examples use the shipped example profile and show no real conversation or private path.
-
-| Windows high contrast | Settings | Profile editor |
-|---|---|---|
-| ![Windows high contrast](screenshots/relay_high_contrast.png) | ![Settings cards](screenshots/settings.png) | ![Profile editor](screenshots/profile_editor.png) |
-
-The generated icon-size comparison is retained in the [historical snapshot](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/docs/screenshots/lw_icons.png); regenerate it using `tools/icon_sheet.py` when needed.

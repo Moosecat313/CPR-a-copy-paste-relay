@@ -1,6 +1,6 @@
 # Troubleshooting
 
-When CPR stops, the **halt report** on the Relay tab says what happened, what CPR did and didn't do (took the text, pasted it, pressed Enter), and what to do next. The same reason is in the Log tab and `logs\relay.log` (*Details* in the halt report shows the technical wording). Find the title below. Nothing is retried automatically; fix the cause and press **Start** again. After a halt the mode goes back to **Dry-run**, so the next Start is read-only unless you choose Step or Live again.
+When CPR stops, the **halt report** on the Relay tab says what happened, what CPR did and didn't do (took the text, pasted it, pressed Enter), and what to do next. The same reason is in the Log tab and `logs\relay.log` (*Details* in the halt report shows the technical wording). Find the title below. Nothing is retried automatically; fix the cause and press **Start** again. After a halt the mode goes back to **Dry-run**, so the next Start is read-only unless you choose Live again.
 
 If the answer is not here, see [USER_GUIDE.md](USER_GUIDE.md) or open an [issue](https://github.com/Moosecat313/CPR-a-copy-paste-relay/issues/new/choose) (never post conversation text or private window titles).
 

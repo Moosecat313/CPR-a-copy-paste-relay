@@ -32,4 +32,4 @@ Use local native drawing or compact cached assets; no new runtime dependency, re
 
 ## CPR application
 
-CPR v0.8.1 already defines `#FF5555` in `assets/tokens.json` and uses a centralized, self-drawn icon set in `icons.py`. Preserve those implementations and existing safety labels; future changes must follow this standard. See [architecture](ARCHITECTURE.md#theme-and-look) and the [user guide](USER_GUIDE.md#icons). No new release or qualification is implied by adopting this documentation.
+CPR defines `#FF5555` in `assets/tokens.json` and uses a centralized, self-drawn icon set in `icons.py`. Preserve those implementations and existing safety labels; future changes must follow this standard. See [architecture](ARCHITECTURE.md#theme-and-look) and the [user guide](USER_GUIDE.md#icons). No new release or qualification is implied by adopting this documentation.
