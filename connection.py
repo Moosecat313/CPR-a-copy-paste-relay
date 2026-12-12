@@ -24,7 +24,7 @@ STATES = {
     "ready": ("preview", "text", "Ready for a preview (nothing checked by a run yet)"),
     "previewed": ("check", "success", "Preview done \u2014 nothing was sent"),
     "preview_failed": ("warn", "caution", "Preview couldn't confirm everything"),
-    "awaiting_auth": ("warn", "caution", "Waiting for your OK in the Target check"),
+    "awaiting_auth": ("warn", "caution", "Waiting for your OK in the Safety check"),
     "running": ("play", "text", "Running"),
     "waiting_user": ("question", "caution", "Waiting for you"),
     "paused": ("pause", "caution", "Paused"),
@@ -36,13 +36,13 @@ STATES = {
 
 # one side -> (icon, colour, words)
 SIDE = {
-    "none": ("pick", "muted", "Not connected"),
-    "discovering": ("busy", "text", "Reading this window\u2026"),
-    "ready": ("check", "text", "Found what CPR needs (read-only)"),
-    "unresolved": ("question", "caution", "Needs your choice"),
+    "none": ("idle", "muted", "Not picked yet"),
+    "discovering": ("busy", "text", "Looking\u2026 (read-only)"),
+    "ready": ("check", "success", "Ready"),
+    "unresolved": ("question", "caution", "Pick which chat box"),
     "missing": ("cross", "critical", "Not open"),
     "multi": ("question", "caution", "Several windows match"),
-    "failed": ("warn", "caution", "Couldn't read this window"),
+    "failed": ("cross", "critical", "Couldn't read this window"),
     "unchecked": ("idle", "muted", "Not checked yet"),
 }
 
@@ -96,7 +96,7 @@ def discover(hwnd, old_ep=None, same_app=False, items=None, reads=True):
         ep = {k: old_ep[k] for k in ("composer", "copy", "busy") if k in old_ep}
         nm = ep["composer"].get("edit_name", "")
         found = uia.find_edit(items, nm) is not None
-        notes.append(("check", "Saved message box found") if found else ("warn", "The saved message box isn't in this window right now"))
+        notes.append(("check", "Saved chat box found") if found else ("warn", "The saved chat box isn't in this window right now"))
         boxes_ok = found
     else:
         ep = {"composer": {"edit_name": ""}, "copy": {}, "busy": busy_for(reads)}
@@ -109,9 +109,9 @@ def discover(hwnd, old_ep=None, same_app=False, items=None, reads=True):
         elif boxes:
             nm = boxes[0]["name"]; ep["composer"]["edit_name"] = nm if nm and len(nm) < 60 else ""
         if boxes and not choice:
-            notes.append(("check", "Message box found" + (f": \u201c{ep['composer']['edit_name'][:30]}\u201d" if ep["composer"]["edit_name"] else "")))
+            notes.append(("check", "Chat box found" + (f": \u201c{ep['composer']['edit_name'][:30]}\u201d" if ep["composer"]["edit_name"] else "")))
         elif not boxes:
-            notes.append(("cross", "No message box found \u2014 open a conversation in this window, then recheck"))
+            notes.append(("cross", "No chat box found \u2014 open a conversation in this window, then recheck"))
         copies = [c["name"] for c in cands if c["role"] == "copy button" and c["name"]]
         if copies:
             name = max(set(copies), key=copies.count); ep["copy"] = {"mode": "last_button", "button": name}
@@ -172,11 +172,11 @@ def primary(state, sa, sb, mode, ask, running=False):
     """The one next action: (key, words, icon, enabled). Live words always say Live; Preview words always say Dry-run."""
     live = "Start Live (ask before each paste)\u2026" if ask else "Start Live\u2026"
     if running: return ("running", "Running\u2026", "play", False)
-    if sa == "none": return ("pick_a", "Choose first window", "pick", True)
-    if sb == "none": return ("pick_b", "Choose second window", "pick", True)
-    if state == "discovering": return ("wait", "Reading the windows\u2026", "busy", False)
-    if state == "missing": return ("recheck", "Check again", "refresh", True)
-    if state in ("unresolved",): return ("resolve", "Make the choice above", "question", False)
+    if sa == "none": return ("pick_a", "Pick App A", "pick", True)
+    if sb == "none": return ("pick_b", "Pick App B", "pick", True)
+    if state == "discovering": return ("wait", "Looking\u2026", "refresh", False)
+    if state == "missing": return ("recheck", "Look again", "refresh", True)
+    if state in ("unresolved",): return ("resolve", "Pick which window above", "pick", False)
     if state in ("previewed",): return ("go_live", live, "play", True)
     return ("preview", "Preview (Dry-run)", "preview", True)
 
@@ -184,13 +184,13 @@ def primary(state, sa, sb, mode, ask, running=False):
 def action_hint(key, sa, sb):
     """Explain a disabled next action using the same observed side states."""
     if key == "wait":
-        return "Wait for CPR to finish reading the windows."
+        return "Wait a moment: CPR is looking at the windows (read-only)."
     if key != "resolve":
         return ""
     for state, pattern in (
-        ("multi", "Choose which window to use for {side}."),
-        ("unresolved", "Review the message box for {side}, then recheck."),
-        ("failed", "Recheck {side} after making sure its window is open."),
+        ("multi", "Several windows match {side}. Pick one on its card."),
+        ("unresolved", "Pick the chat box for {side} on its card."),
+        ("failed", "Make sure {side} is open, then press Look again."),
     ):
         for side, observed in (("App A", sa), ("App B", sb)):
             if observed == state:
@@ -211,7 +211,7 @@ def preview_ok(reh, flow):
         d = (reh or {}).get(role) or {}
         if not d.get("found"): probs.append(f"{role.upper()}: window not found"); continue
         if d.get("n", 1) > 1: probs.append(f"{role.upper()}: {d['n']} windows match")
-        if "send" in needs(role, flow) and not d.get("composer"): probs.append(f"{role.upper()}: no message box")
+        if "send" in needs(role, flow) and not d.get("composer"): probs.append(f"{role.upper()}: no chat box")
     return (not probs), probs
 
 
@@ -237,7 +237,7 @@ def readiness(p):
     for r in ("a", "b"):
         w = p[r]["window"]
         n[r] = len(detect.find_windows(w)) if w.get("title_regex") else -1
-    if any(v < 0 for v in n.values()): words = "Windows not chosen"
+    if any(v < 0 for v in n.values()): words = "No windows picked"
     elif all(v == 1 for v in n.values()): words = "Both windows open"
     else:
         parts = [f"{r.upper()} not open" if v == 0 else f"{r.upper()}: {v} windows match" for r, v in n.items() if v != 1]

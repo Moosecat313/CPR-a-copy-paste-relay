@@ -1,11 +1,17 @@
-"""CPR's interface icons: one small, self-drawn set (no icon font, no emoji, no image library).
+"""CPR's interface icons (no icon font, no emoji, no image library at run time).
 
-Each icon is a few shapes on a 24 x 24 grid (lines, outlines, filled polygons, circles and arcs), rasterised here
+0.10: the action icons are a shared thin outline set (24 px grid, 2 px stroke, round caps and joins), rendered from
+the SVG sources in assets/icons/ by tools/gen_icon_masks.py into alpha masks embedded in icon_masks.py (licence:
+assets/icons/LICENSE). The few state symbols that have no outline icon (check, cross, warning, ...) are still drawn
+here from shapes.
+
+Each drawn icon is a few shapes on a 24 x 24 grid (lines, outlines, filled polygons, circles and arcs), rasterised here
 at the size asked with 4 x 4 supersampling into an alpha mask, then coloured with one theme colour and handed to Tk
 as a PNG. Masks and images are cached, so each (icon, size, colour) is drawn once. Icons are functional symbols
 only; the CPR logo (theme.logo_image) is the brand and is never drawn here."""
 import base64, math
-import pngio
+import pngio, zlib
+import icon_masks
 
 SS = 4                      # supersampling per axis
 _MASK, _IMG = {}, {}
@@ -29,41 +35,6 @@ def _gear():
 
 
 ICONS = {
-    # run control
-    "play": [_O(12, 12, 9, 2.1), _P((10, 7.6), (16, 12), (10, 16.4))],
-    "pause": [_O(12, 12, 9, 2.1), _R(8.5, 8, 10.5, 16), _R(13.5, 8, 15.5, 16)],
-    "stop": [_R(5.5, 5.5, 18.5, 18.5)],
-    "preview": [_A(12, 17, 10, 25, 155, 2.0), _A(12, 7, 10, 205, 335, 2.0), _D(12, 12, 3.2)],          # an eye
-    # windows and connections
-    "pick": [_B(2.5, 3.5, 17, 15.5, 1.8), _L(2.5, 6.5, 17, 6.5, 1.8),
-             _P((13, 11), (13, 22.5), (16, 19.5), (18.2, 23.5), (20.2, 22.4), (18, 18.6), (22, 18.2))],   # window + pointer
-    "list": [_B(3, 3.5, 21, 20.5, 1.8), _L(6.5, 9, 17.5, 9, 1.8), _L(6.5, 12.5, 17.5, 12.5, 1.8), _L(6.5, 16, 14, 16, 1.8)],
-    "link": [_A(8, 12, 4.6, 90, 270, 2.2), _L(8, 7.4, 11, 7.4, 2.2), _L(8, 16.6, 11, 16.6, 2.2),
-             _A(16, 12, 4.6, -90, 90, 2.2), _L(13, 7.4, 16, 7.4, 2.2), _L(13, 16.6, 16, 16.6, 2.2), _L(9, 12, 15, 12, 2.2)],
-    "unlink": [_A(7, 12, 4.4, 90, 270, 2.2), _L(7, 7.6, 9.5, 7.6, 2.2), _L(7, 16.4, 9.5, 16.4, 2.2),
-               _A(17, 12, 4.4, -90, 90, 2.2), _L(14.5, 7.6, 17, 7.6, 2.2), _L(14.5, 16.4, 17, 16.4, 2.2),
-               _L(12, 3, 12, 6, 1.8), _L(12, 18, 12, 21, 1.8)],
-    "folder": [_P((2.5, 6), (9.5, 6), (11.5, 8.5), (21.5, 8.5), (21.5, 19.5), (2.5, 19.5))],
-    "plus": [_L(12, 4.5, 12, 19.5, 2.6), _L(4.5, 12, 19.5, 12, 2.6)],
-    "edit": [_P((15.5, 4), (20, 8.5), (9, 19.5), (4.5, 19.5), (4.5, 15))],                               # a pencil
-    "save": [_B(4, 4, 20, 20, 2.0), _R(8, 4, 15, 9.5), _R(7.5, 13.5, 16.5, 20)],
-    "trash": [_L(4, 6.5, 20, 6.5, 2.0), _L(9.5, 4, 14.5, 4, 2.0), _P((6, 8.5), (18, 8.5), (16.8, 20.5), (7.2, 20.5))],
-    "refresh": [_A(12, 12, 7, 40, 320, 2.4), _P((18.8, 2.8), (19.6, 10.4), (12.4, 8.6))],
-    "a_to_b": [_L(3, 12, 17, 12, 2.6), _P((14, 6), (21.5, 12), (14, 18))],
-    "b_to_a": [_L(7, 12, 21, 12, 2.6), _P((10, 6), (2.5, 12), (10, 18))],
-    "two_way": [_L(3.5, 8, 16, 8, 2.2), _P((14, 3.5), (20.5, 8), (14, 12.5)), _L(8, 16, 20.5, 16, 2.2), _P((10, 11.5), (3.5, 16), (10, 20.5))],
-    "down": [_L(12, 3, 12, 17, 2.6), _P((6, 14), (12, 21.5), (18, 14))],
-    "up": [_L(12, 7, 12, 21, 2.6), _P((6, 10), (12, 2.5), (18, 10))],
-    "up_down": [_L(8, 3, 8, 16, 2.2), _P((3.5, 14), (8, 20.5), (12.5, 14)),
-                _L(16, 8, 16, 20.5, 2.2), _P((11.5, 10), (16, 3.5), (20.5, 10))],
-    "copy": [_B(8, 8, 20, 20, 1.8), _L(4, 16, 4, 4, 1.8), _L(4, 4, 16, 4, 1.8)],
-    "import": [_L(4, 14, 4, 20, 2.0), _L(4, 20, 20, 20, 2.0), _L(20, 20, 20, 14, 2.0), _L(12, 3, 12, 13, 2.2), _P((7.5, 10), (12, 15.5), (16.5, 10))],
-    "export": [_L(4, 14, 4, 20, 2.0), _L(4, 20, 20, 20, 2.0), _L(20, 20, 20, 14, 2.0), _L(12, 16, 12, 6, 2.2), _P((7.5, 8.5), (12, 3), (16.5, 8.5))],
-    "help": [_O(12, 12, 9.2, 2.0), _A(12, 9.5, 3.2, -60, 180, 2.2), _L(13.6, 12.3, 12, 14.2, 2.2), _D(12, 17.4, 1.4)],
-    "log": [_P((5, 3), (14.5, 3), (19, 7.5), (19, 21), (5, 21)), ],
-    "settings": _gear(),
-    "more": [_D(5, 12, 2), _D(12, 12, 2), _D(19, 12, 2)],
-    "home": [_P((12, 3.5), (21, 11.5), (18.5, 11.5), (18.5, 20), (5.5, 20), (5.5, 11.5), (3, 11.5))],
     # states (always shown next to words)
     "check": [_L(4.5, 12.5, 9.5, 17.5, 2.8), _L(9.5, 17.5, 19.5, 6.5, 2.8)],
     "warn": [_L(12, 3.5, 21.5, 20, 2.0), _L(21.5, 20, 2.5, 20, 2.0), _L(2.5, 20, 12, 3.5, 2.0), _L(12, 9, 12, 14.5, 2.4), _D(12, 17.3, 1.4)],
@@ -75,15 +46,13 @@ ICONS = {
     "question": [_A(12, 8.5, 4.2, -60, 180, 2.6), _L(14.1, 12.1, 12, 14.8, 2.6), _D(12, 19, 1.6)],
 }
 # the document icon's folded corner and lines are drawn in the background colour (cut out)
-CUT = {"log": [_L(14.5, 3, 14.5, 7.5, 1.6), _L(14.5, 7.5, 19, 7.5, 1.6), _L(8, 11.5, 16, 11.5, 1.6), _L(8, 14.5, 16, 14.5, 1.6), _L(8, 17.5, 13, 17.5, 1.6)],
-       "folder": [_L(2.5, 8.5, 9.5, 8.5, 1.0)], "save": [_R(10, 15.5, 14, 18)]}
+CUT = {}
 
 # what each icon means (used for tooltips / names, and checked by the tests so no icon is used for two meanings)
-MEANING = {"down": "Top to bottom", "up": "Bottom to top", "up_down": "Both ways (stacked)", "play": "Start", "pause": "Pause", "stop": "Stop", "preview": "Preview (Dry-run)", "pick": "Select a window",
-           "list": "Choose a window from a list", "link": "Saved connections", "unlink": "Disconnected", "folder": "Open folder",
-           "plus": "New connection", "edit": "Edit", "save": "Save", "trash": "Remove", "refresh": "Recheck", "a_to_b": "A to B",
-           "b_to_a": "B to A", "two_way": "Two-way", "copy": "Copy", "import": "Import", "export": "Export", "help": "Help",
-           "log": "Log", "settings": "Settings", "more": "More options", "home": "Back to the connection", "check": "Ready / done",
+MEANING = {"play": "Start", "pause": "Pause", "stop": "Stop", "preview": "Preview (Dry-run)", "pick": "Pick window",
+           "folder": "Open", "plus": "New connection", "save": "Save", "refresh": "Look again", "a_to_b": "A to B",
+           "b_to_a": "B to A", "two_way": "Both ways", "copy": "Copy", "help": "Help", "log": "Log", "settings": "Settings",
+           "more": "More options", "info": "Why is this locked?", "app": "App window", "check": "Ready / done",
            "warn": "Warning", "cross": "Failed / not found", "idle": "Not checked", "busy": "Working", "question": "Needs a choice",
            "expand": "Show details", "collapse": "Hide details"}
 
@@ -131,10 +100,27 @@ def _hit(s, x, y):
     return False
 
 
+NAMES = tuple(icon_masks.MASKS) + tuple(ICONS)
+
+
+def _outline(name, size):
+    """An embedded outline-set mask, area-averaged from icon_masks.SIZE down to size x size."""
+    S = icon_masks.SIZE; src = zlib.decompress(__import__("base64").b64decode(icon_masks.MASKS[name])); out = bytearray(size * size)
+    for y in range(size):
+        y0, y1 = y * S // size, max(y * S // size + 1, (y + 1) * S // size)
+        for x in range(size):
+            x0, x1 = x * S // size, max(x * S // size + 1, (x + 1) * S // size)
+            t = sum(sum(src[yy * S + x0:yy * S + x1]) for yy in range(y0, y1))
+            out[y * size + x] = min(255, t // ((y1 - y0) * (x1 - x0)))
+    return bytes(out)
+
+
 def mask(name, size):
     """Coverage 0..255 per pixel (bytes, size*size) for icon name drawn in a size x size box."""
     key = (name, size)
     if key in _MASK: return _MASK[key]
+    if name in icon_masks.MASKS:
+        _MASK[key] = _outline(name, size); return _MASK[key]
     n = size * SS; sc = 24.0 / n; cov = bytearray(n * n)
     for shapes, val in ((ICONS[name], 1), (CUT.get(name, []), 0)):
         for s in shapes:

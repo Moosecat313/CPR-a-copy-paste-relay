@@ -63,7 +63,7 @@ class RunHud(tk.Toplevel):
         self.l_round = lab(top, "", "caption", "muted"); self.l_round.pack(side="left", padx=(0, px(8)))
         self.right = tk.Frame(top, bg=C["bg"]); self.right.pack(side="right")
         self.b_close = Button(self.right, "", self.hide, kind="subtle", name="Hide the run bar", tipt="Hide the run bar", takefocus=False, pad=(6, 6), icon="cross")
-        self.b_show = Button(self.right, "", on_show_main, takefocus=False, pad=(6, 6), tipt="Show the CPR window", icon="home", name="Show the CPR window")
+        self.b_show = Button(self.right, "", on_show_main, takefocus=False, pad=(6, 6), tipt="Show the CPR window", icon="app", name="Show the CPR window")
         self.b_stop = Button(self.right, "Stop", on_stop, kind="danger", takefocus=False, big=True, pad=(20, 8), name="Stop the run", icon="stop", tipt="Stop (F9)")
         self.b_pause = Button(self.right, "Pause", on_pause, takefocus=False, pad=(12, 6), icon="pause", tipt="Pause (F8)")
         self._layout(True)

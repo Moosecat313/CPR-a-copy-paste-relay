@@ -1,4 +1,4 @@
-"""Dialogs: window list picker, probe ("find parts automatically"), profile editor, Target check, setup guide, Help.
+"""Dialogs: window list picker, probe ("find parts automatically"), profile editor, Safety check, setup guide, Help.
 All read-only toward other apps: nothing here clicks, copies, pastes or types into another window."""
 import json, logging, os, re, threading, webbrowser
 import tkinter as tk
@@ -152,14 +152,14 @@ class ProbeDialog(Dlg):
         lab(self.body, "These are the parts the app exposes for accessibility. Select a row to outline it on screen, then say what it is. Nothing is clicked.",
             "caption", "muted", wrap=True).pack(fill="x", pady=(px(4), px(8)))
         b = buttons_row(self.body)
-        for txt, what in (("Use as message box", "composer"), ("Use as Copy button", "copy"), ("Use as Stop button", "stop"),
+        for txt, what in (("Use as chat box", "composer"), ("Use as Copy button", "copy"), ("Use as Stop button", "stop"),
                           ("Read the last message text", "text"), ("Finished = text stops changing", "stable")):
             Button(b, txt, lambda w=what: self.choose(w), pad=(10, 6)).pack(side="left", padx=(0, px(8)))
         Button(b, "Close", lambda: self.accept(True), kind="primary").pack(side="right")
         self.preview = lab(self.body, "", "caption", "muted", wrap=True); self.preview.pack(side="bottom", fill="x", pady=(px(8), 0))
         fr = row(self.body, pady=(0, px(8)))
         lab(fr, "Show", "body", "muted").pack(side="left", padx=(0, px(8)))
-        self.flt = Combo(fr, ["Message boxes", "Copy buttons", "Send / stop buttons", "Message text", "Everything"], 0, "Show", 22); self.flt.pack(side="left")
+        self.flt = Combo(fr, ["Chat boxes", "Copy buttons", "Send / stop buttons", "Message text", "Everything"], 0, "Show", 22); self.flt.pack(side="left")
         self.flt.bind("<<ComboboxSelected>>", lambda e: self.fill())
         self.l_status = lab(fr, "Reading the window\u2026 (this can take a few seconds)", "caption", "muted"); self.l_status.pack(side="right")
         box = tk.Frame(self.body, bg=C["line"]); box.pack(fill="both", expand=True)
@@ -212,7 +212,7 @@ class ProbeDialog(Dlg):
         if e is None and what not in ("text", "stable"):
             self.preview.configure(text="Select a row first."); return
         if self.chosen: self.chosen(what, e or {})
-        self.preview.configure(text={"composer": "Message box set.", "copy": "Copy button set.", "stop": "Stop button set.",
+        self.preview.configure(text={"composer": "Chat box set.", "copy": "Copy button set.", "stop": "Stop button set.",
                                      "text": "The reply will be read directly from the window.", "stable": "Finished = the text stops changing."}[what])
 
     def on_close(self):
@@ -240,8 +240,8 @@ class SideView(Card):
         self.l_win.configure(text=f"Window: \u201c{d['title']}\u201d  \u00b7  {os.path.basename(d.get('exe') or '') or 'program unknown'}"
                              + ("" if n <= 1 else f"\n\u26a0 {n} windows match \u2014 Live needs you to choose one"))
         set_colour(self.l_win, "caution" if n > 1 else "text")
-        box = ("\u2713 Message box found" + (f" (\u201c{d['composer']}\u201d)" if d["composer"] and d["composer"] != "(unnamed)" else "")
-               + (" and empty" if d["composer_empty"] else " \u2014 \u26a0 it has text in it now")) if d["composer"] else "\u2717 Message box not found"
+        box = ("\u2713 Chat box found" + (f" (\u201c{d['composer']}\u201d)" if d["composer"] and d["composer"] != "(unnamed)" else "")
+               + (" and empty" if d["composer_empty"] else " \u2014 \u26a0 it has text in it now")) if d["composer"] else "\u2717 Chat box not found"
         st = {"done": "finished", "busy": "working", "unknown": "unknown"}.get(d["state"], d["state"])
         self.l_box.configure(text=f"{box}  \u00b7  state: {st}" + (f"  \u00b7  \u26a0 stop message on screen: {d['banner'][:60]}" if d.get("banner") else ""))
         if d["text"]:
@@ -327,7 +327,7 @@ class EndpointForm(tk.Frame):
         Button(wr, "\u271b  Pick with &mouse", self.pick_mouse, kind="primary", name=f"Pick the {SIDE[role].lower()} with the mouse",
                tipt="Click the window you mean (optional; Choose from list does the same from the keyboard)").pack(side="left")
         Button(wr, "&Choose from list\u2026", self.pick, tipt="Choose from the open windows (keyboard friendly)").pack(side="left", padx=(px(8), 0))
-        Button(wr, "&Find parts automatically\u2026", self.probe, tipt="Read the window's parts (read-only) and choose the message box and Copy button").pack(side="left", padx=(px(8), 0))
+        Button(wr, "&Find parts automatically\u2026", self.probe, tipt="Read the window's parts (read-only) and choose the chat box and Copy button").pack(side="left", padx=(px(8), 0))
         g = Grid(self)
         self.rx = tk.Text(g.f, height=2, font=F["mono"], bg=C["bg"], fg=C["text"], insertbackground=C["text"], bd=0, highlightthickness=1,
                           highlightbackground=C["line"], highlightcolor=C["focus"], wrap="none", padx=px(6), pady=px(4))
@@ -340,7 +340,7 @@ class EndpointForm(tk.Frame):
         self.adv.append(g.add("Not this program", self.exe_x))
         theme.section_header(self, "Reading and pasting").pack(fill="x", pady=(px(12), px(4)))
         g = Grid(self)
-        self.edit = Entry(g.f, ep["composer"]["edit_name"], "Message box name", placeholder="leave blank to use the last one")
+        self.edit = Entry(g.f, ep["composer"]["edit_name"], "Chat box name", placeholder="leave blank to use the last one")
         g.add("Message box", self.edit, "The name the app gives its message box. Blank = the last text box in the window. Prefix re: for a pattern.")
         self._copy_keep = {k: ep["copy"][k] for k in ("ocr_region", "ocr_start_regex") if k in ep["copy"]}   # set in the profile file
         self.cmode = Combo(g.f, COPY_LABELS, COPY_MODES.index(ep["copy"]["mode"]), "Where to read the reply", 40); g.add("Where to read the reply", self.cmode, sticky="w")
@@ -537,20 +537,26 @@ class ProfileEditor(Dlg):
         self.accept(True)
 
 
-# ------------------------------------------------------------------ Target check (before every Live start)
+# ------------------------------------------------------------------ Safety check (before every Live start)
 class TargetCheck(Dlg):
     """Shows exactly which windows will get text before a Live run: full titles, programs, other matching windows
     (you must choose when there are several), message boxes, the next text, the checks, and the stop key.
     The start button is enabled only when everything needed is confirmed. .pins holds the chosen windows."""
     def __init__(self, parent, cfg_path, home, profile, mode, max_rounds, stop_status, cfg, ask=False):
         verb = "Start Live (ask before each paste)" if ask else "Start Live"
-        super().__init__(parent, f"Target check \u2014 {verb}", 980, 700, 640, 460)
+        super().__init__(parent, f"Safety check \u2014 {verb}", 980, 700, 640, 460)
         self.cfg_path, self.home, self.profile, self.mode, self.pins, self.hits, self.ask = cfg_path, home, profile, mode, {}, {}, ask
         self.outline = picker.Outline(self)
         lab(self.body, "Check where the text will go", "h1").pack(anchor="w")
-        lab(self.body, ("You confirm every paste and every Enter on the run bar." if ask else
-                        "Live copies, pastes and presses Enter by itself until it reaches the round limit or you press Stop.")
-            + " Nothing has been sent yet.", "caption", "muted", wrap=True).pack(fill="x", pady=(px(4), px(8)))
+        nm = lambda r: (profile[r].get("label") or "").strip() or profile[r]["name"]
+        sk = hotkeys.label(hotkeys.keys_from_cfg(cfg)["stop"])
+        plain = [(f"Text will go back and forth between {nm('a')} and {nm('b')}." if profile.get("direction") == "two_way"
+                  else f"Text will go from {nm('a')} into {nm('b')}."),
+                 "CPR will ask before each paste and each Enter." if ask else "CPR pastes and presses Enter by itself until the round limit.",
+                 f"Stop any time with {sk} or the red Stop button. Nothing has been sent yet."]
+        for i, t in enumerate(plain):
+            lab(self.body, t, "h2" if i == 0 else "body", wrap=True).pack(fill="x", pady=(px(6) if i == 0 else px(2), 0))
+        tk.Frame(self.body, height=px(8), bg=C["bg"]).pack()
         b = buttons_row(self.body)
         Button(b, "Check &again", self.refresh).pack(side="left")
         self.ok = Button(b, verb, self.go, kind="primary"); self.ok.pack(side="right")
@@ -565,6 +571,7 @@ class TargetCheck(Dlg):
         if self.ack_shown["untested"]: self.ack_untested.pack(side="bottom", anchor="w")
         self.msg = lab(self.body, "Looking at both windows (read-only)\u2026", "caption", "muted", wrap=True); self.msg.pack(side="bottom", fill="x", pady=(px(8), px(4)))
         sc = ScrollFrame(self.body); sc.pack(fill="both", expand=True); host = sc.inner
+        theme.section_header(host, "Details").pack(fill="x", pady=(0, px(8)), padx=(0, px(8)))
         self.choosers = {}
         for r in ("a", "b"):
             rw = row(host, pady=(0, px(8)))
@@ -797,12 +804,14 @@ class ConnectionsDialog(Dlg):
         lab(self.body, "Opening a connection only selects it: CPR checks its windows again and nothing starts by itself. "
                        "Saving a connection never authorizes Live.", "caption", "muted", wrap=True).pack(fill="x", pady=(px(4), px(8)))
         b = buttons_row(self.body)
-        self.b_open = Button(b, "Open", self.open_sel, kind="primary", icon="link"); self.b_open.pack(side="right")
+        self.b_open = Button(b, "Open", self.open_sel, kind="primary", icon="folder"); self.b_open.pack(side="right")
         Button(b, "Close", self.reject).pack(side="right", padx=(0, px(8)))
-        for icon, nm, fn in (("plus", "New connection", self.new), ("copy", "Duplicate", lambda: self.act(win.dup_profile)),
-                             ("edit", "Rename", lambda: self.act(win.rename_profile)), ("trash", "Remove (moved to profiles\\.deleted, recoverable)", lambda: self.act(win.delete_profile)),
-                             ("import", "Import a connection file", lambda: self.act(win.import_profile, select=False)), ("export", "Export the selected connection", lambda: self.act(win.export_profile, select=True))):
-            Button(b, "", fn, icon=icon, name=nm, tipt=nm, pad=(6, 4)).pack(side="left", padx=(0, px(6)))
+        for icon, txt, nm, fn in (("plus", "New", "New connection", self.new), ("copy", "Duplicate", "Duplicate", lambda: self.act(win.dup_profile)),
+                                  (None, "Rename\u2026", "Rename", lambda: self.act(win.rename_profile)),
+                                  (None, "Remove\u2026", "Remove (moved to profiles\\.deleted, recoverable)", lambda: self.act(win.delete_profile)),
+                                  (None, "Import\u2026", "Import a connection file", lambda: self.act(win.import_profile, select=False)),
+                                  (None, "Export\u2026", "Export the selected connection", lambda: self.act(win.export_profile, select=True))):
+            Button(b, txt, fn, icon=icon, name=nm, tipt=nm, pad=(8, 4)).pack(side="left", padx=(0, px(6)))
         box = tk.Frame(self.body, bg=C["line"]); box.pack(fill="both", expand=True)
         cols = (("name", "Name", 190), ("apps", "Apps", 180), ("flow", "Direction", 80), ("last", "Last use", 130), ("tested", "Tested", 120), ("ready", "Now", 130))
         self.tbl = ttk.Treeview(box, columns=[c[0] for c in cols], show="headings", selectmode="browse")
@@ -868,7 +877,7 @@ class AboutDialog(Dlg):
         theme.section_header(v, "Keyboard").pack(fill="x", pady=(px(12), px(4)))
         rows_ = [("F1", "this window"), ("Ctrl+Tab / Ctrl+1\u20133", "switch tabs"), ("Alt + underlined letter", "press that button"),
                  ("Tab / Shift+Tab", "move between controls (the yellow ring shows where you are)"), ("Space", "press a button, turn a switch On / Off"),
-                 ("Left / Right", "change a segmented choice"), ("Ctrl+Enter", "Start (Live opens the Target check first)"), ("Esc", "close a dialog / cancel a mouse pick")]
+                 ("Left / Right", "change a segmented choice"), ("Ctrl+Enter", "Start (Live opens the Safety check first)"), ("Esc", "close a dialog / cancel a mouse pick")]
         rows_ += [(hotkeys.label(st.get("spec", "")) or "-", f"{name} key: " + ("ready" if st.get("ok") else st.get("error", "off")))
                   for name, st in key_status.items() if not name.startswith("_")]
         g = tk.Frame(v, bg=C["bg"]); g.pack(fill="x"); g.columnconfigure(1, weight=1)

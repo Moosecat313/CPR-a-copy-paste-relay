@@ -1,7 +1,7 @@
 """Connection-flow test on the home screen (0.8), against the same harmless fake windows as selftest.py.
 First use (select two windows, discovery, preview, authorize, a guarded Live transfer with Ask), the returning user
 (relaunch, reopen, revalidate, preview, authorize, transfer) and home-screen negatives. A stand-in presses Start in the
-Target check only after its own read-only check enabled it, and confirms each paste / Enter on the run bar: that is
+Safety check only after its own read-only check enabled it, and confirms each paste / Enter on the run bar: that is
 automated interaction, not a human usability test. Never touches any real app. Usage: python selftest_connect.py"""
 import json, os, shutil, subprocess, sys, time
 import connection, detect, profiles
@@ -32,7 +32,7 @@ try:
     flow_log = {}
 
     class AutoTargetCheck(D.TargetCheck):
-        """Stands in for the person at the Target check: waits until its read-only check enabled Start, then presses it."""
+        """Stands in for the person at the Safety check: waits until its read-only check enabled Start, then presses it."""
         def exec(self):
             t0 = time.time()
             while time.time() - t0 < 30 and not self.ok.enabled:
@@ -88,9 +88,9 @@ try:
     check("a new connection asks before each paste", w.ask is True)
     n0 = read("target_received.txt"); confirms = []
     check("after the preview the next step is Start Live (ask)", w.primary_key == "go_live" and "ask" in w.b_start.text())
-    w.result = None; w.primary_action(); decisions.append("Start Live"); decisions.append("Target check: Start")
+    w.result = None; w.primary_action(); decisions.append("Start Live"); decisions.append("Safety check: Start")
     t_auth = time.time() - t_start
-    check("the Target check found exactly one window per side and enabled Start", flow_log.get("tc_enabled") is True)
+    check("the Safety check found exactly one window per side and enabled Start", flow_log.get("tc_enabled") is True)
     pump(w, lambda: w.relay is not None and not w.running() and (w.result is not None or read("target_received.txt") != n0), 120, confirm=confirms)  # ends on success or on a halt (w.result = reason)
     print("first use result:", w.result)
     t_done = time.time() - t_start
@@ -113,7 +113,7 @@ try:
     w.primary_action(); decisions.append("preview")
     pump(w, lambda: w.previewed is not None and not w.running(), 30)
     n0 = read("target_received.txt"); confirms = []
-    w.result = None; w.primary_action(); decisions += ["Start Live", "Target check: Start"]
+    w.result = None; w.primary_action(); decisions += ["Start Live", "Safety check: Start"]
     pump(w, lambda: w.relay is not None and not w.running() and (w.result is not None or read("target_received.txt") != n0), 120, confirm=confirms)
     print("returning result:", w.result)
     check("returning user: transfer done after revalidation, preview and authorization", read("target_received.txt") != n0)

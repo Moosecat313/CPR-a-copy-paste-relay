@@ -904,7 +904,7 @@ def main():
     ap.add_argument("--profile", default=None, help="profile name in profiles\\ or a path to a .json (default: my_relay if present, else default_two_way)")
     ap.add_argument("--start-at", default="a", help="a | b | source | target | an endpoint display name")
     ap.add_argument("--max-rounds", type=int, help="override safety.max_rounds")
-    ap.add_argument("--autostart", action="store_true", help="GUI: open the Target check right away (Live: then a 5 s countdown); CLI: don't wait for the pause key")
+    ap.add_argument("--autostart", action="store_true", help="GUI: open the Safety check right away (Live: then a 5 s countdown); CLI: don't wait for the pause key")
     ap.add_argument("--version", action="version", version=f"CPR {__version__}")
     ap.add_argument("--seconds", type=float, default=0, help="dry-run: stop watching after N seconds")
     ap.add_argument("--cli", action="store_true", help="text mode in a console instead of the GUI")

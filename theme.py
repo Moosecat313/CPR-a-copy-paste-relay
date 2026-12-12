@@ -1,14 +1,15 @@
-"""CPR theme (tkinter / ttk): high contrast only.
+"""CPR theme (tkinter / ttk), 0.10 style: graphite-on-black surfaces, one warm gold accent, green for "good",
+red only for Stop and failure, the system UI font, and thin outline icons (icons.py).
 
-Six colours (assets/tokens.json "palette"): black, dark grey, red, light grey, yellow and white, chosen so their grey
-values are far apart (0, 51, 136, 163, 203, 255; red and light grey are the closest pair, 27 apart) and the app reads on a monochrome display. Meaning never rides on
-colour alone: every state also has a symbol (check, cross, warning sign, square), a word, a border or a fill.
-When Windows high contrast is on, the six slots take the Windows system colours (Window, WindowText, GrayText,
-Highlight, HighlightText, HotLight) instead.
+Colours come from assets/tokens.json: a palette of named slots and roles that point at them. Every text pair the
+UI uses is listed in tokens.json "pairs" and checked by the smoke test (text 7:1, captions 4.5:1, control edges 3:1).
+Meaning never rides on colour alone: every state also has a symbol (\u2713 \u2717 \u26a0 ? \u25cf \u25a0) and words. When high
+contrast is on in the system settings, every slot takes a system colour instead (Window, WindowText, GrayText,
+Highlight, HighlightText, HotLight).
 
-The widgets here are drawn with plain Tk so they look the same on every Windows version: flat buttons with a
-1 px border and a 2 px focus ring, cards with 1 px borders, segmented selectors, On / Off switches, and a mono logo
-recoloured to the text colour. Every focusable widget carries a name (.a11y) used for its tooltip and the tests."""
+The widgets here are drawn with plain Tk so they look the same everywhere: flat buttons with a border and a 2 px
+white focus ring, surface cards with a thin outline, segmented selectors, On / Off switches and a slider. Every
+focusable widget carries a name (.a11y) used for its tooltip and the tests."""
 import ctypes, json, os, sys
 import tkinter as tk
 import tkinter.font as tkfont
@@ -71,16 +72,15 @@ def refresh_colours():
     for role, slot in ROLES.items():
         C[role] = s[slot]
     if STATE["hc"]:
-        C["onAccent"] = C["onDanger"] = sys_colour(TOKENS["hc"]["onAccent"])
-        C["onPrimary"] = s["black"]
+        C["onAccent"] = C["onDanger"] = C["onPrimary"] = sys_colour(TOKENS["hc"]["onAccent"])
         C["link"] = sys_colour(TOKENS["hc"]["link"])
     else:
-        C["link"] = s["white"]
+        C["link"] = s["text"]
     return C
 
 
 def colours_in_use():
-    """Every distinct colour the UI can paint right now (the 6-colour rule is tested on this)."""
+    """Every distinct colour the UI can paint right now (tested: only palette colours)."""
     return sorted({v.upper() for v in C.values()})
 
 
@@ -110,6 +110,11 @@ def px(n):
     return int(round(n * STATE["px"]))
 
 
+def ipx(n):
+    """Icon pixels: like px(), and icons also grow with the text size setting so they stay in step with the words."""
+    return int(round(n * STATE["px"] * max(1.0, STATE.get("scale", 1.0))))
+
+
 SP = {k: v for k, v in TOKENS["spacing"].items() if not k.startswith("$")}
 
 
@@ -122,7 +127,7 @@ def init(root, text_scale=1.0, reduce_motion=False):
     mono = "Consolas" if WIN else tkfont.nametofont("TkFixedFont").actual()["family"]
     for k, size in TOKENS["font"].items():
         if k.startswith("$"): continue
-        bold = k in ("strong", "h2", "h1", "title")
+        bold = k in ("strong", "h2", "h1", "title", "status")
         F[k] = tkfont.Font(root=root, family=mono if k == "mono" else base, size=int(round(size * STATE["scale"])), weight="bold" if bold else "normal")
     F["glyph"] = tkfont.Font(root=root, family="Segoe UI Symbol" if WIN else base, size=int(round(10 * STATE["scale"])))
     refresh_colours(); style(root)
@@ -162,7 +167,7 @@ def style(root):
     root.option_add("*TCombobox*Listbox.background", bg); root.option_add("*TCombobox*Listbox.foreground", fg)
     root.option_add("*TCombobox*Listbox.selectBackground", ac); root.option_add("*TCombobox*Listbox.selectForeground", oa)
     root.option_add("*TCombobox*Listbox.font", F["body"])
-    root.option_add("*Menu.background", bg); root.option_add("*Menu.foreground", fg); root.option_add("*Menu.activeBackground", ac)
+    root.option_add("*Frame.background", bg); root.option_add("*Menu.background", bg); root.option_add("*Menu.foreground", fg); root.option_add("*Menu.activeBackground", ac)
     root.option_add("*Menu.activeForeground", oa); root.option_add("*Menu.font", F["body"]); root.option_add("*Menu.relief", "solid")
 
 
@@ -227,6 +232,38 @@ def set_window_icon(win, default=False):
     except (tk.TclError, OSError): pass
 
 
+_BLANK = []
+
+
+def hide_title_icon(win):
+    """No icon in CPR's own title bar (less on screen), while the taskbar and Alt+Tab keep CPR's icon. Uses the
+    system's "don't draw the caption icon" window attribute; if that isn't available, the small icon (WM_SETICON,
+    ICON_SMALL) becomes a fully transparent one. The big icon is left alone either way."""
+    if not WIN: return False
+    try:                       # the documented way: don't draw the title bar icon (WTA_NONCLIENT, WTNCA_NODRAWICON)
+        class WTA(ctypes.Structure): _fields_ = [("flags", ctypes.c_uint), ("mask", ctypes.c_uint)]
+        o = WTA(2, 2); ux = ctypes.windll.uxtheme
+        ux.SetWindowThemeAttribute.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint]
+        ux.SetWindowThemeAttribute(hwnd_of(win), 1, ctypes.byref(o), ctypes.sizeof(o))
+    except Exception: pass     # some title bars ignore the attribute, so the transparent small icon is set as well
+    try:                       # fallback: a fully transparent small icon
+        u = ctypes.windll.user32
+        u.CreateIcon.restype = ctypes.c_void_p
+        u.CreateIcon.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_ubyte, ctypes.c_ubyte, ctypes.c_void_p, ctypes.c_void_p]
+        u.SendMessageW.restype = ctypes.c_void_p
+        u.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_void_p]
+        if not _BLANK:
+            w, h = u.GetSystemMetrics(49) or 16, u.GetSystemMetrics(50) or 16      # SM_CXSMICON, SM_CYSMICON
+            n = ((w + 15) // 16 * 2) * h                                          # 1 bit per pixel, rows padded to 16 bits
+            and_bits, xor_bits = (ctypes.c_ubyte * n)(*([0xFF] * n)), (ctypes.c_ubyte * n)()   # all transparent
+            _BLANK.append(u.CreateIcon(None, w, h, 1, 1, and_bits, xor_bits))
+        if not _BLANK[0]: return False
+        u.SendMessageW(hwnd_of(win), 0x0080, 0, _BLANK[0])                        # WM_SETICON, ICON_SMALL
+        return True
+    except Exception:
+        return False
+
+
 def logo_image(master, size, colour=None):
     key = (size, colour or C["text"], str(master.tk.call("winfo", "id", ".")))
     if key not in _LOGO:
@@ -239,7 +276,8 @@ def logo_image(master, size, colour=None):
 # ------------------------------------------------------------------ widgets
 def lab(parent, text="", role="body", colour="text", wrap=False, bg=None, **kw):
     """A label. colour is a role (text, muted, caution, critical, success). wrap=True wraps to the parent's width."""
-    l = tk.Label(parent, text=text, font=F[role], fg=C.get(colour, colour), bg=bg or C["bg"], anchor="w", justify="left", bd=0, **kw)
+    kw.setdefault("anchor", "w"); kw.setdefault("justify", "left")
+    l = tk.Label(parent, text=text, font=F[role], fg=C.get(colour, colour), bg=bg or _bg_of(parent), bd=0, **kw)
     l.colour = colour
     if wrap:
         def resize(e):
@@ -249,6 +287,39 @@ def lab(parent, text="", role="body", colour="text", wrap=False, bg=None, **kw):
                 l.configure(wraplength=e.width - 2)
         l.bind("<Configure>", resize)
     return l
+
+
+def _bg_of(w):
+    while w is not None:
+        try:
+            b = str(w.cget("bg"))
+            if b.startswith("#"): return b
+        except (tk.TclError, AttributeError): pass
+        w = getattr(w, "master", None)
+    return C["bg"]
+
+
+def fr(parent, **kw):
+    """A plain frame with its parent's fill (so frames inside a card stay graphite)."""
+    kw.setdefault("bg", _bg_of(parent)); kw.setdefault("bd", 0)
+    return tk.Frame(parent, **kw)
+
+
+def adopt(container, bg=None):
+    """Repaint everything inside container that still has the window background with the container's own fill
+    (cards are graphite surfaces; widgets made with the default background inherit it)."""
+    bg = bg or _bg_of(container); old = {C["bg"].lower()}
+    for w in walk(container):
+        if w is container: continue
+        if hasattr(w, "pbg") and w.pbg.lower() in old | {bg.lower()}:
+            w.pbg = bg
+        try:
+            if str(w.cget("bg")).lower() in old: w.configure(bg=bg)
+            if "highlightbackground" in w.keys() and str(w.cget("highlightbackground")).lower() in old: w.configure(highlightbackground=bg)
+        except tk.TclError: pass
+        if hasattr(w, "pbg") and hasattr(w, "paint"):
+            try: w.paint()
+            except tk.TclError: pass
 
 
 def set_colour(label, colour):
@@ -297,19 +368,21 @@ def _mnemonic(widget, text, fn):
 
 
 class Button(tk.Frame):
-    """Flat button: kind primary (white fill), secondary (outline), danger (red fill, Stop only), subtle (no border).
-    2 px yellow focus ring outside a 1 px border. Space or Enter presses it; '&' gives an Alt+letter key."""
+    """Flat button: kind primary (gold fill, one per view), secondary (outline), danger (red fill, Stop only), subtle
+    (no border), selected (gold tint, gold border), warn (outline with a gold border). Icons are gold on outlines,
+    black on fills, muted when disabled; keep_icon keeps an icon's colour when disabled (the idle Stop stays red).
+    2 px white focus ring outside the border. Space or Enter presses it; '&' gives an Alt+letter key."""
     def __init__(self, parent, text, command=None, kind="secondary", name=None, tipt=None, takefocus=True, pad=(16, 6), big=False, minwidth=0, bg=None,
-                 icon=None, isize=None):
-        self.pbg = bg or C["bg"]
+                 icon=None, isize=None, keep_icon=None, font=None):
+        self.pbg = bg or _bg_of(parent); self.keep_icon = keep_icon
         super().__init__(parent, bg=self.pbg, highlightthickness=px(2), highlightbackground=self.pbg, highlightcolor=C["focus"], takefocus=1 if takefocus else 0, bd=0)
         self.command, self.kind, self.enabled, self._hover, self._down, self._tf = command, kind, True, False, False, bool(takefocus)
         self.border = tk.Frame(self, bd=0); self.border.pack(fill="both", expand=True)
         txt, ul = _mnemonic(self, text, self.invoke)
-        self.label = tk.Label(self.border, text=txt, underline=ul, font=F["h2" if big else "strong"], padx=px(pad[0]), pady=px(pad[1]), bd=0, cursor="hand2")
+        self.label = tk.Label(self.border, text=txt, underline=ul, font=font or F["h2" if big else "strong"], padx=px(pad[0]), pady=px(pad[1]), bd=0, cursor="hand2")
         self.label.pack(fill="both", expand=True, padx=0 if kind == "subtle" else 1, pady=0 if kind == "subtle" else 1)
         if minwidth: self.label.configure(width=minwidth)
-        self.icon, self.isize = icon, isize or px(22 if big else 18)
+        self.icon, self.isize = icon, isize or ipx(22 if big else 18)
         if icon: self.label.configure(compound="left" if txt.strip() else "center", text=(" " + txt) if txt.strip() else "", underline=ul + 1 if ul >= 0 else -1)
         if icon and not txt.strip():        # an image label ignores padx / pady: size the click target explicitly (>= 32 px)
             self.label.configure(width=max(self.isize + 2 * px(pad[0]), px(30)), height=max(self.isize + 2 * px(pad[1]), px(30)))
@@ -322,24 +395,29 @@ class Button(tk.Frame):
         self.paint()
 
     def colours(self):
+        """(fill, text, edge, icon colour)."""
         k = self.kind
         if not self.enabled:
-            return C["bg"], C["muted"], C["disabled"]
-        if k == "primary": fill, fg, edge = C["primary"], C["onPrimary"], C["primary"]
-        elif k == "danger": fill, fg, edge = C["danger"], C["onDanger"], C["danger"]
-        elif k == "selected": fill, fg, edge = C["accent"], C["onAccent"], C["accent"]
-        else: fill, fg, edge = self.pbg, C["text"], (self.pbg if k == "subtle" else C["line"])
-        if (self._hover or self._down) and k in ("secondary", "subtle"):
-            fill, edge = C["hover"], (C["text"] if k == "secondary" else C["hover"])
+            return self.pbg, C["muted"], C["disabled"], C.get(self.keep_icon, C["muted"]) if self.keep_icon else C["muted"]
+        if k == "primary": fill, fg, edge, ic = C["primary"], C["onPrimary"], C["primary"], C["onPrimary"]
+        elif k == "danger": fill, fg, edge, ic = C["danger"], C["onDanger"], C["danger"], C["onDanger"]
+        elif k == "selected": fill, fg, edge, ic = C["goldTint"], C["text"], C["accent"], C["accent"]
+        else: fill, fg, edge, ic = self.pbg, C["text"], (self.pbg if k == "subtle" else C["accent"] if k == "warn" else C["line"]), C["accent"]
+        if self.keep_icon and k not in ("primary", "danger"): ic = C.get(self.keep_icon, ic)
+        if (self._hover or self._down) and k in ("secondary", "subtle", "warn"):
+            fill, edge = C["hover"], (C["text"] if k != "subtle" else C["hover"])
         elif (self._hover or self._down):
             edge = C["text"] if not STATE["hc"] else C["accent"]
-        return fill, fg, edge
+        return fill, fg, edge, ic
 
     def paint(self):
-        fill, fg, edge = self.colours()
+        fill, fg, edge, ic = self.colours()
         self.configure(bg=self.pbg, highlightbackground=self.pbg, highlightcolor=C["focus"])
+        thick = 2 if self.kind in ("selected", "warn") and self.enabled else (0 if self.kind == "subtle" else 1)
+        if getattr(self, "_thick", None) != thick:
+            self._thick = thick; self.label.pack_configure(padx=thick, pady=thick)
         self.border.configure(bg=edge); self.label.configure(bg=fill, fg=fg, activebackground=fill, cursor="hand2" if self.enabled else "")
-        if self.icon: self.label.configure(image=icons.image(self, self.icon, self.isize, fg))
+        if self.icon: self.label.configure(image=icons.image(self, self.icon, self.isize, ic))
 
     def _enter(self, _): self._hover = True; self.paint()
     def _leave(self, _): self._hover = self._down = False; self.paint()
@@ -370,7 +448,7 @@ class Button(tk.Frame):
 
 def icon_label(parent, name, colour="text", size=None, bg=None):
     """A status icon (always next to words that say the same thing)."""
-    l = tk.Label(parent, bg=bg or C["bg"], bd=0); l.isize = size or px(18); set_icon(l, name, colour); return l
+    l = tk.Label(parent, bg=bg or C["bg"], bd=0); l.isize = size or ipx(18); set_icon(l, name, colour); return l
 
 
 def set_icon(label, name, colour="text"):
@@ -381,7 +459,7 @@ def set_icon(label, name, colour="text"):
 class Toggle(tk.Frame):
     """On / Off switch: a drawn track plus the words On / Off (never colour alone). Space toggles."""
     def __init__(self, parent, text="", value=False, command=None, name=None, bg=None):
-        self.pbg = bg or C["bg"]
+        self.pbg = bg or _bg_of(parent)
         super().__init__(parent, bg=self.pbg, highlightthickness=px(2), highlightbackground=self.pbg, highlightcolor=C["focus"], takefocus=1, bd=0)
         self.value, self.command, self.enabled = bool(value), command, True
         self.cv = tk.Canvas(self, width=px(40), height=px(22), bg=self.pbg, highlightthickness=0, bd=0, cursor="hand2"); self.cv.pack(side="left", padx=(px(2), px(6)), pady=px(2))
@@ -398,15 +476,17 @@ class Toggle(tk.Frame):
     def paint(self):
         c, w, h, on = self.cv, px(40), px(22), self.value
         c.delete("all"); en = self.enabled
-        edge = C["text"] if en else C["disabled"]
+        edge = (C["accent"] if on else C["line"]) if en else C["disabled"]
+        c.configure(bg=self.pbg); self.state_l.configure(bg=self.pbg)
+        if self.text_l: self.text_l.configure(bg=self.pbg)
         r = h // 2
-        fill = C["text"] if (on and en) else self.pbg
+        fill = C["accent"] if (on and en) else self.pbg
         for x0 in (1, w - h):
             c.create_oval(x0, 1, x0 + h - 2, h - 1, fill=fill, outline=edge, width=px(1))
         c.create_rectangle(r, 1, w - r, h - 1, fill=fill, outline="")
         c.create_line(r, 1, w - r, 1, fill=edge, width=px(1)); c.create_line(r, h - 1, w - r, h - 1, fill=edge, width=px(1))
         k = px(4); kx = (w - h + k // 2) if on else (k // 2 + 1)
-        c.create_oval(kx + 1, k, kx + h - k - 1, h - k, fill=self.pbg if on else (C["text"] if en else C["disabled"]), outline="")
+        c.create_oval(kx + 1, k, kx + h - k - 1, h - k, fill=C["onAccent"] if (on and en) else (C["text"] if en else C["disabled"]), outline="")
         self.state_l.configure(text="On" if on else "Off", fg=(C["text"] if en else C["muted"]))
         if self.text_l: self.text_l.configure(fg=C["text"] if en else C["muted"])
         self.configure(highlightcolor=C["focus"])
@@ -427,10 +507,10 @@ class Toggle(tk.Frame):
 
 
 class Segmented(tk.Frame):
-    """A segmented selector (one Tab stop; Left / Right or click to choose). The chosen segment is filled yellow and
+    """A segmented selector (one Tab stop; Left / Right or click to choose). The chosen segment has a gold tint and
     starts with a check mark, so it reads without colour."""
     def __init__(self, parent, options, value=None, command=None, name="", bg=None, width=0):
-        self.pbg = bg or C["bg"]
+        self.pbg = bg or _bg_of(parent)
         super().__init__(parent, bg=self.pbg, highlightthickness=px(2), highlightbackground=self.pbg, highlightcolor=C["focus"], takefocus=1, bd=0)
         self.options, self.command, self.enabled = list(options), command, True
         self.value = value if value is not None else options[0][0]
@@ -468,8 +548,8 @@ class Segmented(tk.Frame):
             if not self.enabled:
                 l.configure(text=("\u2713 " if sel else "") + label, bg=self.pbg, fg=C["muted"])
             else:
-                l.configure(text=("\u2713 " if sel else "") + label, bg=C["accent"] if sel else self.pbg, fg=C["onAccent"] if sel else C["text"])
-        self.edge.configure(bg=C["line"] if self.enabled else C["disabled"])
+                l.configure(text=("\u2713 " if sel else "") + label, bg=C["goldTint"] if sel else self.pbg, fg=C["text"])
+        self.edge.configure(bg=C["line"] if self.enabled else C["disabled"]); self.configure(bg=self.pbg, highlightbackground=self.pbg)
 
     def set_label(self, key, label):
         l, _ = self.segs[key]; self.segs[key] = (l, label); self.paint()
@@ -484,21 +564,39 @@ class Segmented(tk.Frame):
 
 
 class Card(tk.Frame):
-    """A grouped section: 1 px border, 12 / 8 px padding, optional heading. Put content in .body."""
-    def __init__(self, parent, title=None, edge=None, pad=(12, 8), icon=None):
-        super().__init__(parent, bg=C["bg"], highlightthickness=1, highlightbackground=edge or C["line"], highlightcolor=edge or C["line"], bd=0)
-        self.body = tk.Frame(self, bg=C["bg"]); self.body.pack(fill="both", expand=True, padx=px(pad[0]), pady=px(pad[1]))
+    """A grouped section on a graphite surface: thin outline, 12 / 8 px padding, optional heading. Put content in
+    .body; widgets made with the window background take the card's fill (adopt) once the card is built."""
+    def __init__(self, parent, title=None, edge=None, pad=(12, 8), icon=None, fill=None, thick=1):
+        self.fill = fill or C["surface"]
+        super().__init__(parent, bg=self.fill, highlightthickness=thick, highlightbackground=edge or C["hair"], highlightcolor=edge or C["hair"], bd=0)
+        self.body = tk.Frame(self, bg=self.fill); self.body.pack(fill="both", expand=True, padx=px(pad[0]), pady=px(pad[1]))
         self.title = None
         if title:
             self.title = lab(self.body, ((icon + "  ") if icon else "") + title, "h2"); self.title.pack(anchor="w", pady=(0, px(4)))
+        self.after_idle(self.adopt)
 
-    def set_edge(self, colour):
+    def adopt(self):
+        try: adopt(self, self.fill)
+        except tk.TclError: pass
+
+    def set_edge(self, colour, thick=None):
         self.configure(highlightbackground=colour, highlightcolor=colour)
+        if thick is not None: self.configure(highlightthickness=thick)
+
+    def set_fill(self, colour):
+        old, self.fill = self.fill, colour
+        for w in walk(self):
+            try:
+                if str(w.cget("bg")).lower() == old.lower(): w.configure(bg=colour)
+            except tk.TclError: pass
+            if getattr(w, "pbg", "").lower() == old.lower():
+                w.pbg = colour
+                if hasattr(w, "paint"): w.paint()
 
 
 def section_header(parent, text):
     f = tk.Frame(parent, bg=C["bg"])
-    lab(f, text.upper(), "caption", "muted").pack(side="left")
+    lab(f, text, "strong", "muted").pack(side="left")
     tk.Frame(f, bg=C["line"], height=1).pack(side="left", fill="x", expand=True, padx=(px(8), 0), pady=(px(2), 0))
     return f
 
@@ -736,7 +834,7 @@ class Slider(tk.Frame):
     next to it (never position alone). Left / Right (or Down / Up) step 5, Page Down / Page Up 10, Home / End go to
     the ends; drag or click with the mouse. command(value) runs on every change."""
     def __init__(self, parent, lo, hi, value, command=None, name="", width=72, step=5, bg=None):
-        self.pbg = bg or C["bg"]
+        self.pbg = bg or _bg_of(parent)
         super().__init__(parent, bg=self.pbg, highlightthickness=px(2), highlightbackground=self.pbg, highlightcolor=C["focus"], takefocus=1, bd=0)
         self.lo, self.hi, self.step, self.command, self.enabled = lo, hi, step, command, True
         self.value = self._clamp(value); self.w, self.h = px(width), px(16)
@@ -758,10 +856,10 @@ class Slider(tk.Frame):
 
     def paint(self):
         c, h = self.cv, self.h; c.delete("all"); en = self.enabled; y = h // 2; k = px(5)
-        fg = C["text"] if en else C["disabled"]
+        fg = C["accent"] if en else C["disabled"]; c.configure(bg=self.pbg); self.val_l.configure(bg=self.pbg)
         c.create_line(k, y, self.w - k, y, fill=C["line"] if en else C["disabled"], width=px(1))
         x = self._x(self.value); c.create_line(k, y, x, y, fill=fg, width=px(2))
-        c.create_rectangle(x - px(4), y - px(6), x + px(4), y + px(6), fill=fg, outline=self.pbg)
+        c.create_rectangle(x - px(4), y - px(6), x + px(4), y + px(6), fill=C["text"] if en else C["disabled"], outline=self.pbg)
         self.val_l.configure(text=f"{self.value}%", fg=C["text"] if en else C["muted"]); self.configure(highlightcolor=C["focus"])
 
     def _mouse(self, e):

@@ -279,23 +279,22 @@ check("old themed logo assets are gone", not any(os.path.exists(os.path.join(ROO
 im = detect.Img.from_png(pngio.encode(4, 3, bytes([10, 20, 30, 255] * 12), "RGBA"))
 check("Img keeps BGRA order and crops", im.shape[:2] == (3, 4) and im.px(1, 1)[:3] == (30, 20, 10) and im.crop(1, 1, 3, 3).shape[:2] == (2, 2))
 
-# ---- palette: six colours, apart in grey, readable pairs (also with the Windows high contrast colours)
+# ---- palette (0.10 tokens): named slots, roles that point at them, readable pairs (also with the system high contrast colours)
 import theme  # noqa: E402
 check("in-app logos: the small design up to 48 px, the full logo above", theme.logo_file(24).endswith("logo_small_24.png") and theme.logo_file(44).endswith("logo_small_48.png") and theme.logo_file(64).endswith("logo_mono.png"))
 pal = theme.PALETTE
-check("palette has at most 6 colours", len(pal) <= 6)
-greys = sorted(theme.grey(v) for v in pal.values())
-check("palette greys are at least 25 apart (readable on a monochrome display; red #FF5555 vs light grey is 27)", all(b - a >= 25 for a, b in zip(greys, greys[1:])))
-check("documented grey values match the colours", all(theme.TOKENS["palette"][k]["grey"] == theme.grey(v) for k, v in pal.items()))
+check("palette has the 0.10 slots and nothing else", set(pal) == {"bg", "surface", "raised", "hair", "border", "text", "muted", "gold", "goldTint", "ok", "danger", "dangerTint"})
+check("Stop red and the gold accent are unchanged", pal["danger"].upper() == "#FF5555" and pal["gold"].upper() == "#FFD60A")
 check("every role uses a palette colour", all(v.upper() in {p.upper() for p in pal.values()} for v in theme.C.values()))
-check("the UI paints at most 6 colours", len(theme.colours_in_use()) <= 6)
+check("the UI paints only palette colours", set(theme.colours_in_use()) <= {p.upper() for p in pal.values()})
+check("no red-on-hover pair (small red text never sits on the raised grey)", not any(f in ("danger", "critical") and b in ("hover", "raised") for f, b, _ in theme.TOKENS["pairs"]))
 def bad_pairs():
     return [(f, b, round(theme.contrast(theme.C[f], theme.C[b]), 2)) for f, b, mn in theme.TOKENS["pairs"] if theme.contrast(theme.C[f], theme.C[b]) < mn]
 check("every text pair is at least 4.5:1 and every control edge 3:1", not bad_pairs())
 theme.STATE["sim_hc"] = "sim"; theme.refresh_colours()
 check("high contrast on: CPR uses the Windows colours", theme.STATE["hc"] and theme.C["bg"] == theme._SIM["COLOR_WINDOW"] and theme.C["text"] == theme._SIM["COLOR_WINDOWTEXT"])
 check("high contrast on: the pairs still pass", not bad_pairs())
-check("high contrast on: none of CPR's own accent colours", not ({theme.C[k].upper() for k in ("accent", "danger")} & {pal["yellow"].upper(), pal["red"].upper()}))
+check("high contrast on: none of CPR's own accent colours", not ({theme.C[k].upper() for k in ("accent", "danger")} & {pal["gold"].upper(), pal["danger"].upper()}))
 theme.STATE["sim_hc"] = "0"; theme.refresh_colours()
 hexes = {f: re.findall(r"#[0-9A-Fa-f]{6}\b", open(os.path.join(ROOT, f), encoding="utf-8").read()) for f in ("gui.py", "dialogs.py", "hud.py", "picker.py")}
 check("no hard-coded colours in gui.py, dialogs.py, hud.py or picker.py (palette only)", not any(hexes.values()))
@@ -386,10 +385,10 @@ import tkinter as tk_  # noqa: E402
 import connection, icons  # noqa: E402
 from types import SimpleNamespace as _NS  # noqa: E402
 P = connection.primary
-check("with neither end connected, the button names the first window", P("none", "none", "none", "dry-run", False)[:2] == ("pick_a", "Choose first window"))
+check("with neither end connected, the button names the first window", P("none", "none", "none", "dry-run", False)[:2] == ("pick_a", "Pick App A"))
 check("next step with only A is Select App B", P("none", "ready", "none", "dry-run", False)[0] == "pick_b")
 check("while reading the windows the next step is disabled", P("discovering", "discovering", "ready", "dry-run", False)[3] is False)
-check("a window that isn't open asks for Check again", P("missing", "missing", "ready", "dry-run", False)[0] == "recheck")
+check("a window that isn't open asks to Look again", P("missing", "missing", "ready", "dry-run", False)[0] == "recheck")
 check("an unresolved choice blocks Start (no guessing)", P("unresolved", "unresolved", "ready", "live", True)[0] == "resolve" and P("unresolved", "unresolved", "ready", "live", True)[3] is False)
 check("ready and Dry-run: the next step says Preview (Dry-run)", P("ready", "ready", "ready", "dry-run", True)[1] == "Preview (Dry-run)")
 check("after a preview the next step says Start Live and names Ask", "Live" in P("previewed", "ready", "ready", "dry-run", True)[1] and "ask" in P("previewed", "ready", "ready", "dry-run", True)[1])
@@ -408,7 +407,7 @@ pd = connection.Pending(); g1 = pd.start("a", 11); g2 = pd.start("a", 22)
 check("stale discovery: a result for an earlier window is dropped", not pd.current("a", g1, 11) and pd.current("a", g2, 22))
 pd.cancel("a"); check("cancelled discovery: no result is applied", not pd.current("a", g2, 22))
 ok_, pr_ = connection.preview_ok({"a": {"found": True, "n": 1, "composer": True}, "b": {"found": True, "n": 1, "composer": False}}, "a_to_b")
-check("preview without the destination's message box lists it as unresolved", not ok_ and any("no message box" in x for x in pr_))
+check("preview without the destination's message box lists it as unresolved", not ok_ and any("no chat box" in x for x in pr_))
 ok_, pr_ = connection.preview_ok({"a": {"found": True, "n": 1}, "b": {"found": True, "n": 2, "composer": True}}, "a_to_b")
 check("preview with two matching destination windows is unresolved", not ok_ and any("2 windows" in x for x in pr_))
 
@@ -452,19 +451,25 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as h2:
     profiles.mark_used(h2, "t1", "dry-run"); row = [r for r in connection.saved_list(h2) if r["id"] == "t1"][0]
     check("saved list shows name, apps, direction, last use and tested status", row["apps"] == "A1 / B1" and row["flow"] == "b_to_a" and "dry-run" in row["last"] and row["tested"] == "Not tested")
 check("disabled Preview guidance names the window or explains the wait",
-      connection.action_hint("resolve", "ready", "multi") == "Choose which window to use for App B."
+      connection.action_hint("resolve", "ready", "multi") == "Several windows match App B. Pick one on its card."
       and "App A" in connection.action_hint("resolve", "unresolved", "ready")
       and "App B" in connection.action_hint("resolve", "ready", "failed")
-      and "finish reading" in connection.action_hint("wait", "discovering", "ready")
+      and "looking at the windows" in connection.action_hint("wait", "discovering", "ready")
       and not connection.action_hint("preview", "ready", "ready"))
 check("Dry-run outcome comes first without implying anything was sent",
       connection.preview_headline(True, 0) == "Connection checks passed (Dry-run: nothing sent)"
       and connection.preview_headline(False, 1) == "1 item to resolve (Dry-run: nothing sent)"
       and connection.preview_headline(False, 2) == "2 items to resolve (Dry-run: nothing sent)")
 check("suggested names say the direction", connection.suggest_name("Notes", "Chat", "b_to_a") == "Chat to Notes")
-check("every icon has one meaning and draws something", set(icons.ICONS) == set(icons.MEANING) and len(set(icons.MEANING.values())) == len(icons.MEANING)
-      and all(max(icons.mask(n, 16)) > 200 for n in icons.ICONS))
-check("icons stay distinct in 1-bit (no two identical at 16 px)", len({bytes(1 if v > 127 else 0 for v in icons.mask(n, 16)) for n in icons.ICONS}) == len(icons.ICONS))
+check("every icon has one meaning and draws something", set(icons.NAMES) == set(icons.MEANING) and len(set(icons.MEANING.values())) == len(icons.MEANING)
+      and all(max(icons.mask(n, 16)) > 200 for n in icons.NAMES))
+check("icons stay distinct in 1-bit (no two identical at 16 px)", len({bytes(1 if v > 127 else 0 for v in icons.mask(n, 16)) for n in icons.NAMES}) == len(icons.NAMES))
+check("the outline icons are embedded masks (no SVG library at run time)", "stop" in icons.icon_masks.MASKS and not re.search(r"^\s*(import|from)\s+cairosvg", open(os.path.join(ROOT, "icons.py"), encoding="utf-8").read(), re.M))
+# P3-6: no well-known product names in hard-coded UI strings (the user's own window titles are their data, not CPR's)
+_brands = r"\b(ChatGPT|OpenAI|Claude|Anthropic|Gemini|Copilot|Microsoft|Google|Notepad|Word|Excel|Outlook|Slack|Discord|Teams|Chrome|Edge|Firefox|Safari|Grok|Perplexity|Lucide|Windows 1[01])\b"
+_ui = {f: [m for m in re.findall(r'"([^"\n]{3,})"', open(os.path.join(ROOT, f), encoding="utf-8").read()) if re.search(_brands, m)] for f in ("gui.py", "dialogs.py", "hud.py", "picker.py", "connection.py", "messages.py")}
+check("no well-known product names in UI strings", not any(_ui.values()))
+[print("  BRAND", f, x) for f, xs in _ui.items() for x in xs]
 import gui  # noqa: E402
 try:
     root = gui.make_root(argparse.Namespace(config=os.path.join(ROOT, "config.json")))
@@ -537,7 +542,15 @@ if root is not None:
         other.destroy(); sl.set(100, notify=True); w._save_opacity()
         theme.set_alpha(root, 100)
         w.show_page(0); root.update()
-        check("first launch: the one next step is Choose first window (no profile needed, no guide pops up)", w.b_start.text().strip() == "Choose first window" and w.b_start.icon == "pick")
+        w.s_opacity_main.set(70, notify=True); root.update()
+        check("the main-screen opacity slider moves the Settings one too and never goes below 30%",
+              w.opacity == 70 and w.s_opacity.get() == 70 and w.s_opacity_main.lo == 30 and w.s_opacity_main.winfo_ismapped())
+        w.s_opacity_main.set(100, notify=True); w._save_opacity(); root.update()
+        check("first launch: the one next step is Choose first window (no profile needed, no guide pops up)", w.b_start.text().strip() == "Pick App A" and w.b_start.icon == "pick")
+        check("first launch: the banner says the first step and the window title carries it", w.banner.head.cget("text") == "Pick App A to start" and root.title().endswith("Pick App A to start"))
+        check("first launch: the step rail shows Pick as next", w.rail.states == ["next", "later", "later", "later"])
+        check("first launch: App A's card is the next one (gold Pick window, Start here)", w.p_a.is_next and w.p_a.b_mouse.kind == "primary" and not w.p_b.is_next)
+        check("the title bar icon is hidden (taskbar icon kept)", sys.platform != "win32" or theme.hide_title_icon(root))
         check("first launch: the status says what to do, not Ready (no check mark), and a new connection asks before each paste", "Ready" not in w.l_status.cget("text") and w.ask is True and w.t_ask.get() is True)
         fx = profiles.normalize({"id": "fx_conn", "name": "Fixture", "direction": "one_way", "a": {"name": "Fake A", "window": {"title_regex": ["^RelayFake-A$"]}},
                                  "b": {"name": "Fake B", "window": {"title_regex": ["^RelayFake-B$"]}}})
@@ -547,10 +560,13 @@ if root is not None:
         w.disc["b"] = "discovering"; w.update_state(); root.update()
         check("disabled next action has visible guidance on the home screen",
               not w.b_start.enabled_by_state and w.l_next_hint.winfo_ismapped()
-              and "finish reading" in w.l_next_hint.cget("text"))
+              and "looking at the windows" in w.l_next_hint.cget("text"))
         w.disc["b"] = {"has_box": True, "choice": None}; w.update_state(); root.update()
-        check("next-action guidance clears when Preview is available",
-              w.b_start.enabled_by_state and not w.l_next_hint.winfo_ismapped())
+        check("when Preview is available the hint says Live unlocks after it",
+              w.b_start.enabled_by_state and "Live unlocks" in w.l_next_hint.cget("text"))
+        check("both picked and checked: banner Ready, rail at Preview, chips show the safety settings",
+              w.banner.head.cget("text").startswith("Ready") and w.rail.states == ["done", "done", "next", "later"]
+              and w.chips.winfo_ismapped() and w.c_ask.text() == "Ask before each paste: ON" and w.c_local.text().startswith("Local only"))
         check("Start says what it starts", "Dry-run" in w.b_start.text() and w.b_start.icon == "preview")
         check("opening a connection starts nothing", not w.running() and w.relay is None)
         w.set_mode("live")
@@ -566,10 +582,18 @@ if root is not None:
         w.disc["b"] = {"has_box": True, "choice": {"kind": "composer", "options": ["One", "Two"]}}; w.disc["a"] = {"has_box": True, "choice": {"kind": "composer", "options": ["X", "Y"]}}
         w.update_state(); w.show_choice("a"); root.update()
         check("ambiguous message box on the destination blocks Start and asks the one question", w.primary_key == "resolve" and not w.b_start.enabled
-              and w.p_a.choice.winfo_manager() and "message boxes" in w.p_a.choice.winfo_children()[0].cget("text"))
+              and w.p_a.choice.winfo_manager() and "chat boxes" in w.p_a.choice.winfo_children()[0].cget("text"))
         w.show_choice("b"); check("no question for the side that doesn't need a message box", not w.p_b.choice.winfo_manager())
         w.choose_box("a", "Y"); root.update()
         check("your choice is saved and unblocks the preview", profiles.load(home, "fx_conn")["a"]["composer"]["edit_name"] == "Y" and w.primary_key == "preview" and w.b_start.enabled)
+        w.e_name_a.set_text("Writer"); w.e_title.set_text("My Relay"); w.save_names(); root.update()
+        check("Settings > Names: App A's card shows your name, saved with the connection; matching unchanged",
+              w.p_a.port.cget("text") == "Writer" and profiles.load(home, "fx_conn")["a"]["label"] == "Writer"
+              and profiles.load(home, "fx_conn")["a"]["window"]["title_regex"] == ["^RelayFake-A$"])
+        check("Settings > Names: your title bar text, with the status after it", root.title().startswith("My Relay \u2014 ")
+              and json.load(open(args.config, encoding="utf-8"))["ui"]["title"] == "My Relay")
+        w.e_name_a.set_text(""); w.e_title.set_text(""); w.save_names(); root.update()
+        check("blank names go back to App A and the default title", w.p_a.port.cget("text") == "App A" and root.title().startswith("CPR \u2014 "))
         n_before = len(w.hits["b"]); w.window_chosen("a", {"hwnd": 2, "title": "RelayFake-B", "exe": "fake.exe", "rect": (0, 0, 9, 9)}, "list")
         check("the same window can't be both ends", profiles.load(home, "fx_conn")["a"]["window"]["title_regex"] == ["^RelayFake-A$"] and len(w.hits["b"]) == n_before)
         w.hits["b"] = []; w.update_state(); check("a closed window says Not open and offers Check again", w.p_b.side == "missing" and w.primary_key == "recheck")
@@ -595,7 +619,7 @@ if root is not None:
         [print("SMALL", b.a11y, b.winfo_reqwidth(), b.winfo_reqheight()) for b in ic_only if b.winfo_reqwidth() < 28 or b.winfo_reqheight() < 28]
         check("icon buttons are at least 28 px (comfortable to click)", all(b.winfo_reqwidth() >= 28 and b.winfo_reqheight() >= 28 for b in ic_only))
         check("Stop keeps its word, Pause and Continue too (not icon-only)", all(x.text().strip() for x in (w.b_stop, w.b_pause, w.b_confirm)))
-        check("no tabs: Settings and Log are behind header icons", w.b_settings.icon == "settings" and w.b_log.icon == "log")
+        check("no tabs: Settings is a header icon, the Log is in More (Ctrl+3)", w.b_settings.icon == "settings" and not hasattr(w, "b_log"))
         w.show_page(1); root.update(); check("the Back icon shows on Settings", w.b_home.winfo_ismapped())
         w.s_opacity.set(60, notify=True); root.update()
         w.b_reset_opacity.invoke(); root.update()
@@ -607,16 +631,18 @@ if root is not None:
         check("Escape returns from Settings and restores keyboard focus to its gear",
               w.tabs.index("current") == 0 and root.focus_get() == w.b_settings)
         root.geometry("640x480"); root.update()
-        check("the idle dock at 640 x 480 shows a single next action, not idle meters or Stop",
-              w.b_start.winfo_ismapped() and not w.b_stop.winfo_ismapped() and not w._meters.winfo_ismapped())
+        check("the idle dock at 640 x 480 shows the next action and a greyed Stop (always there), no meters",
+              w.b_start.winfo_ismapped() and w.b_stop.winfo_ismapped() and not w.b_stop.enabled and not w._meters.winfo_ismapped())
+        stop_xy = (w.b_stop.winfo_x(), w.b_stop.winfo_y())
         root.update(); root.update_idletasks(); root.update()
         inside = lambda b: b.winfo_ismapped() and b.winfo_rootx() + b.winfo_width() <= root.winfo_rootx() + root.winfo_width() + 1 and b.winfo_rooty() + b.winfo_height() <= root.winfo_rooty() + root.winfo_height() + 1
-        hdr = (w.b_more, w.b_help, w.b_settings, w.b_log, w.badge)
+        hdr = (w.b_more, w.b_help, w.b_settings, w.s_opacity_main, w.badge)
         check("at 640 x 480 both cable ends, direction, the next action and header fit without scrolling",
               w._pwide and all(inside(b) for b in (w.p_a.b_mouse, w.p_b.b_mouse, w.b_direction, w.b_start) + hdr))
         w.countdown_left = 3; w.refresh_buttons(); root.update()
         check("when a run can be stopped, the dock shows a prominent labelled Stop",
-              inside(w.b_stop) and w.b_stop.kind == "danger" and not w.b_start.winfo_ismapped())
+              inside(w.b_stop) and w.b_stop.kind == "danger" and w.b_stop.enabled and not w.b_start.enabled
+              and (w.b_stop.winfo_x(), w.b_stop.winfo_y()) == stop_xy)
         w.countdown_left = 0; w.refresh_buttons(); root.update()
         class PromptThatClears:
             paused = False
@@ -687,7 +713,7 @@ if root is not None:
         w.box_outline = True; w.marks_armed = False; w.update_marks()
         check("the outline setting turns them off; nothing shows before discovery", off_ok and w.marks.state() == [])
         tc = dialogs.TargetCheck(root, args.config, home, w.profile, "live", 3, (True, ""), w.build_run_cfg(), ask=False); root.update()
-        check("Target check names the Live start and starts disabled until the windows are checked", tc.ok.text() == "Start Live" and tc.ok.enabled is False)
+        check("Safety check names the Live start and starts disabled until the windows are checked", tc.ok.text() == "Start Live" and tc.ok.enabled is False)
         tc.reject()
         w.hk.unregister_all(); w.hud.destroy(); root.destroy()
         for h in list(logging.getLogger("relay").handlers):  # release relay.log so the temp folder can be removed on Windows

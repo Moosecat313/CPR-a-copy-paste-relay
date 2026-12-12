@@ -6,18 +6,18 @@ into what happened, what CPR did and did not do, and the next step. The technica
 TEXT = {
     "user_stop": ("Stopped by you", "You pressed Stop. Nothing else will be sent."),
     "not_found": ("Window not found", "{who} isn't open or is minimised. Open it and keep it on screen, then press Start."),
-    "ambiguous": ("More than one window matches", "{n} windows match {who}, so I didn't guess. Choose the right one in the Target check, or make the window pattern more specific."),
+    "ambiguous": ("More than one window matches", "{n} windows match {who}, so I didn't guess. Choose the right one in the Safety check, or make the window pattern more specific."),
     "target_changed": ("The window changed", "{who} is no longer the window you confirmed ({detail}). I stopped so nothing goes to the wrong place. Check the window, then press Start."),
     "target_closed": ("The window was closed", "{who} was closed while the relay was running. Open it again, then press Start."),
-    "foreground": ("Couldn't bring the window to the front", "Windows didn't let me bring {who} to the front. Click it once, then press Start."),
+    "foreground": ("Couldn't bring the window to the front", "The system didn't let me bring {who} to the front. Click it once, then press Start."),
     "copy_failed": ("Copy didn't work", "Copy didn't put any text on the clipboard in {src}. Keep it in front and try again."),
     "clipboard": ("Clipboard busy", "Another program is holding the clipboard, so I couldn't use it. Close clipboard tools that lock it, then press Start."),
-    "no_composer": ("Message box not found", "I couldn't find the message box in {dest}. Open the conversation, or run 'Test this profile' in the profile editor."),
-    "composer_not_empty": ("Message box isn't empty", "{dest} already has text in its message box, so I didn't paste over it. Clear the box, then press Start."),
-    "no_focus": ("Couldn't place the cursor", "I couldn't put the cursor in {dest}'s message box. Nothing was pasted. Click the box once, then press Start."),
+    "no_composer": ("Chat box not found", "I couldn't find the chat box in {dest}. Open the conversation, or run 'Test this profile' in the profile editor."),
+    "composer_not_empty": ("Chat box isn't empty", "{dest} already has text in its chat box, so I didn't paste over it. Clear the box, then press Start."),
+    "no_focus": ("Couldn't place the cursor", "I couldn't put the cursor in {dest}'s chat box. Nothing was pasted. Click the box once, then press Start."),
     "lost_focus": ("Another window came to the front", "Another window came to the front just before I would have typed into {dest}. I stopped instead of typing into the wrong place."),
-    "paste_unverified": ("Paste not confirmed", "I pasted but couldn't see the text arrive in {dest}'s message box. Check the box before you press Start."),
-    "send_unverified": ("Not sure it was sent", "I pasted the text and pressed Enter, but the message box in {dest} still has text. Check it before you press Start."),
+    "paste_unverified": ("Paste not confirmed", "I pasted but couldn't see the text arrive in {dest}'s chat box. Check the box before you press Start."),
+    "send_unverified": ("Not sure it was sent", "I pasted the text and pressed Enter, but the chat box in {dest} still has text. Check it before you press Start."),
     "stop_text": ("Stop message on screen", "{who} shows a message you asked me to stop for: \u201c{detail}\u201d. I stopped so the relay doesn't keep going."),
     "timeout": ("Waited too long", "{who} didn't reach the expected state in time ({detail}). I stopped waiting. Press Start to try again."),
     "empty": ("Nothing to send", "The text from {src} was empty, so I didn't send anything."),
@@ -56,7 +56,7 @@ def explain(code, technical, names=None, progress=None, extra=None):
         did.append(("? Pasted into {d}, but couldn't confirm it arrived" if pasted == "maybe" else
                     "\u2713 Pasted it into {d}" if pasted else "\u2717 Didn't paste into {d}").format(d=dest))
         ent = progress.get("entered")
-        did.append("? Pressed Enter, but the text is still in the message box" if ent == "maybe" else
+        did.append("? Pressed Enter, but the text is still in the chat box" if ent == "maybe" else
                    "\u2713 Pressed Enter (sent)" if ent else "\u2717 Didn't press Enter (nothing sent)")
     acts = list(ACTIONS.get(code, []))
     if progress.get("saved"):
