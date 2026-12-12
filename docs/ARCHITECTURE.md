@@ -78,6 +78,10 @@ Everything runs locally. There are no servers, sockets or background services; t
 | `version.py` | App name and `__version__`. |
 | `uia.py` | `snapshot` (a flat list of UI Automation `Item`s), finders (`find_edit`, `last_writing_copy`, `last_reply_copy`, `last_text`, `stop_button`, `current_banner`, `text_signature`), `probe`, clipboard helpers (`clip_seq`, `clip_get`, `clip_set` with history / cloud exclusion formats, `clip_snapshot`, `clip_restore`), `user_idle_s`, `foreground`, `copy_via`, `paste_text`, `send_enter`, and the `Halt(msg, code)` / `Skip` exceptions. UI Automation goes through comtypes; clipboard, focus, keys and clicks through ctypes. |
 | `detect.py` | `list_windows`, `find_windows` (every match, biggest first, never CPR's own windows) and `find_window`, `window_info`, `capture` (`PrintWindow`), blue send/stop button detection (`find_button`, `glyph_metrics`, `classify_glyph`), template matching (`match_ref`), `composer_state`, and Windows OCR for the strip above the composer (`ocr_lines`, `banner_ocr`). Sets per-monitor DPI awareness. |
+| `ocrengine.py` | The two offline OCR engines behind `ocr.engine`: Windows OCR (`detect.ocr_lines`) and the bundled engine (`bundled_lines`, language file in `ocrdata/`), with fallback from one to the other. |
+| `spotocr.py` | Spot reading: `bands` cuts an area into text bands, `band_key` fingerprints each, `SpotReader` reads only new or changed bands and reuses the rest; `region_signature` is the cheap 'still changing' signal for copy mode `ocr`. |
+| `turns.py` | `TurnGate`: two-way turn token (one transfer at a time, cooldown after a send, echo check, reply detection). |
+| `settle.py` | `GapWatch` (pauses between text changes) and `SettleTuner` (learned settle wait per window, `logs/settle.json`). |
 | `profiles.py` | `FLOWS`, `flow_of` / `set_flow`, `swapped` / `unswapped` (B → A), `mark_used`, `EP_DEFAULTS` and `DEFAULT_PROFILE`, `normalize`, `validate`, `list_profiles`, `load`, `save`, `duplicate`, `delete`, `unique_id`, `preferred_id`, `fingerprint` / `is_tested` / `mark_tested` / `tested_text`, and `compile_cfg`. |
 | `capture_refs.py` | Optional helper that saves reference crops of the send button (`python capture_refs.py idle` / `busy`). |
 | `uia_probe.py` | Read-only command-line probe for the windows of a profile. |
@@ -106,9 +110,9 @@ stateDiagram-v2
 |---|---|
 | `wait_a` | Polls the source until it is *done* for `stable_polls` looks in a row (timeout `a_timeout_s`). |
 | `to_b` | `transfer("a", "b")`: copy, guards, save, paste, Enter. |
-| `b_start` | (two-way) waits up to `busy_start_timeout_s` for the target to become *busy*, which proves the message arrived and the target started. |
+| `b_start` | (two-way) `wait_reply`: after the turn cooldown, waits up to `busy_start_timeout_s` for the target to answer: it becomes *busy*, or its newest message is new and not CPR's own (a fast reply that finished before CPR saw it busy). |
 | `wait_b` | Waits for the target to be *done* (timeout `b_timeout_s`, default 4 hours). |
-| `to_a`, `a_start` | The same transfer in the other direction, then waits for the source to start working. |
+| `to_a`, `a_start` | The same transfer in the other direction, then (except after the last round) waits for the source to answer. |
 | `a_change` | (one-way) waits for new source text before the next round. |
 
 *Start with: Target* skips the first source phase of round 1.

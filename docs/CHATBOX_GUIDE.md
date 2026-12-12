@@ -34,12 +34,15 @@ CPR needs to know when a reply has stopped streaming before it copies it. It che
 - **No Stop/cancel button.** If a Stop or cancel button is showing near the chat box, CPR waits.
 - **Optional pixel check.** CPR can check the send button's state as an extra signal.
 
-Just before taking the reply, CPR reads it again after `settle_s` seconds. If the text changed — a pause mid-reply — CPR waits again.
+Just before taking the reply, CPR reads it again after `settle_s` seconds. If the text changed — a pause mid-reply — CPR waits again. CPR also learns how long each window pauses inside its replies and waits a little longer than the longest pause it has seen (never less than `settle_s`, never more than `settle_max_s`).
+
+**Two-way turns.** CPR relays one turn at a time. After it sends a message it leaves that window alone for `turn_cooldown_s` so the app can show the message, then waits for the answer: the app shows it is working, or its newest message is new and is not the one CPR just sent. A very fast answer is picked up too, and CPR never sends a window's copy of its own message back.
 
 **Reading the reply.** CPR uses one of two methods:
 
 - The app's **Copy button** for the latest reply. CPR copies via the clipboard, checks that the clipboard content really changed, and puts your previous clipboard back afterwards — unless you copied something new in the meantime.
 - The **last message text** above the chat box, read directly without the clipboard.
+- The **reply area as an image** (copy mode `ocr`), for apps that don't expose their reply text. CPR reads only the parts of the area that changed. Choose the OCR engine with `ocr.engine` in `config.json`.
 
 ## Duplicates and safety
 

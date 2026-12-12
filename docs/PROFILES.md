@@ -55,19 +55,22 @@ Examples: `Message`, `Prompt`.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `mode` | string | `"last_text"` | `after_label`, `last_button`, or `last_text`. |
+| `mode` | string | `"last_text"` | `after_label`, `last_button`, `last_text`, or `ocr`. |
 | `label` | string | `"Writing"` | For `after_label`: the header label on the box to copy. |
 | `button` | string | `"Copy"` | Copy button name for `after_label` and `last_button`. |
 | `user_msg_copy` | string | `"Copy message"` | For `last_button`: the copy button on **your** message, so the relay takes a Copy **after** that (the reply). |
 | `require_after_last_user_msg` | bool | `true` | Enforce the "after the last user-message copy" rule when `mode` is `last_button`. |
 | `min_chars` | int | `20` | For `last_text`: ignore shorter Text elements. |
 | `block_gap_px` | int | `0` | For `last_text`: also join Text elements within this many pixels of the last one (0 = do not join). |
+| `ocr_region` | list | `[0, 0, 1, 1]` | For `ocr`: the reply area as fractions of the window: left, top, right, bottom. The part from the chat box down is always left out. |
+| `ocr_start_regex` | string | `""` | For `ocr`: take only the lines after the last line matching this pattern (for example a label above each reply). Empty = the whole area. |
 
 **Modes:**
 
 - `after_label` — find the last element named `label` and take the `button` on that header row.
 - `last_button` — the last `button` (Copy) that appears after the last `user_msg_copy`.
 - `last_text` — read the last sufficiently long `Text` element above the composer, through UI Automation. No Copy button required.
+- `ocr` — for apps that don't expose their reply text: read the reply area as an image with the OCR engine chosen in `config.json` (`ocr.engine`). Only the parts of the area that changed are read again. OCR can misread a character, so check the Preview first.
 
 ### `busy` — when is the window done?
 

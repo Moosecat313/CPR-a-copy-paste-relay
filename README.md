@@ -27,7 +27,7 @@ CPR watches two selected Windows applications, reads a completed reply, and tran
 - **Connect two windows like a cable:** choose **From** and **To**, confirm the direction, then choose **Preview**. CPR checks the windows without sending anything. You do not need to create a profile first.
 - **Saved connections:** reopen one, CPR rechecks both windows and never starts by itself; saving never stores a Live permission.
 - **Icons first:** one small self-drawn icon set with tooltips (also on keyboard focus); Dry-run / Live, Preview / Start, Paste / Send, Confirm / Pause and Stop keep their words.
-- **Chat-box first:** finds the chat box by name or, with no name, as the lowest edit box in the window; takes a reply only when it has stopped changing (rechecked just before it is taken, so a pause mid-reply is not mistaken for the end); never sends the same text twice in a row.
+- **Chat-box first:** finds the chat box by name or, with no name, as the lowest edit box in the window; takes a reply only when it has stopped changing (rechecked just before it is taken, so a pause mid-reply is not mistaken for the end); never sends the same text twice in a row. Apps that don't expose their reply text can be read as an image with a fully offline OCR engine, reading only the parts that changed.
 - **Dry-run by default:** inspect both windows and preview the proposed transfer without sending text.
 - **Live with optional Ask:** confirm the exact windows before starting; optionally approve each paste and each Enter. Pin the selected windows for the run.
 - **Visible run bar:** mode, round, actual activity, Pause, Continue and prominent Stop; F9 stops, F8 pauses, F7 confirms or continues when waiting. Hotkey registration is checked.

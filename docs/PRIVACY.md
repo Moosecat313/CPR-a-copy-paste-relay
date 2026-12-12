@@ -18,7 +18,7 @@
 - **Window list:** top-level window titles and program paths, to find the windows named by the profile and to fill the window picker. Nothing in the list is saved unless you save a profile.
 - **UI Automation tree of the two chosen windows:** control types, names, positions and text, to find the message box, Copy and Stop buttons and the last reply. The probe shows the same data on screen.
 - **Screen pixels of the two chosen windows** (`PrintWindow`, in memory only) when the profile uses the blue-button check or OCR. Images are not saved, except the reference crops that you deliberately capture with `capture_refs.py` into `refs\`.
-- **Text recognition:** if enabled, the Windows OCR engine on this PC reads a strip of the window image. It runs locally.
+- **Text recognition:** if enabled, an OCR engine on this PC reads a strip of the window image, or the reply area with copy mode `ocr`: the Windows OCR engine, or the small engine bundled in CPR. Both run locally and offline.
 - **The clipboard:** before a transfer CPR remembers the text on the clipboard. After pressing a Copy button it reads the clipboard to get the text; when pasting, it writes the relay text to the clipboard together with the Windows formats that exclude it from **clipboard history**, **cloud clipboard** sync and **clipboard monitors** (`hide_from_clipboard_history`). When the transfer ends, successfully or not, your earlier text is put back (`restore_clipboard`); if the clipboard held no text (nothing, or an image or files, which CPR can't put back) it is emptied so the relayed text doesn't linger. The remembered text stays in memory only.
 - **Windows appearance settings:** whether high contrast is on and its colours, and the animation setting. These are only read, never changed.
 - **The window under the pointer** (only while you use **Pick with mouse**): its title, program and position, to outline it. Nothing is saved unless you click to choose it.
@@ -55,4 +55,4 @@ The repository ignores `logs\`, round files, `state.json`, `*.log`, `my_*.json` 
 Use **Copy log for sharing** on the Log tab: it copies the log with window titles and quoted text replaced by placeholders. Read it before posting. Never attach `logs\rounds\*.txt` or `my_relay.json`.
 
 ## Third-party components
-CPR is built from open-source Python libraries (Python with tkinter, comtypes and Windows Runtime projections for OCR; PyInstaller for packaging). None of them is configured to transmit data. See [`requirements.txt`](../requirements.txt) for the pinned versions.
+CPR is built from open-source Python libraries (Python with tkinter, comtypes and Windows Runtime projections for OCR, an optional bundled offline OCR engine; PyInstaller for packaging). None of them is configured to transmit data. See [`requirements.txt`](../requirements.txt) for the pinned versions.

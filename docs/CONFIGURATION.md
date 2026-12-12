@@ -34,6 +34,8 @@
 |-----|---------|---------|
 | `enabled` | `true` | Enable OCR reading of on-screen text. |
 | `scale` | `2` | Upscale factor applied before OCR for better accuracy. |
+| `engine` | `"system"` | Which offline OCR engine reads pixels: `system` (the OCR built into Windows), `bundled` (the small engine shipped inside CPR, English) or `auto` (Windows OCR, or the bundled engine when Windows has none). If the chosen engine can't load, CPR uses the other one. Both run on this PC only. |
+| `bundled_scale` | `1` | Upscale factor for the bundled engine (it reads normal-size screen text well at 1). |
 | `above_button_px` | `[700, 60]` | Region measured upward from the blue button centre (height, width in pixels) used for text extraction. |
 | `banner_strip_above_button_px` | `[180, 60]` | Strip region measured upward from the button centre (height, width in pixels) used for banner detection. |
 
@@ -57,7 +59,10 @@
 | `copy_wait_s` | `3` | Seconds to wait after copying before proceeding. |
 | `a_timeout_s` | `1800` | Maximum seconds to wait for the source (A) to finish its reply. |
 | `b_timeout_s` | `14400` | Maximum seconds to wait for the target (B) to finish processing. |
-| `settle_s` | `1.0` | Seconds CPR re-reads the source before taking a reply; if the text changed it waits for the reply to finish again. |
+| `settle_s` | `1.0` | Seconds CPR re-reads the source before taking a reply; if the text changed it waits for the reply to finish again. With `settle_auto` this is the lowest wait CPR ever uses. |
+| `settle_auto` | `true` | Learn the settle wait per window from the pauses seen inside its replies (longest recent pause × 1.25 + 0.25 s), kept between `settle_s` and `settle_max_s` and stored in `logs/settle.json`. `false` = always `settle_s`. |
+| `settle_max_s` | `10.0` | Upper limit for the learned settle wait. |
+| `turn_cooldown_s` | `1.5` | Two-way: after CPR sends into a window it leaves that window alone this long, so the app's copy of CPR's message appears before CPR looks for the reply. |
 
 ### safety
 
