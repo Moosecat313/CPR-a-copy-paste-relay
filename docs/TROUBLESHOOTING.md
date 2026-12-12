@@ -68,6 +68,13 @@ If the answer is not here, see [USER_GUIDE.md](USER_GUIDE.md) or open an [issue]
 - **Dry-run finished. Nothing was sent.** — the `--seconds` limit or Stop ended a Dry-run.
 
 ## Detection
+
+**CPR took a reply before it was finished.** Some apps pause in the middle of a reply. CPR rechecks the text `waits.settle_s` seconds before taking it (default 1 s); if the app pauses longer than that, raise `busy.text_stable_s` for that window (for example 3) or `waits.settle_s`. See the [configuration reference](CONFIGURATION.md).
+
+**CPR typed into the wrong box (for example a search box).** With no chat-box name set, CPR uses the lowest visible edit box in the window. If the app has another box below the chat box, set `composer.edit_name` to the chat box's name (shown in the window card or by **Find parts…**).
+
+**The same reply was not sent again.** That is the same-text check: CPR never sends the same text twice in a row to the same window, even with different line endings or spaces. Use **Allow this text once** if you really want to send it again.
+
 - **State is always *busy*.** A Stop button pattern or the round-button pixel check matches while the app is idle. Use **Find parts automatically…** to check the Stop button, or set *How CPR knows it has finished* to **The text stops changing for a few checks**.
 - **State is never *finished*.** The app keeps changing text, or its finished signal isn't exposed. Use **The text stops changing for a few checks** and raise *Quiet checks*; raise the times in Settings › Timing.
 - **Find parts lists almost nothing.** Some apps build their accessibility tree only after it is first queried. Run it again with the window visible; try *Read the last message text directly* or *The text stops changing for a few checks*.

@@ -13,11 +13,21 @@ CPR watches two selected Windows applications, reads a completed reply, and tran
 
 <p align="center"><img src="docs/screenshots/home.png" alt="CPR home screen: From and To windows connected by a direction arrow" width="540"></p>
 
+## Quickstart
+
+1. Download the release zip, check its SHA-256 (see [Install and use](#install-and-use)) and unzip it to a folder you can write to.
+2. Open the two chat windows you want to connect, then start `CopyPasteRelay.exe`.
+3. Choose **From** (App A) and **To** (App B). CPR reads both windows without touching them and outlines the chat box it found in gold.
+4. Press **Preview**. This is a Dry-run: you see what CPR would take and where it would paste it. Nothing is sent.
+5. Press **Start Live**, check the **Target check**, and answer the paste and Enter prompts (Ask is on for new connections). **F9** stops at any time.
+6. Once a few rounds work, set **Max rounds** and step away. The [chat-box relay guide](docs/CHATBOX_GUIDE.md) explains how CPR finds the chat box and knows a reply is finished.
+
 ## What it does
 
 - **Connect two windows like a cable:** choose **From** and **To**, confirm the direction, then choose **Preview**. CPR checks the windows without sending anything. You do not need to create a profile first.
 - **Saved connections:** reopen one, CPR rechecks both windows and never starts by itself; saving never stores a Live permission.
 - **Icons first:** one small self-drawn icon set with tooltips (also on keyboard focus); Dry-run / Live, Preview / Start, Paste / Send, Confirm / Pause and Stop keep their words.
+- **Chat-box first:** finds the chat box by name or, with no name, as the lowest edit box in the window; takes a reply only when it has stopped changing (rechecked just before it is taken, so a pause mid-reply is not mistaken for the end); never sends the same text twice in a row.
 - **Dry-run by default:** inspect both windows and preview the proposed transfer without sending text.
 - **Live with optional Ask:** confirm the exact windows before starting; optionally approve each paste and each Enter. Pin the selected windows for the run.
 - **Visible run bar:** mode, round, actual activity, Pause, Continue and prominent Stop; F9 stops, F8 pauses, F7 confirms or continues when waiting. Hotkey registration is checked.
@@ -102,6 +112,8 @@ The interactive `python selftest.py` uses fake windows and the clipboard; run it
 | For users | For engineers |
 |---|---|
 | [User guide](docs/USER_GUIDE.md) | [Architecture](docs/ARCHITECTURE.md) |
+| [Chat-box relay guide](docs/CHATBOX_GUIDE.md) | [Configuration reference](docs/CONFIGURATION.md) |
+| [Safety model](docs/SAFETY.md) | [Security report](SECURITY-REPORT.md) |
 | [Profiles](docs/PROFILES.md) | [Contributing](CONTRIBUTING.md) |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | [Releasing](docs/RELEASING.md) |
 | [Privacy](docs/PRIVACY.md) | [Threat model](docs/THREAT_MODEL.md) |
@@ -112,4 +124,4 @@ All screenshots use example windows, not private conversations. The user guide r
 
 ## License and disclaimer
 
-Copyright © 2026 Chris Monoxide. All rights reserved. CPR is proprietary; no copying, modification or redistribution of code or binaries without the author's written consent. Use entirely at your own risk; the author accepts no liability for consequences of use. CPR is not affiliated with or endorsed by the applications it controls.
+Copyright © 2026 Chris Monoxide. CPR is licensed under the [Apache License, Version 2.0](LICENSE); see [NOTICE](NOTICE). Unless required by applicable law or agreed to in writing, CPR is distributed on an "AS IS" basis, without warranties or conditions of any kind. Use it at your own risk. CPR is not affiliated with or endorsed by the applications it controls.

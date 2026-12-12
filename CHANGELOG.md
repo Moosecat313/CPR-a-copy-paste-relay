@@ -6,6 +6,11 @@ CPR — Copy-Paste Relay. The current published release is [v0.8.2](https://gith
 
 ## [0.9.0] - not yet released
 
+- **License:** CPR is now open source under the Apache License, Version 2.0 (`LICENSE`, `NOTICE`).
+- **Chat box first:** with no name set, the chat box is the lowest visible edit box in the window, so a search box at the top is never chosen. A reply is taken only after it has stopped changing; just before taking it CPR reads it again (`waits.settle_s`, default 1 s) and, if it changed (a pause mid-reply), waits for it to finish again. New per-window setting `busy.text_stable_s` sets how long the text must stay unchanged, in seconds.
+- New regression test on a self-made streaming chat window (reply in small chunks with a long pause in the middle, a decoy search box at the top): the reply is taken only when complete and never sent twice.
+- New docs: chat-box relay guide, configuration reference, safety model, quickstart in the README, and a security report.
+
 - Detection works at any display scale: the send-button size limits and the banner strip widen with the window's scale (never narrower than at 100 %), and a reference picture taken at one scale is also compared resized to the button found now.
 - A window that can't be captured (minimised, or not drawing) now reads as unknown with the reason, never as a picture of nothing. Reference pictures are read once and cached until they change.
 - The clipboard is put back only if it still holds what CPR put there: anything you copy while CPR works is never overwritten.

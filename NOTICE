@@ -1,0 +1,13 @@
+CPR — Copy-Paste Relay
+Copyright 2026 Chris Monoxide
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The Windows executable built from this source bundles the following open-source
+components under their own licenses:
+- the Python runtime and standard library (Python Software Foundation License)
+- Tcl/Tk (BSD-style Tcl/Tk license)
+- comtypes (MIT License)
+- the Windows Runtime Python projection packages, winrt-* (MIT License)
+- the PyInstaller bootloader (GPL 2.0 with the PyInstaller bootloader exception)
+Their license texts are available from each project.

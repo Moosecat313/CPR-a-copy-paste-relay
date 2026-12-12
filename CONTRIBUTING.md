@@ -59,4 +59,4 @@ Never test against real accounts or conversations. The self-test and the fake wi
 4. CI (checks, secret scan, build) and CodeQL must pass.
 
 ## License
-CPR is proprietary software (Copyright © 2026 Chris Monoxide, all rights reserved). By contributing you agree that your contribution is assigned to the author and becomes part of CPR under the same terms: no permission is granted to copy, modify or redistribute the code or the binaries without the author's written consent.
+CPR is licensed under the [Apache License, Version 2.0](LICENSE). Unless you state otherwise, any contribution you intentionally submit for inclusion in CPR is licensed under the same terms, without any additional terms or conditions (section 5 of the license). Keep the copyright and license notices in files you change, and add yourself to [NOTICE](NOTICE) only if your contribution needs its own attribution.

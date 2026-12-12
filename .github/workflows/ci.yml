@@ -85,7 +85,7 @@ jobs:
           if (-not (Test-Path dist\CopyPasteRelay.exe)) { Write-Error 'dist\CopyPasteRelay.exe was not built'; exit 1 }
           $stage = 'artifacts\stage'
           New-Item -ItemType Directory -Force "$stage\profiles", "$stage\refs" | Out-Null
-          Copy-Item dist\CopyPasteRelay.exe, config.json, README.md, CHANGELOG.md $stage
+          Copy-Item dist\CopyPasteRelay.exe, config.json, README.md, CHANGELOG.md, LICENSE, NOTICE $stage
           Copy-Item profiles\default_two_way.json "$stage\profiles"
           Copy-Item refs\*.png "$stage\refs"
           Copy-Item docs "$stage\docs" -Recurse          # Help opens these local guides; online copies are the fallback
@@ -95,7 +95,7 @@ jobs:
           $names = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zip)).Entries.FullName
           $bad = $names | Where-Object { $_ -match '(?i)(^|[\\/])(logs|logs_selftest|rounds|shots)([\\/]|$)|state\.json|my_[^\\/]*\.json|\.log$|\.pdb$' }
           if ($bad) { Write-Error "$zip contains files that must not ship: $bad"; exit 1 }
-          $need = 'CopyPasteRelay.exe', 'config.json', 'docs/USER_GUIDE.md', 'docs/TROUBLESHOOTING.md'
+          $need = 'CopyPasteRelay.exe', 'config.json', 'LICENSE', 'NOTICE', 'docs/USER_GUIDE.md', 'docs/TROUBLESHOOTING.md'
           $have = $names | ForEach-Object { $_ -replace '\\', '/' }
           $missing = $need | Where-Object { $have -notcontains $_ }
           if ($missing) { Write-Error "$zip is missing: $missing"; exit 1 }
