@@ -3,7 +3,7 @@
 ## Supported versions
 | Version | Supported |
 |---|---|
-| 0.9.x (latest: 0.9.0) | Yes |
+| 0.9.x (latest: 0.9.1) | Yes |
 | 0.8.x and older (no longer published) | No |
 | 0.7.x and older (no longer published) | No |
 

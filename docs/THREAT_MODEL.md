@@ -1,6 +1,6 @@
 # CPR threat model
 
-Method: STRIDE per element. Reviewed 2026-12 and still applies to v0.9.0 (review notes from 0.7.0: tkinter UI, Step merged into Live as *Ask me before each paste*, *Wait for me* / *Hand off to me* waits for the user instead of halting on a time-out, and Pick with mouse reads the window under the pointer; no network, no new permissions, CPR still never clicks unknown controls).
+Method: STRIDE per element. Reviewed 2026-12 and still applies to v0.9.1 (review notes from 0.7.0: tkinter UI, Step merged into Live as *Ask me before each paste*, *Wait for me* / *Hand off to me* waits for the user instead of halting on a time-out, and Pick with mouse reads the window under the pointer; no network, no new permissions, CPR still never clicks unknown controls).
 
 ## 1. System overview
 CPR is a single-user Windows desktop app. It reads two chosen windows through UI Automation, and when the source window is finished it copies the source's last reply and pastes it into the target window's message box, pressing Enter (and, in a two-way profile, does the same in the other direction). It has no server component and makes no network connections. It runs with the signed-in user's normal rights.
