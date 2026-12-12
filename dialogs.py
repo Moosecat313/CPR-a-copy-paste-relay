@@ -861,7 +861,7 @@ class AboutDialog(Dlg):
         tk.Label(hd, image=theme.logo_image(self, px(64)), bg=C["bg"], bd=0).pack(side="left", padx=(0, px(16)))
         tv = tk.Frame(hd, bg=C["bg"]); tv.pack(side="left", fill="x", expand=True)
         lab(tv, APP_TITLE, "h1").pack(anchor="w")
-        lab(tv, f"Version {__version__}  \u00b7  Copyright \u00a9 2026 Chris Monoxide. All rights reserved.", "caption", "muted").pack(anchor="w", pady=(px(4), 0))
+        lab(tv, f"Version {__version__}  \u00b7  Copyright \u00a9 2026 Chris Monoxide. Apache License 2.0.", "caption", "muted").pack(anchor="w", pady=(px(4), 0))
         lab(v, f"{APP_LONG} watches two windows and relays the finished text between them. Everything stays on this PC.", "body", wrap=True).pack(fill="x")
         theme.section_header(v, "Keyboard").pack(fill="x", pady=(px(12), px(4)))
         rows_ = [("F1", "this window"), ("Ctrl+Tab / Ctrl+1\u20133", "switch tabs"), ("Alt + underlined letter", "press that button"),
