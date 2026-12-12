@@ -40,11 +40,11 @@ OTHER = {"a": "b", "b": "a"}
 
 def text_digest(text):
     """Fingerprint for the same-text check: line endings and runs of spaces don't make a text 'different'."""
-    return hashlib.sha1(re.sub(r"\s+", " ", text).strip().encode("utf-8")).hexdigest()
+    return hashlib.sha1(re.sub(r"\s+", " ", text).strip().encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
 def _legacy_digest(text):                      # 0.8 state files: sha1 of the stripped text
-    return hashlib.sha1(text.strip().encode("utf-8")).hexdigest()
+    return hashlib.sha1(text.strip().encode("utf-8"), usedforsecurity=False).hexdigest()
 
 
 def load_state(path):
@@ -702,7 +702,7 @@ def selfcheck(out_path):
     def step(name, fn):
         try: res[name] = ["ok", str(fn())[:200]]
         except Exception as e: res[name] = ["FAIL", repr(e)[:300]]
-    step("hash", lambda: hashlib.sha1(b"x").hexdigest()[:8] + hashlib.sha256(b"x").hexdigest()[:8])
+    step("hash", lambda: hashlib.sha1(b"x", usedforsecurity=False).hexdigest()[:8] + hashlib.sha256(b"x").hexdigest()[:8])
     step("uia", lambda: len(uia.snapshot(ctypes.windll.user32.GetShellWindow(), 0)) >= 0)
     step("clipboard_read", lambda: type(uia.clip_get()).__name__)
     step("clipboard_snapshot", lambda: sorted((uia.clip_snapshot() or {}).keys()))

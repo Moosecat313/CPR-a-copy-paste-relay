@@ -289,7 +289,7 @@ def last_text(items, edit, cp):
 def text_signature(items, edit):
     """Hash of the visible message text above the composer; a change means the app is still producing output."""
     import hashlib
-    h = hashlib.sha1()
+    h = hashlib.sha1(usedforsecurity=False)
     for it in _above_composer(items, edit):
         h.update(it.name.encode("utf-8", "ignore")); h.update(b"\x00")
     return h.hexdigest()

@@ -1724,7 +1724,7 @@ def single_instance(home):
     if sys.platform != "win32":
         return True
     import hashlib
-    name = "Local\\CPR-" + hashlib.sha1(os.path.abspath(home).lower().encode()).hexdigest()[:12]
+    name = "Local\\CPR-" + hashlib.sha1(os.path.abspath(home).lower().encode(), usedforsecurity=False).hexdigest()[:12]
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateMutexW.restype = ctypes.c_void_p
     h = k32.CreateMutexW(None, False, name)

@@ -177,7 +177,7 @@ def fingerprint(p):
     keep = {r: {k: p[r][k] for k in ("window", "composer", "copy", "busy")} for r in ("a", "b")}
     keep["direction"] = p.get("direction")
     if p.get("flow"): keep["flow"] = p["flow"]
-    return hashlib.sha1(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
+    return hashlib.sha1(json.dumps(keep, sort_keys=True).encode(), usedforsecurity=False).hexdigest()[:16]
 
 
 def is_tested(p):

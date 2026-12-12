@@ -77,7 +77,7 @@ try:
     os.remove(f"{LOGS}/banner.flag"); time.sleep(1.5)
     print("--- 3) same-text guard (persisted)")
     txt = "Step 3A - selftest prompt\r\nline two of the prompt."
-    json.dump({"default_fake:b": hashlib.sha1(txt.strip().encode()).hexdigest()}, open(f"{LOGS}/state.json", "w"))
+    json.dump({"default_fake:b": hashlib.sha1(txt.strip().encode(), usedforsecurity=False).hexdigest()}, open(f"{LOGS}/state.json", "w"))
     out = relay("default_fake", "--live", "--max-rounds", "1"); print(out[-600:])
     check("HALT on repeated text", "same text" in out and "HALT" in out)
     reset_state()
