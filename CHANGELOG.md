@@ -1,16 +1,15 @@
 # Changelog
 
-CPR — Copy-Paste Relay. The current published release is [v0.8.2](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.2), December 5, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
+CPR — Copy-Paste Relay. The current published release is [v0.9.0](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.9.0), December 12, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
 
 ## [Unreleased]
 
-## [0.9.0] - not yet released
+## [0.9.0] - 2026-12-12
 
 - **License:** CPR is now open source under the Apache License, Version 2.0 (`LICENSE`, `NOTICE`).
 - **Chat box first:** with no name set, the chat box is the lowest visible edit box in the window, so a search box at the top is never chosen. A reply is taken only after it has stopped changing; just before taking it CPR reads it again (`waits.settle_s`, default 1 s) and, if it changed (a pause mid-reply), waits for it to finish again. New per-window setting `busy.text_stable_s` sets how long the text must stay unchanged, in seconds.
 - New regression test on a self-made streaming chat window (reply in small chunks with a long pause in the middle, a decoy search box at the top): the reply is taken only when complete and never sent twice.
 - New docs: chat-box relay guide, configuration reference, safety model, quickstart in the README, and a security report.
-
 - Detection works at any display scale: the send-button size limits and the banner strip widen with the window's scale (never narrower than at 100 %), and a reference picture taken at one scale is also compared resized to the button found now.
 - A window that can't be captured (minimised, or not drawing) now reads as unknown with the reason, never as a picture of nothing. Reference pictures are read once and cached until they change.
 - The clipboard is put back only if it still holds what CPR put there: anything you copy while CPR works is never overwritten.
@@ -81,8 +80,9 @@ CPR — Copy-Paste Relay. The current published release is [v0.8.2](https://gith
 
 - Read-only window/pixel detection, template matching, optional Windows OCR, configuration, hotkeys and local logging.
 
-[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.8.2...HEAD
-[0.8.2]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.2
+[Unreleased]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.9.0
+[0.8.2]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/78de8ae
 [0.8.1]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/6e4030574b60b6500f351ba32a9a8d6881383ca7
 [0.8.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/27263fde0c8369fc01063bd7c32e55d09ec8e0a6
 [0.7.0]: https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/2eb01c32ca458882dad4c16326a3c4bdd8639fa6

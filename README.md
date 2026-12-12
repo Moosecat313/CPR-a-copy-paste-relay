@@ -5,11 +5,11 @@
 <a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/ci.yml"><img src="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 <a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/codeql.yml"><img src="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a>
 </p>
-<p align="center"><a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.2">Download v0.8.2</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.9.0">Download v0.9.0</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
 CPR watches two selected Windows applications, reads a completed reply, and transfers text to the other application's message box. A two-way profile can relay the reply back. It uses Windows UI Automation with optional pixel and OCR checks, not an AI model or a service-specific API. It is intended for authorized, user-controlled workflows.
 
-**Current release: v0.8.2 (December 5, 2026), Cable-first.** Choose two windows, check the direction, then Preview. Advanced controls are still available under **Connection options**, and the Windows x64 executable stays around 8.7 MB. The release page lists the exact SHA-256 checksums.
+**Current release: v0.9.0 (December 12, 2026), Chat-box first, open source under Apache 2.0.** Choose two windows, check the direction, then Preview. Advanced controls are still available under **Connection options**, and the Windows x64 executable stays around 8.7 MB. The release page lists the exact SHA-256 checksums.
 
 <p align="center"><img src="docs/screenshots/home.png" alt="CPR home screen: From and To windows connected by a direction arrow" width="540"></p>
 
@@ -37,10 +37,10 @@ CPR watches two selected Windows applications, reads a completed reply, and tran
 
 ## Install and use
 
-Requires Windows 10/11 x64 and two compatible applications exposing the required controls or readable replies. Download the [release zip](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.8.2), compare its SHA-256 with the published release checksum (recommended), then extract it and keep the supplied configuration, profiles, references and guides next to the executable.
+Requires Windows 10/11 x64 and two compatible applications exposing the required controls or readable replies. Download the [release zip](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.9.0), compare its SHA-256 with the published release checksum (recommended), then extract it and keep the supplied configuration, profiles, references and guides next to the executable.
 
 ```powershell
-Get-FileHash .\CopyPasteRelay-0.8.2.zip -Algorithm SHA256
+Get-FileHash .\CopyPasteRelay-0.9.0.zip -Algorithm SHA256
 ```
 
 The executable is unsigned; SmartScreen may warn. In CPR, choose the two windows and set the direction. Select **Preview** (a Dry-run: nothing is sent). When Preview passes, select **Start Live**, review the **Target check**, and use the run bar to pause or stop. See the [step-by-step guide](docs/USER_GUIDE.md) and [troubleshooting](docs/TROUBLESHOOTING.md). To upgrade an existing setup, close CPR, back up your current EXE and replace just that file first. Do not overwrite your existing configuration or profiles with the ZIP's examples.
@@ -90,7 +90,8 @@ Use CPR only with authorized applications and accounts, respect their terms, con
 | 0.7 | Lean tkinter release, monochrome-friendly UI, mouse picker, human handoff, bundled guides and smaller executable |
 | 0.8.0 | Connection home screen, read-only discovery with one-question ambiguity, B → A, saved connections, self-drawn icons, opacity slider and stay-behind |
 | 0.8.1 | Executable cut from about 19.1 MB to about 8.7 MB, shared semantic red #FF5555, folding Preview details, bigger window-select buttons and gold setup outlines round the found message boxes |
-| **0.8.2** | Cable-first home, one next action, Preview before Live, advanced controls one click away |
+| **0.9.0** | Apache 2.0 license; chat-box-first detection, settle re-check for replies that pause mid-stream, duplicate and clipboard protection, DPI-aware button checks, new docs |
+| 0.8.2 | Cable-first home, one next action, Preview before Live, advanced controls one click away |
 
 See [Changelog](CHANGELOG.md) for the concise version history. The original detailed history remains available in the [pre-cleanup snapshot](https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940).
 
