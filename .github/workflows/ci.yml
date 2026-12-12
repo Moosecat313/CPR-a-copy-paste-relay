@@ -61,7 +61,7 @@ jobs:
       - name: Lint (pyflakes)
         run: |
           python -m pip install pyflakes==3.4.0
-          python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py picker.py pngio.py hotkeys.py guards.py messages.py version.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py connection.py icons.py selftest_connect.py selftest_stream.py boxmark.py tests
+          python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py picker.py pngio.py hotkeys.py guards.py messages.py version.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py connection.py icons.py selftest_connect.py selftest_stream.py boxmark.py ocrengine.py spotocr.py turns.py settle.py selftest_detect.py tests
 
       - name: Smoke tests
         run: python tests/test_smoke.py

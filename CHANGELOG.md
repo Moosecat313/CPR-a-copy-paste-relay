@@ -4,6 +4,15 @@ CPR — Copy-Paste Relay. The current published release is [v0.9.0](https://gith
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-12
+- **New OCR copy mode:** A new copy mode (`ocr`) lets CPR read reply text from a window region as an image, useful for apps that don't expose their text directly. You define the area with `copy.ocr_region` (left, top, right, bottom as fractions) and can optionally set `copy.ocr_start_regex` to skip lines before the last match. The chat box area is always excluded so its blinking caret never triggers a false change.
+- **Bundled offline OCR engine:** CPR now ships an optional built-in OCR engine alongside the Windows system engine. Set `ocr.engine` to `"bundled"` to use it, `"system"` (the default) for Windows OCR, or `"auto"` to fall back to the bundled engine when Windows has none. It runs entirely on the CPU with no network access, and its English language file is included inside CPR. If the chosen engine fails to load, CPR automatically uses the other. The executable grows by about SIZE_MB MB.
+- **Spot reading for speed:** The reply area and banner strip are now cut into bands of text. Only bands that actually changed are re-read; unchanged bands reuse their previous result. The log reports how many parts were read again and how many were reused. The "still changing" signal uses a cheap picture fingerprint rather than full OCR.
+- **Two-way timing fix:** CPR now enforces one turn at a time. After sending into a window it waits `waits.turn_cooldown_s` (default 1.5 s) so the app's copy of the message appears first. A reply counts only when the window shows busy or its newest message is new and not CPR's own. Fast replies that finish before CPR detects the busy state no longer time out. An echo check prevents CPR from relaying its own message back, and the two directions can never fire simultaneously. After the last round, CPR no longer waits for a next reply.
+- **Adaptive settle wait:** The settle wait now learns per window. With `waits.settle_auto` on (the default), CPR observes pauses inside replies and sets the wait to the longest recent pause × 1.25 + 0.25 s, clamped between `waits.settle_s` (default 1 s) and `waits.settle_max_s` (default 10 s). Learned values are stored in `logs/settle.json`. Set `settle_auto` to false to pin the old fixed value.
+- **New tests:** Unit tests cover spot reading, the turn token, and settle learning (`tests/test_091.py`). A fake-window regression test (`selftest_detect.py`) checks the fast reply race, slow reply after the echo, and a reply painted as pixels read with the bundled engine. The streaming fake window gained an auto-reply mode and a painted (pixels only) mode.
+- **Safety unchanged:** Dry-run default, ask-before-paste, max rounds, pause on user activity, and every other guard work exactly as before. Nothing is sent anywhere.
+
 ## [0.9.0] - 2026-12-12
 
 - **License:** CPR is now open source under the Apache License, Version 2.0 (`LICENSE`, `NOTICE`).

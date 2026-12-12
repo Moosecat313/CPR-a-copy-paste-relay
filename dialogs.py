@@ -278,8 +278,9 @@ class RehearsalView(tk.Frame):
 
 
 # ------------------------------------------------------------------ profile editor
-COPY_MODES = ["after_label", "last_button", "last_text"]
-COPY_LABELS = ["The Copy button next to a labelled box", "The last Copy button after your message", "Read the last message text directly"]
+COPY_MODES = ["after_label", "last_button", "last_text", "ocr"]
+COPY_LABELS = ["The Copy button next to a labelled box", "The last Copy button after your message", "Read the last message text directly",
+               "Read the reply area as an image (OCR)"]
 BUSY_MODES = ["pixel", "text_stable"]
 BUSY_LABELS = ["The round send/stop button changes (pixel check)", "The text stops changing for a few checks"]
 HAND_OFF = [("never", "Never"), ("before_paste", "Before CPR pastes here"), ("after_send", "After CPR sends here")]
@@ -341,6 +342,7 @@ class EndpointForm(tk.Frame):
         g = Grid(self)
         self.edit = Entry(g.f, ep["composer"]["edit_name"], "Message box name", placeholder="leave blank to use the last one")
         g.add("Message box", self.edit, "The name the app gives its message box. Blank = the last text box in the window. Prefix re: for a pattern.")
+        self._copy_keep = {k: ep["copy"][k] for k in ("ocr_region", "ocr_start_regex") if k in ep["copy"]}   # set in the profile file
         self.cmode = Combo(g.f, COPY_LABELS, COPY_MODES.index(ep["copy"]["mode"]), "Where to read the reply", 40); g.add("Where to read the reply", self.cmode, sticky="w")
         self.c_btn = Entry(g.f, ep["copy"]["button"], "Copy button name", placeholder="e.g. Copy"); self.p_cbtn = g.add("Copy button name", self.c_btn)
         self.c_label = Entry(g.f, ep["copy"]["label"], "Label text"); self.p_clabel = g.add("Label above the box", self.c_label)
@@ -384,7 +386,7 @@ class EndpointForm(tk.Frame):
 
     def mode_changed(self):
         m = COPY_MODES[self.cmode.current()]
-        show(self.p_cbtn, m != "last_text"); show(self.p_clabel, m == "after_label")
+        show(self.p_cbtn, m not in ("last_text", "ocr")); show(self.p_clabel, m == "after_label")
         show(self.p_stable, BUSY_MODES[self.bmode.current()] == "text_stable")
 
     def later_match(self):
@@ -451,7 +453,7 @@ class EndpointForm(tk.Frame):
                 "composer": {"edit_name": self.edit.text().strip()},
                 "copy": {"mode": COPY_MODES[self.cmode.current()], "label": self.c_label.text().strip(), "button": self.c_btn.text().strip(),
                          "user_msg_copy": self.c_user.text().strip(), "require_after_last_user_msg": True,
-                         "min_chars": int(self.c_min.value()), "block_gap_px": int(self.c_gap.value())},
+                         "min_chars": int(self.c_min.value()), "block_gap_px": int(self.c_gap.value()), **self._copy_keep},
                 "busy": {"method": BUSY_MODES[self.bmode.current()], "stop_button_regex": self.stop_rx.text().strip(),
                          "text_stable_polls": int(self.stable.value())},
                 "pixel": {"enabled": pixel and bool(self.pix_idle.text().strip() or self.pix_busy.text().strip()),

@@ -9,5 +9,9 @@ components under their own licenses:
 - Tcl/Tk (BSD-style Tcl/Tk license)
 - comtypes (MIT License)
 - the Windows Runtime Python projection packages, winrt-* (MIT License)
+- the optional offline OCR engine: tesserocr (MIT License), the Tesseract OCR engine (Apache License 2.0) and
+  the libraries its Windows wheel bundles (Leptonica, ICU, libarchive, libxml2, image and compression libraries,
+  each under its own open-source license), and the English language file from tessdata_fast (Apache License 2.0,
+  see ocrdata/LICENSE)
 - the PyInstaller bootloader (GPL 2.0 with the PyInstaller bootloader exception)
 Their license texts are available from each project.

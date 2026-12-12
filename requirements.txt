@@ -8,6 +8,9 @@ winrt-Windows.Foundation.Collections==4!10.0.28000.2957
 winrt-Windows.Graphics.Imaging==4!10.0.28000.2957
 winrt-Windows.Media.Ocr==4!10.0.28000.2957
 winrt-Windows.Storage.Streams==4!10.0.28000.2957
+# Optional offline OCR engine (0.9.1; MIT binding, Apache 2.0 engine; Windows wheel bundles its own DLLs). Language file:
+# ocrdata/eng.traineddata (Apache 2.0, see ocrdata/LICENSE). CPR runs without it (Windows OCR is the default).
+tesserocr==2.13.0
 
 # Build the exe (PyInstaller)
 altgraph==0.17.5

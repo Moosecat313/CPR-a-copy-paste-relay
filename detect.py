@@ -438,7 +438,7 @@ def ocr_lines(img, scale=2):
     return [(t, y0 / s, y1 / s) for t, y0, y1 in asyncio.run(_ocr_async(ocr_png(img, s)))]
 
 
-def banner_ocr(img, btn, cfg, regex, scale=1.0):
+def banner_ocr(img, btn, cfg, regex, scale=1.0, reader=None):
     """OCR the strip just above the composer for `regex` (e.g. a usage-limit banner). Pixel offsets are set at
     100 %; at another display scale the strip only grows (never misses what it saw before)."""
     o = cfg["ocr"]
@@ -447,7 +447,8 @@ def banner_ocr(img, btn, cfg, regex, scale=1.0):
     up, dn = max(1.0, scale), min(1.0, scale)
     top, bottom = o["above_button_px"]; top, bottom = int(top * up), int(bottom * dn)
     y0, y1 = max(btn["cy"] - top, 0), max(btn["cy"] - bottom, 1)
-    lines = ocr_lines(img.crop(0, y0, img.w, y1), o["scale"])
+    crop = img.crop(0, y0, img.w, y1)
+    lines = reader(crop) if reader else ocr_lines(crop, o["scale"])     # reader: the active engine, reading only what changed
     s_top, s_bot = o["banner_strip_above_button_px"]; s_top, s_bot = int(s_top * up), int(s_bot * dn)
     sy0, sy1 = btn["cy"] - s_top, btn["cy"] - s_bot
     banner = None

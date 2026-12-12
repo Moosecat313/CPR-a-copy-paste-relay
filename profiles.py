@@ -9,7 +9,10 @@ EP_DEFAULTS = {
     "window": {"title_regex": [], "require_exe_contains": "", "exclude_exe_contains": ""},
     "composer": {"edit_name": ""},
     "copy": {"mode": "last_text", "label": "Writing", "button": "Copy", "user_msg_copy": "Copy message",
-             "require_after_last_user_msg": True, "min_chars": 20, "block_gap_px": 0},
+             "require_after_last_user_msg": True, "min_chars": 20, "block_gap_px": 0,
+             # mode "ocr": read the reply as an image from this part of the window (fractions: left, top, right, bottom),
+             # optionally only the lines after the last line matching ocr_start_regex
+             "ocr_region": [0.0, 0.0, 1.0, 1.0], "ocr_start_regex": ""},
     "busy": {"method": "text_stable", "stop_button_regex": "", "text_stable_polls": 5},
     "pixel": {"enabled": False, "idle_ref": "", "busy_ref": ""},
     "stop_text": "", "ocr_banner": False, "message_item_regex": "",
@@ -93,7 +96,13 @@ def validate(p):
         for rx in list(ep["window"]["title_regex"]) + [ep["stop_text"], ep["busy"]["stop_button_regex"]]:
             try: re.compile(rx or "")
             except re.error as e: errs.append(f"{ep['name']}: bad regex {rx!r}: {e}")
-        if ep["copy"]["mode"] not in ("after_label", "last_button", "last_text"): errs.append(f"{ep['name']}: bad copy mode")
+        if ep["copy"]["mode"] not in ("after_label", "last_button", "last_text", "ocr"): errs.append(f"{ep['name']}: bad copy mode")
+        reg = ep["copy"].get("ocr_region")
+        if not (isinstance(reg, (list, tuple)) and len(reg) == 4 and all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in reg)
+                and reg[0] < reg[2] and reg[1] < reg[3]):
+            errs.append(f"{ep['name']}: ocr_region must be [left, top, right, bottom] fractions between 0 and 1")
+        try: re.compile(ep["copy"].get("ocr_start_regex") or "")
+        except re.error as e: errs.append(f"{ep['name']}: bad regex {ep['copy'].get('ocr_start_regex')!r}: {e}")
         if ep["busy"]["method"] not in ("pixel", "text_stable"): errs.append(f"{ep['name']}: bad busy method")
         if ep["hand_off"]["when"] not in HAND_OFF_WHEN: errs.append(f"{ep['name']}: bad hand-off step")
     for k in ("a_to_b", "b_to_a"):

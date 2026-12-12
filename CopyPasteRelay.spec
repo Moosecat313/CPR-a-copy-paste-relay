@@ -6,9 +6,14 @@ runtime; the mono logo and the design tokens are bundled inside the exe.
 0.7: the UI is tkinter (ships with Python) and detection is pure Python + ctypes, so Qt, OpenCV, NumPy and Pillow are
 excluded. 0.8.1: UI Automation goes through comtypes and the rest through ctypes, so pywin32 (and its MFC runtime) and
 pywinauto are gone; unused standard-library parts and Tcl/Tk data are left out (see below).
+0.9.1: the optional bundled OCR engine (tesserocr, Apache 2.0 engine + MIT binding) and its English language file are
+bundled; it runs fully offline and is used only when config.json sets ocr.engine to "bundled" (or "auto" without the
+Windows OCR). Its DLLs go to tesserocr.libs\ inside the bundle, where the package looks for them.
 UPX is off: packed exes are flagged by some antivirus products more often."""
+import glob
 import os
 import winrt
+import tesserocr
 import comtypes.client
 from PyInstaller.utils.hooks import collect_all
 
@@ -17,9 +22,12 @@ comtypes.client.GetModule("UIAutomationCore.dll")   # generate the UI Automation
 WINRT_HOOKS = [os.path.join(p, "__pyinstaller") for p in winrt.__path__]
 
 datas = [("assets\\tokens.json", "assets"), ("assets\\logo_mono.png", "assets"), ("assets\\relay_icon.ico", "assets"),
-         ("assets\\logo_small_*.png", "assets"), ("assets\\icon_*.png", "assets")]
+         ("assets\\logo_small_*.png", "assets"), ("assets\\icon_*.png", "assets"),
+         ("ocrdata\\eng.traineddata", "ocrdata"), ("ocrdata\\LICENSE", "ocrdata")]
+OCR_LIBS = os.path.join(os.path.dirname(os.path.dirname(tesserocr.__file__)), "tesserocr.libs")
 binaries, hiddenimports = [], [
     "detect", "uia", "profiles", "relay", "gui", "theme", "hud", "dialogs", "picker", "pngio", "hotkeys", "guards", "messages", "version",
+    "ocrengine", "spotocr", "turns", "settle", "tesserocr",
     "tkinter", "tkinter.ttk", "tkinter.font", "tkinter.filedialog",
     "comtypes", "comtypes.client", "comtypes.gen.UIAutomationClient",
     "winrt", "winrt.windows.media.ocr", "winrt.windows.graphics.imaging",
@@ -29,6 +37,7 @@ binaries, hiddenimports = [], [
 for pkg in ("winrt", "comtypes"):
     d, b, h = collect_all(pkg, filter_submodules=lambda m: ".test" not in m)
     datas += d; binaries += b; hiddenimports += h
+binaries += [(f, "tesserocr.libs") for f in glob.glob(os.path.join(OCR_LIBS, "*.dll"))]
 
 a = Analysis(
     ["relay.py"],

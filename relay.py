@@ -5,7 +5,7 @@ Hotkeys (config.json "hotkeys"): stop (F9) and pause (F8) are registered only wh
 Continue (F7) only while a prompt or a hand-off is waiting, or the run is paused. Uses UI Automation (comtypes) to read/click, pixels as a cross-check.
 Profiles in profiles\ describe the source and target windows. default_two_way.json is the shipped example; my_relay.json is used when present."""
 import argparse, ctypes, hashlib, json, logging, logging.handlers, os, re, sys, threading, time
-import detect, guards, hotkeys, profiles, uia
+import detect, guards, hotkeys, ocrengine, profiles, settle, spotocr, turns, uia
 from uia import Halt, Skip
 from version import __version__
 
@@ -66,6 +66,15 @@ def save_state(path, data):
 PRIVACY_DEFAULTS = {"save_full_text": True, "log_text_preview": False, "keep_days": 30, "restore_clipboard": True,
                     "hide_from_clipboard_history": True}
 SAFETY_DEFAULTS = {"sensitive_guard": True, "pause_on_user_activity": True, "autostart_countdown_s": 5}
+# settle_s: the re-check wait before a reply is taken (with settle_auto it is the floor: the learned wait never goes lower);
+# settle_auto: learn a longer wait per window from the pauses seen inside its replies (false = always settle_s);
+# turn_cooldown_s: two-way, after a send CPR leaves the target alone this long so its copy of the message appears first.
+WAITS_DEFAULTS = {"settle_s": 1.0, "settle_auto": True, "settle_max_s": 10.0, "turn_cooldown_s": 1.5}
+OCR_DEFAULTS = {"enabled": True, "engine": "system", "scale": 2, "bundled_scale": 1}
+
+
+class Echo(Exception):
+    """The text read from a window is the message CPR itself just sent there, not its reply."""
 
 
 def start_hotkeys(mgr, cfg, ev_pause, ev_stop, ev_confirm=None):
@@ -127,7 +136,8 @@ class Relay:
         self.wait_for_me = bool(cfg["profile"].get("wait_for_me", True) if wait_for_me is None else wait_for_me)
         self.ev_toggle, self.ev_stop, self.paused = ev_toggle, ev_stop, paused      # ev_toggle = pause / resume
         self.ev_confirm, self.ev_skip = ev_confirm or threading.Event(), ev_skip or threading.Event()
-        self.u, self.w, self.s = cfg["uia"], cfg["waits"], cfg["safety"]
+        self.u, self.w, self.s = cfg["uia"], {**WAITS_DEFAULTS, **cfg["waits"]}, cfg["safety"]
+        self.ocr_cfg = {**OCR_DEFAULTS, **cfg.get("ocr", {})}
         self.priv = {**PRIVACY_DEFAULTS, **cfg.get("privacy", {})}
         self.s = {**SAFETY_DEFAULTS, **self.s}
         uia.PRIVATE[0] = bool(self.priv["hide_from_clipboard_history"])
@@ -141,6 +151,12 @@ class Relay:
         self.last_look, self.progress, self.halt, self.rehearsal = {}, {}, None, {}
         self.completed_rounds, self.waiting_for_user = 0, False
         self.sig = {}                      # role -> (text signature, time it last changed)
+        self.gate = turns.TurnGate(float(self.w["turn_cooldown_s"]))      # two-way: whose turn it is
+        self.taken = {}                    # role -> digest of the last text taken from it
+        self.spot = {}                     # (role, part) -> spotocr.SpotReader: OCR only what changed
+        floor = float(self.w["settle_s"])
+        self.tuner = settle.SettleTuner(os.path.join(os.path.dirname(self.state_path) or ".", "settle.json"), floor=floor,
+                                        ceiling=max(floor, float(self.w["settle_max_s"])), auto=bool(self.w["settle_auto"]))
 
     def nm(self, role):
         return self.ep[role]["name"]
@@ -316,7 +332,13 @@ class Relay:
             btn = dict(cx=info["btn"][0], cy=info["btn"][1], r=info["btn"][2]) if "btn" in info else None
         # text-stability signal (generic 'done' fallback): changed text = still busy. The first look is NOT stable:
         # the text has to stay unchanged for text_stable_polls checks first.
-        sig, now = uia.text_signature(items, edit), time.time()
+        area = None
+        if ep["copy"]["mode"] == "ocr":            # the reply is only pixels: its signature is the picture of the reply area
+            area = self.reply_area(hwnd, edit, ep["copy"])
+            sig = "px:" + spotocr.region_signature(area)
+        else:
+            sig = uia.text_signature(items, edit)
+        now = time.time()
         poll = self.cfg["poll_interval_s"]
         prev = self.sig.get(role)
         if prev is None or prev[0] != sig:
@@ -334,12 +356,69 @@ class Relay:
         banner = uia.current_banner(items, edit, self.u["banner_max_gap_px"], ep["stop_text"],
                                     (ep["copy"]["button"], ep["copy"]["user_msg_copy"]), ep.get("message_item_regex", ""))
         if not banner and ep["stop_text"] and ep["ocr_banner"] and img is not None and self.cfg["ocr"]["enabled"]:
-            banner = detect.banner_ocr(img, btn, self.cfg, ep["stop_text"], detect.dpi_scale(hwnd))["banner"]
+            banner = detect.banner_ocr(img, btn, self.cfg, ep["stop_text"], detect.dpi_scale(hwnd), reader=self.spot_reader(role, "banner").read)["banner"]
         self.last_look[role] = dict(state=state, title=title, exe=w["exe"], pix=pix, stop=bool(stop), banner=banner, time=now,
                                     composer_empty=not (edit and uia.edit_text(edit)), composer=edit.name if edit else None,
                                     has_composer=edit is not None, sig=sig, n=w.get("n", 1), hwnd=hwnd)
         return dict(name=role, hwnd=hwnd, title=title, exe=w["exe"], items=items, edit=edit, state=state, pix=pix,
-                    stop=stop, banner=banner, info=info, sig=sig, n=w.get("n", 1))
+                    stop=stop, banner=banner, info=info, sig=sig, n=w.get("n", 1), area=area)
+
+    # ---- reading pixels (copy mode "ocr")
+    def spot_reader(self, role, part):
+        """One spot reader per window and part ("reply", "banner"), using the OCR engine chosen in config (ocr.engine)."""
+        key = (role, part)
+        if key not in self.spot:
+            self.spot[key] = spotocr.SpotReader(ocrengine.reader(self.ocr_cfg))
+            if part == "reply":
+                self.log.info("%s: reading the reply as an image with the %s OCR engine", self.nm(role), ocrengine.describe(self.ocr_cfg))
+        return self.spot[key]
+
+    def reply_area(self, hwnd, edit, cp):
+        """The reply area of the window as a picture: copy.ocr_region (fractions of the window: left, top, right, bottom),
+        cut off just above the chat box so its blinking caret never counts as a change."""
+        img = detect.capture(hwnd)
+        if not img.w:
+            return img
+        x0, y0, x1, y1 = cp.get("ocr_region") or (0.0, 0.0, 1.0, 1.0)
+        top, bottom = int(y0 * img.h), int(y1 * img.h)
+        wr = detect.window_rect(hwnd)
+        if edit is not None and wr:
+            bottom = min(bottom, edit.rect.top - wr[1] - 2)
+        return img.crop(int(x0 * img.w), top, int(x1 * img.w), bottom)
+
+    def ocr_text(self, role, r):
+        """Text of the reply area read as pixels (only the parts that changed are read again). Returns (text, reason)."""
+        cp = self.ep[role]["copy"]
+        if not self.ocr_cfg.get("enabled", True):
+            return None, "reading as an image (OCR) is turned off in config.json (ocr.enabled)"
+        area = r.get("area")
+        if area is None or not area.w or not area.h:
+            return None, "the reply area could not be captured"
+        sp = self.spot_reader(role, "reply")
+        before = dict(sp.stats)
+        lines = [t for t, _, _ in sp.read(area) if t.strip()]
+        rx = cp.get("ocr_start_regex") or ""
+        if rx:
+            marks = [i for i, t in enumerate(lines) if re.search(rx, t, re.I)]
+            if not marks:
+                return None, f"no line matches the start pattern /{rx}/"
+            lines = lines[marks[-1] + 1:]
+        text = "\n".join(lines)
+        if len(text.strip()) < cp.get("min_chars", 20):
+            return None, "no message text found in the reply area"
+        new = sp.stats["calls"] - before["calls"]; reused = sp.stats["reused"] - before["reused"]
+        return text, f"read as an image: {new} changed part(s) read, {reused} unchanged reused"
+
+    def newest_digest(self, role, r):
+        """Fingerprint of the newest message a window shows, when it can be read without clicking; else None."""
+        cp = self.ep[role]["copy"]
+        if cp["mode"] == "last_text":
+            t, _ = uia.last_text(r["items"], r["edit"], cp)
+        elif cp["mode"] == "ocr":
+            t, _ = self.ocr_text(role, r)
+        else:
+            return None
+        return text_digest(t) if t else None
 
     def guard(self, have=None):
         """Hard stop if any endpoint shows a CURRENT stop-text banner (e.g. a usage-limit banner)."""
@@ -350,13 +429,25 @@ class Relay:
             if r["banner"]:
                 raise Halt(f"{self.nm(role)} stop text: {r['banner']!r}", code="stop_text", who=self.nm(role), detail=r["banner"][:120])
 
+    def settle_key(self, role):
+        return settle.SettleTuner.key(self.profile["id"], role, self.last_look.get(role, {}).get("exe", ""))
+
+    def learn_pause(self, role, gap):
+        """A pause seen inside a reply (seconds between two changes). Pauses shorter than ~1.5 polls can't be told
+        apart from text that changes at every check, so they are not counted."""
+        if gap and gap > 1.5 * self.cfg["poll_interval_s"] and self.tuner.observe(self.settle_key(role), gap):
+            self.tuner.save()
+
     def wait_state(self, role, want, timeout, stable):
         t0, streak, last = time.time(), 0, None
+        gw = settle.GapWatch(time.time) if want == "done" else None
         self.log.info("waiting for %s = %s (timeout %ss)", self.nm(role), want, int(timeout))
         while True:
             self.checkpoint()
             r = self.look(role)
             self.guard(r)
+            if gw is not None:
+                self.learn_pause(role, gw.feed(r["sig"]))
             if r["state"] != last:
                 inf = r.get("info") or {}
                 why = inf.get("reason") or ", ".join(f"{k}={inf[k]}" for k in ("idle_score", "busy_score", "glyph") if inf.get(k) is not None)
@@ -373,6 +464,45 @@ class Relay:
                     t0, streak = time.time(), 0; continue
                 raise Halt(f"timeout waiting for {self.nm(role)} to become {want}", code="timeout", who=self.nm(role),
                            detail=f"waited {fmt_dur(timeout)} for it to {what}")
+            self.sleep(self.cfg["poll_interval_s"])
+
+    def wait_reply(self, role, timeout):
+        """Two-way: after CPR sent into role, wait until role answers. One turn at a time: role is not read during the
+        cooldown (its copy of CPR's message appears first). It has answered when it shows busy, or when its newest
+        message is new and not CPR's own (a fast reply that finished before CPR ever saw it busy)."""
+        nm = self.nm(role)
+        cool = self.gate.cooling(role)
+        if cool > 0:
+            self.sleep(cool)
+        base = self.look(role); self.guard(base)
+        self.gate.rebase(role, base["sig"])
+        def answered(r, at_base=False):
+            if r["state"] == "busy":
+                return "busy"
+            d = self.newest_digest(role, r)
+            if d is None:                         # can't read it without clicking: only a change after the baseline counts
+                return None if at_base else ("new text" if self.gate.reply_seen(role, r["state"], r["sig"]) else None)
+            if self.gate.is_echo(role, d) or d == self.taken.get(role):
+                return None
+            return "new text" if at_base or self.gate.reply_seen(role, r["state"], r["sig"], d) else None
+        how = answered(base, at_base=True)
+        if how:
+            self.log.info("  %s already answered (%s)", nm, how); return base
+        self.log.info("waiting for %s to answer (timeout %ss; %s)", nm, int(timeout), self.gate.describe())
+        t0 = time.time()
+        while True:
+            self.checkpoint()
+            r = self.look(role); self.guard(r)
+            how = answered(r)
+            if how:
+                self.log.info("  %s answered (%s)", nm, how); return r
+            if time.time() - t0 > timeout:
+                if self.wait_for_me and self.mode == "live":
+                    if self.hand_off(role, "timeout", f"CPR couldn't see {nm} start answering within {fmt_dur(timeout)}") == "skip":
+                        return r
+                    t0 = time.time(); continue
+                raise Halt(f"timeout waiting for {nm} to become busy", code="timeout", who=nm,
+                           detail=f"waited {fmt_dur(timeout)} for it to start working")
             self.sleep(self.cfg["poll_interval_s"])
 
     def wait_changed(self, role, timeout):
@@ -428,11 +558,11 @@ class Relay:
     def pick_source_text(self, src, r):
         """Return the text to relay from `src`, using its copy mode (Copy button via clipboard, or UIA text)."""
         cp = self.ep[src]["copy"]
-        if cp["mode"] == "last_text":
-            text, why = uia.last_text(r["items"], r["edit"], cp)
+        if cp["mode"] in ("last_text", "ocr"):
+            text, why = uia.last_text(r["items"], r["edit"], cp) if cp["mode"] == "last_text" else self.ocr_text(src, r)
             if text is None:
                 raise Halt(f"{self.nm(src)}: {why}", code="no_text", detail=why)
-            self.log.info("ACTION read text from %s via UIA (%s)", self.nm(src), why)
+            self.log.info("ACTION read text from %s via %s (%s)", self.nm(src), "UIA" if cp["mode"] == "last_text" else "OCR", why)
             return text
         item, why = (uia.last_writing_copy if cp["mode"] == "after_label" else uia.last_reply_copy)(r["items"], cp)
         if item is None:
@@ -444,13 +574,18 @@ class Relay:
     def settled(self, src, r):
         """Last check before taking a reply: read the window again after waits.settle_s; if the text still changes
         (a reply that paused mid-stream) wait until it is done again. Returns the fresh look."""
-        gap = self.w.get("settle_s", 1.0)
         for _ in range(5):
+            gap = self.tuner.value(self.settle_key(src))
             if gap <= 0:
                 return r
+            if gap > self.tuner.floor:
+                self.log.info("  settle wait %.2fs for %s (learned from the pauses seen in its replies)", gap, self.nm(src))
+            changed_at = self.sig.get(src, (None, time.time()))[1]
             self.sleep(gap); r2 = self.look(src)
             if r2["sig"] == r["sig"] and r2["state"] != "busy":
                 return r2
+            if r2["sig"] != r["sig"]:
+                self.learn_pause(src, time.time() - changed_at)      # the pause that looked like the end of the reply
             self.log.info("  %s is still writing - waiting for it to finish", self.nm(src))
             r = self.wait_state(src, "done", self.w.get("a_timeout_s", 1800) if src == "a" else self.w.get("b_timeout_s", 14400), self.w["stable_polls"])
         raise Halt(f"{self.nm(src)} kept changing; not taking a half-written reply", code="timeout", who=self.nm(src))
@@ -459,12 +594,23 @@ class Relay:
         """Take text from src, paste + Enter into dest. self.progress records what was done (for the halt report)."""
         pr = self.progress = dict(src=src, dest=dest, round=rnd, copied=False, pasted=False, entered=False, saved=None,
                                   chars=0, preview="", dest_title="", time=time.time())
+        try:
+            if self.two_way:                     # one turn at a time: never both directions, never twice in a row
+                self.gate.begin(src, dest)
+        except turns.TurnError as e:
+            raise Halt(f"two-way turn: {e}", code="turn", detail=str(e))
         snap = uia.clip_snapshot() if self.priv["restore_clipboard"] else None
         try:
+            cool = self.gate.cooling(src)
+            if cool > 0:                 # CPR sent into src a moment ago: its copy of that message may still be appearing
+                self.sleep(cool)
             r = self.settled(src, self.look(src))
             text = self.pick_source_text(src, r)
             pr.update(copied=True, chars=len(text), preview=guards.preview(text))
+            if self.gate.is_echo(src, text_digest(text)):
+                raise Echo()
             digest, key = self.check_text(src, dest, text)
+            self.taken[src] = digest
             if self.priv["save_full_text"]:
                 os.makedirs(self.cfg["paths"]["rounds"], exist_ok=True)
                 path = os.path.join(self.cfg["paths"]["rounds"], f"{time.strftime('%Y%m%d-%H%M%S')}_r{rnd}_to_{profiles.slug(self.nm(dest))}.txt")
@@ -500,13 +646,16 @@ class Relay:
                 if e.code == "send_unverified":     # it may have gone out: remember it, so it is never sent twice
                     pr["entered"] = "maybe"
                     self.last_sent[key] = digest; save_state(self.state_path, self.last_sent)
+                    self.gate.sent(dest, digest)
                 raise
             pr["entered"] = True
             self.last_sent[key] = digest
             save_state(self.state_path, self.last_sent)
+            self.gate.sent(dest, digest)          # now it is dest's turn; its reply is awaited after the cooldown
             if ho.get("when") == "after_send":
                 self.hand_off(dest, "step", f"the profile asks you to act in {self.nm(dest)} after sending", ho.get("note", ""), skippable=False)
         finally:
+            self.gate.end()
             if snap is not None and pr["copied"]:
                 uia.clip_restore(snap, self.log)
 
@@ -515,6 +664,10 @@ class Relay:
         while True:
             try:
                 return self.transfer(src, dest, rnd)
+            except Echo:
+                self.log.info("  the newest text in %s is the message CPR sent it, not a reply - waiting for the reply", self.nm(src))
+                self.wait_changed(src, timeout)
+                self.wait_state(src, "done", timeout, self.w["stable_polls"])
             except Skip:
                 self.log.info("skipped by you - waiting for new text in %s", self.nm(src))
                 self.phase = "a_change" if src == "a" else "wait_b"
@@ -535,15 +688,16 @@ class Relay:
                 self.relay_once("a", "b", n, ta)
                 if self.two_way:
                     self.phase = "b_start"
-                    self.wait_state("b", "busy", w["busy_start_timeout_s"], 1)
+                    self.wait_reply("b", w["busy_start_timeout_s"])
             if self.two_way:
                 self.phase = "wait_b"
                 self.wait_state("b", "done", tb, w["stable_polls"])
                 self.phase = "to_a"
                 self.relay_once("b", "a", n, tb)
                 self.completed_rounds = n
-                self.phase = "a_start"
-                self.wait_state("a", "busy", w["busy_start_timeout_s"], 1)
+                if n < rounds:                   # after the last round there is no next reply to wait for
+                    self.phase = "a_start"
+                    self.wait_reply("a", w["busy_start_timeout_s"])
             else:
                 self.completed_rounds = n
                 if n < rounds:
@@ -556,6 +710,9 @@ class Relay:
     def preview_text(self, role, r):
         """Read-only guess of the text the next transfer would take (Copy is never pressed in Dry-run)."""
         cp, items = self.ep[role]["copy"], r["items"]
+        if cp["mode"] == "ocr":
+            t, why = self.ocr_text(role, r)
+            return t, why, False
         if cp["mode"] == "last_text":
             t, why = uia.last_text(items, r["edit"], cp)
             return t, (f"read directly ({why})" if t else why), True
@@ -721,6 +878,15 @@ def selfcheck(out_path):
             return "engine " + str(OcrEngine.try_create_from_user_profile_languages() is not None)
         return [t for t, *_ in detect.ocr_lines(detect.capture(hit[0]))][:6]
     step("ocr", ocr)
+    def ocr_bundled():
+        if not ocrengine.bundled_available():
+            raise RuntimeError(ocrengine.bundled_error())
+        title = os.environ.get("CPR_SELFCHECK_OCR", "")
+        hit = detect.find_window(dict(title_regex=[f"^{re.escape(title)}$"])) if title else None
+        if hit:
+            return [t for t, *_ in ocrengine.bundled_lines(detect.capture(hit[0]))][:6]
+        return "bundled " + str(ocrengine.data_dir() is not None)
+    step("ocr_bundled", ocr_bundled)
     json.dump(dict(version=__version__, frozen=bool(getattr(sys, "frozen", False)), results=res), open(out_path, "w", encoding="utf-8"), indent=1)
     return 0 if all(v[0] == "ok" for v in res.values()) else 1
 
