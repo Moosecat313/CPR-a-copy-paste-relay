@@ -45,3 +45,4 @@ sc_*.txt
 st_*.txt
 smoke_*.txt
 *_out.txt
+logs_stream/
