@@ -18,7 +18,7 @@
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `search_frac` | `[0.45, 0.86, 1.0, 1.0]` | Fraction of the window (x0, y0, x1, y1) to search for the round blue composer button. |
-| `hsv_lo` | `[95, 110, 110]` | Lower HSV bounds (OpenCV scale, H 0–179) for the button colour. |
+| `hsv_lo` | `[95, 110, 110]` | Lower HSV bounds (hue 0–179, saturation and value 0–255) for the button colour. |
 | `hsv_hi` | `[130, 255, 255]` | Upper HSV bounds for the button colour. |
 | `min_area` | `350` | Minimum pixel area to accept a button candidate. |
 | `max_area` | `3500` | Maximum pixel area to accept a button candidate. |
