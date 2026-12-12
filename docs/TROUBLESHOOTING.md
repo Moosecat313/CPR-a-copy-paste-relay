@@ -1,6 +1,6 @@
 # Troubleshooting
 
-When CPR stops, the **halt report** on the Relay tab says what happened, what CPR did and didn't do (took the text, pasted it, pressed Enter), and what to do next. The same reason is in the Log tab and `logs\relay.log` (*Details* in the halt report shows the technical wording). Find the title below. Nothing is retried automatically; fix the cause and press **Start** again. After a halt the mode goes back to **Dry-run**, so the next Start is read-only unless you choose Live again.
+When CPR stops, the **halt report** on the home screen says what happened, what CPR did and didn't do (took the text, pasted it, pressed Enter), and what to do next. The same reason is in the Log tab and `logs\relay.log` (*Details* in the halt report shows the technical wording). Find the title below. Nothing is retried automatically; fix the cause and press **Start** again. After a halt the mode goes back to **Dry-run**, so the next Start is read-only unless you choose Live again.
 
 If the answer is not here, see [USER_GUIDE.md](USER_GUIDE.md) or open an [issue](https://github.com/Moosecat313/CPR-a-copy-paste-relay/issues/new/choose) (never post conversation text or private window titles).
 
@@ -18,9 +18,9 @@ If the answer is not here, see [USER_GUIDE.md](USER_GUIDE.md) or open an [issue]
 ## Windows
 | Halt report title | Cause | What to do |
 |---|---|---|
-| **Window not found** (panel shows *not found*) | No visible window matches the profile's window pattern and program | Open the window and keep it on screen, not minimised. **Pick with mouse** (or **Choose from list…**) next to the window refills the pattern; the line under it must say *Matches 1 window*. Some browser windows use only the active tab as title, so bring that tab to the front. |
-| **More than one window matches** | Two or more open windows fit the pattern, and Live never guesses | Choose the right window in the Target check (**Choose the window**), or make the pattern more specific (more of the title, or set the program). |
-| **The window changed** | The window you confirmed now has a title that no longer matches, or belongs to another program | Check the window, then Start again; the Target check lets you confirm it anew. |
+| **Window not found** (panel shows *not found*) | No visible window matches the profile's window pattern and program | Open the window and keep it on screen, not minimised. **Pick with the mouse** (or **Choose from list…**) next to the window refills the pattern; the line under it must say *Matches 1 window*. Some browser windows use only the active tab as title, so bring that tab to the front. |
+| **More than one window matches** | Two or more open windows fit the pattern, and Live never guesses | Choose the right window in the Safety check (**Choose the window**), or make the pattern more specific (more of the title, or set the program). |
+| **The window changed** | The window you confirmed now has a title that no longer matches, or belongs to another program | Check the window, then Start again; the Safety check lets you confirm it anew. |
 | **The window was closed** | A confirmed window closed during the run | Open it again and press Start. |
 | **Couldn't bring the window to the front** | Windows refused to switch focus | Click the window once and press Start. Close dialogs on top of it; run CPR at the same privilege level as the other app (see below). |
 | **CPR disappears when a run starts** | By design: while it works, CPR's window and the run bar stay behind your other apps so they never cover the Source or Target window | Click CPR's taskbar button to look at it, or use F9 (stop), F8 (pause) and F7 (continue). It comes forward by itself when it needs you and when the run ends. To keep the run bar visible, turn on **Settings › Display › Keep the run bar on top**. |
@@ -29,7 +29,7 @@ If the answer is not here, see [USER_GUIDE.md](USER_GUIDE.md) or open an [issue]
 | **App card says *Needs your choice*** | Discovery found more than one possible message box (or two identical ones) | Choose the one CPR should type into on the card; the chosen box is outlined. |
 | **App card says *Not open* or *Couldn't read this window*** | The window has no readable message box, or it was closed | Open the window, press the recheck icon; for an unusual app use the pencil (profile editor) and *Find parts*. |
 | **Preview gone / Ask turned on again** | You changed a window or the direction | By design: press Preview again. |
-| **Profile needs attention** — *no window chosen yet* | A side of the profile has no window pattern | Use **Pick with mouse** or **Choose from list…** next to the window, or run the **Setup guide** (⋯ menu). |
+| **Profile needs attention** — *no window chosen yet* | A side of the profile has no window pattern | Use **Pick with the mouse** or **Choose from list…** next to the window, or run the **Setup guide** (⋯ menu). |
 | **Profile needs attention** — *matches every window* | A pattern such as `.*` without a program filter | Use an exact title, or add the program. |
 
 ## Copying
@@ -92,8 +92,8 @@ If the answer is not here, see [USER_GUIDE.md](USER_GUIDE.md) or open an [issue]
 ## Hotkeys
 - **"The stop key isn't available".** Another program already registered it (Windows gives a global key to one program only). Pick another key in Settings › Hotkeys, for example `Ctrl+Alt+F9`, and press **Test the stop key**. Until then use the run bar's **Stop**; a Live run asks you to acknowledge this first.
 - **F7 does nothing.** The confirm / continue key works only while CPR waits for you: an *Ask me before each paste* prompt, a hand-off, a time-out with *Wait for me* on, or a pause. F8 (pause) never confirms a paste.
-- **CPR says "Waiting for you".** An app didn't show it was finished in time (*Wait for me when I need to click something* is on), or the profile hands off to you at this point. Do what the run bar says in that window, then press **Continue** (F7). **Skip** goes on without waiting; **Stop** stops. Turn *Wait for me* off on the Relay tab to stop on a time-out instead.
-- **Pick with mouse picks the wrong window or nothing.** Move the pointer over the window's title bar or body until it is outlined, then click. CPR's own windows are ignored. Esc cancels. On a locked-down PC use **Choose from list…** instead.
+- **CPR says "Waiting for you".** An app didn't show it was finished in time (*Wait for me when I need to click something* is on), or the profile hands off to you at this point. Do what the run bar says in that window, then press **Continue** (F7). **Skip** goes on without waiting; **Stop** stops. Turn *Wait for me* off on the home screen to stop on a time-out instead.
+- **Pick with the mouse picks the wrong window or nothing.** Move the pointer over the window's title bar or body until it is outlined, then click. CPR's own windows are ignored. Esc cancels. On a locked-down PC use **Choose from list…** instead.
 - **Help opens a web page instead of a file.** The `docs\` folder isn't next to `CopyPasteRelay.exe`; CPR opens the online guide instead. Unzip the whole release to restore it.
 - **F7–F9 don't work in other programs while CPR is open.** They shouldn't be affected: CPR registers them only during a run (and the confirm key only during a prompt).
 - **Stop pressed but the target already received text.** The halt report says what had happened (✓ / ✗ / ?). A paste already under way can't be undone; check the target window.

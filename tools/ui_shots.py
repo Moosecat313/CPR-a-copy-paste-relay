@@ -63,7 +63,7 @@ def main():
     w.show_rehearsal(reh)
     shot("5_preview_worked")
     w.reh_card.pack_forget(); w.set_mode("live")
-    cfg = w.build_run_cfg(); cfg["safety"]["max_rounds"] = 3
+    cfg = w.build_run_cfg()
     w.relay = FakeRelay(cfg); w.running = lambda: True; w.started_at = time.time() - 83; w.ask = True; w.badge.set_mode("ask")
     w.refresh_buttons(); w.update_state(); w.dock_layout(force=True)
     w.l_live_phase.configure(text="Waiting for App A to finish"); w.l_status.configure(text="Live run started \u2014 confirm each paste on the run bar.")

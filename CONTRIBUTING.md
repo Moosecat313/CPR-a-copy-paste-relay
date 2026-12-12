@@ -20,7 +20,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\python relay.py            # GUI, dry-run
 ```
 
-Project layout and responsibilities are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): `relay.py` (engine and CLI), `gui.py` (main window), `dialogs.py` (window list, editor, Target check, setup guide), `hud.py` (run bar), `picker.py` (Pick with mouse), `pngio.py` (PNG files), `theme.py` (palette, tokens and widgets; colours live in `assets\tokens.json`, never in the GUI modules), `hotkeys.py`, `guards.py` and `messages.py`, `uia.py` (UI Automation and input), `detect.py` (windows, pixels, OCR), `profiles.py` (profile schema), `tests\`, `selftest.py` and `selftest\`.
+Project layout and responsibilities are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): `relay.py` (engine and CLI), `gui.py` (main window), `dialogs.py` (window list, editor, Safety check, setup guide), `hud.py` (run bar), `picker.py` (Pick with the mouse), `pngio.py` (PNG files), `theme.py` (palette, tokens and widgets; colours live in `assets\tokens.json`, never in the GUI modules), `hotkeys.py`, `guards.py` and `messages.py`, `uia.py` (UI Automation and input), `detect.py` (windows, pixels, OCR), `profiles.py` (profile schema), `tests\`, `selftest.py` and `selftest\`.
 
 ## Checks to run
 These are the same checks as CI:

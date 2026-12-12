@@ -13,11 +13,11 @@ Related code: `profiles.py` (`normalize`, `validate`, `load`, `save`, `duplicate
 | `id` | string | slug of `name` | File stem, e.g. `default_two_way`. Must be unique. |
 | `name` | string | required | Label in the GUI dropdown, e.g. `Two-way relay (example)`. |
 | `description` | string | `""` | Short explanation shown under the dropdown. |
-| `tested` | bool | computed | **Set by CPR, not by hand.** True only when `tested_info.fp` equals the profile's current fingerprint (see below). If false, the GUI shows an **untested** tag, and a Live run needs an extra acknowledgement in the Target check. |
+| `tested` | bool | computed | **Set by CPR, not by hand.** True only when `tested_info.fp` equals the profile's current fingerprint (see below). If false, the GUI shows an **untested** tag, and a Live run needs an extra acknowledgement in the Safety check. |
 | `wait_for_me` | bool | `true` | **Wait for me when I need to click something.** When a window doesn't show it has finished in time, CPR waits for you (run bar: *Waiting for you … then press Continue*) instead of stopping. `false` stops on a time-out as before. |
 | `tested_info` | object | absent | Written after a Live run with *Ask me before each paste* completes at least one full round: `{"at": "YYYY-MM-DD HH:MM", "rounds": N, "fp": "<fingerprint>"}`. The fingerprint is a hash of both sides' `window`, `composer`, `copy` and `busy` settings and the `direction`, so changing where or how text goes makes the profile untested again. |
 | `direction` | `"two_way"` or `"one_way"` | `"two_way"` | Two-way: A → B, then B → A, then the next round. One-way: A → B, then wait for new text in A. |
-| `flow` | `"a_to_b"`, `"b_to_a"` or `"two_way"` | from `direction` | The direction chosen on the home screen. `b_to_a` is a one-way profile whose text goes from B to A; CPR swaps the ends when it compiles the profile, so the engine and the Target check work as usual. Optional; older profiles without it behave as before. |
+| `flow` | `"a_to_b"`, `"b_to_a"` or `"two_way"` | from `direction` | The direction chosen on the home screen. `b_to_a` is a one-way profile whose text goes from B to A; CPR swaps the ends when it compiles the profile, so the engine and the Safety check work as usual. Optional; older profiles without it behave as before. |
 | `last_ok` | object | absent | **Set by CPR.** `{"at": "YYYY-MM-DD HH:MM", "mode": "dry-run" \| "live"}` of the last run that ended without a problem. Shown in Saved connections; it is not a Live permission. |
 | `a` | object | see endpoint | Source window. |
 | `b` | object | see endpoint | Target window. |
@@ -41,7 +41,7 @@ Related code: `profiles.py` (`normalize`, `validate`, `load`, `save`, `duplicate
 | `require_exe_contains` | string | `""` | If set, the process path must contain this (useful when two apps share a title). |
 | `exclude_exe_contains` | string | `""` | If set, windows whose process path contains this are ignored. |
 
-In Dry-run the relay watches the largest visible, non-minimised match. In **Live it never guesses**: if more than one window matches, the run stops (or the Target check asks you to choose). The confirmed windows are pinned by handle for the whole run; if a pinned window closes or no longer matches, the run stops. CPR's own windows are never matched. Program matching is case-insensitive. Some browser windows use only the **active tab** as the title, so a pattern may not match unless that tab is in front. The picker fills a sensible regex for you (for titles of the form `page - app`, the page part plus the app name).
+In Dry-run the relay watches the largest visible, non-minimised match. In **Live it never guesses**: if more than one window matches, the run stops (or the Safety check asks you to choose). The confirmed windows are pinned by handle for the whole run; if a pinned window closes or no longer matches, the run stops. CPR's own windows are never matched. Program matching is case-insensitive. Some browser windows use only the **active tab** as the title, so a pattern may not match unless that tab is in front. The picker fills a sensible regex for you (for titles of the form `page - app`, the page part plus the app name).
 
 ### `composer`
 
@@ -229,7 +229,7 @@ Examples: `Message`, `Prompt`.
 }
 ```
 
-The titles `Source App` / `Target App` are placeholders, so both windows show *not found* until you edit them. Edit the `window` and `composer` fields (or use **Pick with mouse**, **Choose from list…**, **Find parts automatically…**, or the setup guide) so they match the two apps you actually want to relay.
+The titles `Source App` / `Target App` are placeholders, so both windows show *not found* until you edit them. Edit the `window` and `composer` fields (or use **Pick with the mouse**, **Choose from list…**, **Find parts automatically…**, or the setup guide) so they match the two apps you actually want to relay.
 
 ## Validation and safety that is not in the JSON
 

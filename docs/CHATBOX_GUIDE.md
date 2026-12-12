@@ -19,7 +19,7 @@ CPR (Copy-Paste Relay) is a Windows desktop tool for home coders. You set up two
 5. A **gold outline** marks the chat box CPR found in each window. Check that it is correct.
 6. Choose the **direction**: A → B, B → A, or two-way.
 7. Press **Preview**. It runs a Dry-run (the default mode): CPR shows what it would take and where it would paste it. Nothing is sent.
-8. Press **Start Live**. The **Target check** shows exactly where text will go before anything is sent.
+8. Press **Start Live**. The **Safety check** shows exactly where text will go before anything is sent.
 9. For new connections, CPR starts in **Ask** mode — it asks before each paste and each Enter press. Use hotkeys to control the run: **F9** to Stop, **F8** to Pause, **F7** to Continue.
 
 ## How CPR finds the chat box

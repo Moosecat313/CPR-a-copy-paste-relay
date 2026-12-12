@@ -1,8 +1,21 @@
 # Changelog
 
-CPR — Copy-Paste Relay. The current published release is [v0.9.1](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.9.1), December 12, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
+CPR — Copy-Paste Relay. The current published release is [v0.10.0](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.10.0), December 12, 2026. Earlier releases are historical source references. Full detailed entries and original references are preserved in the [pre-cleanup changelog](https://github.com/Moosecat313/CPR-a-copy-paste-relay/blob/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940/CHANGELOG.md). Version headings remain compatible with the build gate.
 
 ## [Unreleased]
+
+## [0.10.0] - 2026-12-12
+- **Step rail home screen:** A visible rail (Pick → Check → Preview → Live) shows your current step and what comes next. A banner names the one next action in plain words. The main button always matches the step.
+- **App A and App B cards:** Each card has a large letter tile, a "Pick window" button, "Look again", and a menu offering mouse-pick or list-choose. The card you need next is outlined in gold and labelled "Start here".
+- **Direction selector:** Three buttons (A to B, both ways, B to A) with a sentence below explaining who copies and who pastes.
+- **Safety chips:** Chips under the cards show ask-before-paste status, round count, stop key, and that data stays on this PC. Click any chip to change it.
+- **New visual style:** Black background, graphite cards, gold for the next step, green for ready, red only for stop and errors (always paired with a symbol). Replaces the six-colour palette. Contrast meets 4.5:1 for text and 3:1 for edges; system high contrast is respected.
+- **Outline icon set:** Open-source ISC-licensed icons drawn at build time into built-in masks; no new runtime dependency.
+- **Settings > Names:** Rename App A and App B (label only; window detection unchanged) and set the title bar text. Status appends after it, e.g. "My Relay, Ready to preview".
+- **Opacity slider:** Available on the main screen; minimum keeps text readable. CPR's own title bar has no icon; the taskbar keeps CPR's icon.
+- **Safety check replaces Target check:** Opens with a plain summary (from, into, ask, stop key) above details. Errors start with a cross; a stop shows a red card listing what was and wasn't done.
+- **Stop button always visible:** It never moves and is disabled when nothing runs. "Chat box" is used everywhere instead of "message box".
+- **Safety unchanged:** Dry-run default, Ask before each paste on for new connections, max rounds, the stop key, pause on user activity, the Safety check, and Live locked until a Preview works all stay exactly as before.
 
 ## [0.9.1] - 2026-12-12
 - **New OCR copy mode:** A new copy mode (`ocr`) lets CPR read reply text from a window region as an image, useful for apps that don't expose their text directly. You define the area with `copy.ocr_region` (left, top, right, bottom as fractions) and can optionally set `copy.ocr_start_regex` to skip lines before the last match. The chat box area is always excluded so its blinking caret never triggers a false change.

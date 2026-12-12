@@ -21,7 +21,7 @@
 - **Text recognition:** if enabled, an OCR engine on this PC reads a strip of the window image, or the reply area with copy mode `ocr`: the Windows OCR engine, or the small engine bundled in CPR. Both run locally and offline.
 - **The clipboard:** before a transfer CPR remembers the text on the clipboard. After pressing a Copy button it reads the clipboard to get the text; when pasting, it writes the relay text to the clipboard together with the Windows formats that exclude it from **clipboard history**, **cloud clipboard** sync and **clipboard monitors** (`hide_from_clipboard_history`). When the transfer ends, successfully or not, your earlier text is put back (`restore_clipboard`); if the clipboard held no text (nothing, or an image or files, which CPR can't put back) it is emptied so the relayed text doesn't linger. The remembered text stays in memory only.
 - **Windows appearance settings:** whether high contrast is on and its colours, and the animation setting. These are only read, never changed.
-- **The window under the pointer** (only while you use **Pick with mouse**): its title, program and position, to outline it. Nothing is saved unless you click to choose it.
+- **The window under the pointer** (only while you use **Pick with the mouse**): its title, program and position, to outline it. Nothing is saved unless you click to choose it.
 - **Keyboard and mouse idle time:** in Live mode CPR asks Windows how long ago you last used the keyboard or mouse (`GetLastInputInfo`), only to wait until you're done. Nothing about your input is recorded.
 
 ## What CPR writes (all under the folder that holds `config.json`)
@@ -49,7 +49,7 @@
 Only what CPR types and pastes into the **target window you chose**: the relayed text. What that app then does with it (including sending it over a network) is governed by that app, not CPR. Choose your pairing accordingly.
 
 ## Repository and releases
-The repository ignores `logs\`, round files, `state.json`, `*.log`, `my_*.json` profiles, screenshots folders and the built exe, and CI scans the full git history for secrets. The screenshots in `docs\screenshots\` show only CPR windows with the example profile (the Target check is pointed at two empty example windows); they contain no text from other apps and no personal paths. If you contribute, never commit logs, round texts, private profiles or screenshots of real conversations.
+The repository ignores `logs\`, round files, `state.json`, `*.log`, `my_*.json` profiles, screenshots folders and the built exe, and CI scans the full git history for secrets. The screenshots in `docs\screenshots\` show only CPR windows with the example profile (the Safety check is pointed at two empty example windows); they contain no text from other apps and no personal paths. If you contribute, never commit logs, round texts, private profiles or screenshots of real conversations.
 
 ## Sharing logs for support
 Use **Copy log for sharing** on the Log tab: it copies the log with window titles and quoted text replaced by placeholders. Read it before posting. Never attach `logs\rounds\*.txt` or `my_relay.json`.

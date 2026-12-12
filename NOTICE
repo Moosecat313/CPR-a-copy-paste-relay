@@ -13,5 +13,7 @@ components under their own licenses:
   the libraries its Windows wheel bundles (Leptonica, ICU, libarchive, libxml2, image and compression libraries,
   each under its own open-source license), and the English language file from tessdata_fast (Apache License 2.0,
   see ocrdata/LICENSE)
+- the outline icons in assets/icons, from the Lucide icon set (ISC License, partly derived from Feather, MIT
+  License; see assets/icons/LICENSE), turned into built-in masks when CPR is built
 - the PyInstaller bootloader (GPL 2.0 with the PyInstaller bootloader exception)
 Their license texts are available from each project.

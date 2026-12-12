@@ -341,7 +341,7 @@ class EndpointForm(tk.Frame):
         theme.section_header(self, "Reading and pasting").pack(fill="x", pady=(px(12), px(4)))
         g = Grid(self)
         self.edit = Entry(g.f, ep["composer"]["edit_name"], "Chat box name", placeholder="leave blank to use the last one")
-        g.add("Message box", self.edit, "The name the app gives its message box. Blank = the last text box in the window. Prefix re: for a pattern.")
+        g.add("Chat box", self.edit, "The name the app gives its chat box. Blank = the last text box in the window. Prefix re: for a pattern.")
         self._copy_keep = {k: ep["copy"][k] for k in ("ocr_region", "ocr_start_regex") if k in ep["copy"]}   # set in the profile file
         self.cmode = Combo(g.f, COPY_LABELS, COPY_MODES.index(ep["copy"]["mode"]), "Where to read the reply", 40); g.add("Where to read the reply", self.cmode, sticky="w")
         self.c_btn = Entry(g.f, ep["copy"]["button"], "Copy button name", placeholder="e.g. Copy"); self.p_cbtn = g.add("Copy button name", self.c_btn)
@@ -355,16 +355,16 @@ class EndpointForm(tk.Frame):
         g.add("How CPR knows it has finished", self.bmode, sticky="w")
         self.stable = NumberBox(g.f, 1, 60, ep["busy"]["text_stable_polls"], 1, 0, " checks", "Quiet checks before finished"); self.p_stable = g.add("Quiet checks before \u201cfinished\u201d", self.stable, sticky="w")
         self.stop_rx = Entry(g.f, ep["busy"]["stop_button_regex"], "Stop button name pattern", mono=True, placeholder="optional")
-        self.adv.append(g.add("Stop button name (pattern)", self.stop_rx, "While a button with this name is near the message box, the app counts as working."))
+        self.adv.append(g.add("Stop button name (pattern)", self.stop_rx, "While a button with this name is near the chat box, the app counts as working."))
         self.pix_idle = Entry(g.f, ep["pixel"]["idle_ref"], "Idle button image", placeholder="optional image file")
         self.pix_busy = Entry(g.f, ep["pixel"]["busy_ref"], "Busy button image", placeholder="optional image file")
         self.adv.append(g.add("Idle button image", self.pix_idle, "Reference picture of the send button when idle (make one with capture_refs.py)."))
         self.adv.append(g.add("Busy button image", self.pix_busy))
         self.stop_text = Entry(g.f, ep["stop_text"], "Stop if this text appears", mono=True, placeholder="e.g. usage\\s+limit")
-        g.add("Stop if this text appears", self.stop_text, "A pattern. If it shows as a current message near the message box, CPR stops.")
+        g.add("Stop if this text appears", self.stop_text, "A pattern. If it shows as a current message near the chat box, CPR stops.")
         self.items_rx = Entry(g.f, ep.get("message_item_regex", ""), "Other buttons that mark a message", mono=True, placeholder="optional pattern")
         self.adv.append(g.add("Other buttons that mark a message", self.items_rx, "Helps decide whether a stop message is current or old history."))
-        self.ocr = Toggle(g.f, "Also read the strip above the message box as an image (OCR) for that text", ep["ocr_banner"], name="OCR the strip above the message box")
+        self.ocr = Toggle(g.f, "Also read the strip above the chat box as an image (OCR) for that text", ep["ocr_banner"], name="OCR the strip above the chat box")
         self.adv.append(g.add("Read as image", self.ocr, sticky="w"))
         theme.section_header(self, "Hand off to me").pack(fill="x", pady=(px(12), px(4)))
         g = Grid(self); ho = ep.get("hand_off", {"when": "never", "note": ""})
@@ -499,7 +499,7 @@ class ProfileEditor(Dlg):
         self.g_ab = Entry(g.f, self.p["a_to_b"]["must_match"], "Text sent A to B must match", mono=True, placeholder="blank = any text")
         self.g_ba = Entry(g.f, self.p["b_to_a"]["must_match"], "Text sent B to A must match", mono=True, placeholder="blank = any text")
         g.add("Text sent A \u2192 B must match", self.g_ab); g.add("Text sent B \u2192 A must match", self.g_ba)
-        lab(inner, "Always on, for every profile: no empty text, a size limit, never the same text twice in a row, the message box must be empty, "
+        lab(inner, "Always on, for every profile: no empty text, a size limit, never the same text twice in a row, the chat box must be empty, "
                    "a check for things that look like secrets, and Stop on the run bar.", "caption", "muted", wrap=True).pack(fill="x", pady=(px(8), 0))
         self.tabs.add(chk, text="Checks")
         self.set_advanced(False); self.name.focus_set()
@@ -664,9 +664,9 @@ def suggest(hwnd):
     boxes = [c_ for c_ in cands if c_["role"] == "message box"]
     if boxes:
         nm = boxes[-1]["name"]; ep["composer"]["edit_name"] = nm if nm and len(nm) < 60 else ""
-        notes.append("\u2713 Found a message box" + (f" called \u201c{nm[:40]}\u201d" if ep["composer"]["edit_name"] else ""))
+        notes.append("\u2713 Found a chat box" + (f" called \u201c{nm[:40]}\u201d" if ep["composer"]["edit_name"] else ""))
     else:
-        notes.append("\u2717 No message box found yet \u2014 open a conversation in this window, then check again")
+        notes.append("\u2717 No chat box found yet \u2014 open a conversation in this window, then check again")
     copies = [c_["name"] for c_ in cands if c_["role"] == "copy button" and c_["name"]]
     if copies:
         name = max(set(copies), key=copies.count); ep["copy"] = {"mode": "last_button", "button": name}
@@ -693,7 +693,7 @@ class FirstRunGuide(Dlg):
         tk.Label(hd, image=theme.logo_image(self, px(64)), bg=C["bg"], bd=0).pack(side="left", padx=(0, px(16)))
         lab(hd, f"{APP_NAME} copies the finished text from one window and pastes it into another", "h1", wrap=True).pack(side="left", fill="x", expand=True)
         lab(w, "\u2022 You choose two windows: a Source (A) and a Target (B). Two-way profiles also send the reply back.\n"
-               "\u2022 It waits until the app has finished, takes the text, pastes it into the other window's message box and presses Enter.\n"
+               "\u2022 It waits until the app has finished, takes the text, pastes it into the other window's chat box and presses Enter.\n"
                "\u2022 Dry-run never sends anything. Live runs by itself; turn on Ask me before each paste to confirm every paste and Enter.\n"
                "\u2022 When an app needs you to click something, CPR waits for you and goes on when you press Continue.\n"
                "\u2022 It refuses to paste over text you are typing, never sends the same text twice in a row, and stops when unsure.\n"

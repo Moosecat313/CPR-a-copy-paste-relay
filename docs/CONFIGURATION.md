@@ -109,7 +109,7 @@
 | `stop` | `F9` | Global hotkey to stop the current run (registered only while a run is active). |
 | `pause` | `F8` | Global hotkey to pause the current run (registered only while a run is active). |
 | `confirm` | `F7` | Global hotkey to confirm a Step prompt (registered only while a prompt waits). |
-| `start` | `""` | Global hotkey to open the Target check; empty string means off. |
+| `start` | `""` | Global hotkey to open the Safety check; empty string means off. |
 
 ## Profiles (profiles\*.json)
 

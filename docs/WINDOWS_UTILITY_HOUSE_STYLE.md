@@ -1,6 +1,6 @@
 # Windows Utility House Style — v1.1
 
-Shared portfolio design extension, adopted 2026-12-04. CPR retains its connection-oriented workflow, six-colour theme, established safety gates and lightweight tkinter implementation. The original house-style foundation remains documented in [IMCOOKD](https://github.com/Moosecat313/IMCOOKD/blob/0ae22b8808ad6037ca6c633f162f3e10ee507e37/docs/WINDOWS_UTILITY_HOUSE_STYLE.md); the common visual requirements are reproduced locally so CPR's bundled guides remain useful offline.
+Shared portfolio design extension, adopted 2026-12-04. CPR retains its connection-oriented workflow, 0.10 black, graphite and gold theme (see ARCHITECTURE.md), established safety gates and lightweight tkinter implementation. The original house-style foundation remains documented in [IMCOOKD](https://github.com/Moosecat313/IMCOOKD/blob/0ae22b8808ad6037ca6c633f162f3e10ee507e37/docs/WINDOWS_UTILITY_HOUSE_STYLE.md); the common visual requirements are reproduced locally so CPR's bundled guides remain useful offline.
 
 ## Shared visual vocabulary — icons first, text when necessary
 

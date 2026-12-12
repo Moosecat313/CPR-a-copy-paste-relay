@@ -4,7 +4,7 @@ CPR (Copy-Paste Relay) is a local Windows tool that copies finished replies betw
 
 ## Defaults
 
-Dry-run is the default mode. In dry-run CPR reads only — it never clicks, copies, pastes, or types. New or changed connections ask before each paste and each Enter. Saving a connection never stores a permanent Live permission. Live always opens a Target check first, showing you the full title and program of each window and the next text before any run begins.
+Dry-run is the default mode. In dry-run CPR reads only — it never clicks, copies, pastes, or types. New or changed connections ask before each paste and each Enter. Saving a connection never stores a permanent Live permission. Live always opens a Safety check first, showing you the full title and program of each window and the next text before any run begins.
 
 ## Before CPR takes a reply
 

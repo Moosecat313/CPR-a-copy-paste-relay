@@ -5,47 +5,47 @@
 <a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/ci.yml"><img src="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
 <a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/codeql.yml"><img src="https://github.com/Moosecat313/CPR-a-copy-paste-relay/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a>
 </p>
-<p align="center"><a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.9.1">Download v0.9.1</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.10.0">Download v0.10.0</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="docs/ARCHITECTURE.md">Architecture</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
-CPR watches two selected Windows applications, reads a completed reply, and transfers text to the other application's message box. A two-way profile can relay the reply back. It uses Windows UI Automation with optional pixel and OCR checks, not an AI model or a service-specific API. It is intended for authorized, user-controlled workflows.
+CPR watches two selected Windows applications, reads a completed reply, and transfers text to the other application's chat box. A two-way profile can relay the reply back. It uses Windows UI Automation with optional pixel and OCR checks, not an AI model or a service-specific API. It is intended for authorized, user-controlled workflows.
 
-**Current release: v0.9.1 (December 12, 2026), Chat-box first, offline OCR reading, open source under Apache 2.0.** Choose two windows, check the direction, then Preview. Advanced controls are still available under **Connection options**, and the Windows x64 executable stays around 8.7 MB. The release page lists the exact SHA-256 checksums.
+**Current release: v0.10.0 (December 12, 2026), a simpler home screen: pick App A and App B, choose the direction, Preview, then Start Live.** A step rail and one banner always say what comes next; advanced controls stay one click away under **More options**. The Windows x64 executable is about 34 MB, most of it the optional offline OCR engine. The release page lists the exact SHA-256 checksums.
 
-<p align="center"><img src="docs/screenshots/home.png" alt="CPR home screen: From and To windows connected by a direction arrow" width="540"></p>
+<p align="center"><img src="docs/screenshots/home.png" alt="CPR home screen: App A and App B cards, the direction choice, safety chips and the Preview button" width="540"></p>
 
 ## Quickstart
 
 1. Download the release zip, check its SHA-256 (see [Install and use](#install-and-use)) and unzip it to a folder you can write to.
 2. Open the two chat windows you want to connect, then start `CopyPasteRelay.exe`.
-3. Choose **From** (App A) and **To** (App B). CPR reads both windows without touching them and outlines the chat box it found in gold.
-4. Press **Preview**. This is a Dry-run: you see what CPR would take and where it would paste it. Nothing is sent.
-5. Press **Start Live**, check the **Target check**, and answer the paste and Enter prompts (Ask is on for new connections). **F9** stops at any time.
+3. Press **Pick App A**, click the first chat window, then **Pick App B** for the second. CPR reads both windows without touching them and outlines the chat box it found in gold.
+4. Check the direction (**A → B**, both ways, or **A ← B**), then press **Preview**. This is a Dry-run: you see what CPR would take and where it would paste it. Nothing is sent.
+5. Press **Start Live**, check the **Safety check**, and answer the paste and Enter prompts (Ask is on for new connections). **F9** stops at any time.
 6. Once a few rounds work, set **Max rounds** and step away. The [chat-box relay guide](docs/CHATBOX_GUIDE.md) explains how CPR finds the chat box and knows a reply is finished.
 
 ## What it does
 
-- **Connect two windows like a cable:** choose **From** and **To**, confirm the direction, then choose **Preview**. CPR checks the windows without sending anything. You do not need to create a profile first.
+- **Pick, check, Preview, Live:** pick App A and App B, confirm the direction, then choose **Preview**. A step rail and one banner say what comes next. CPR checks the windows without sending anything. You do not need to create a profile first.
 - **Saved connections:** reopen one, CPR rechecks both windows and never starts by itself; saving never stores a Live permission.
-- **Icons first:** one small self-drawn icon set with tooltips (also on keyboard focus); Dry-run / Live, Preview / Start, Paste / Send, Confirm / Pause and Stop keep their words.
+- **Icons first:** one outline icon set (built in, no extra download) with tooltips (also on keyboard focus); Dry-run / Live, Preview / Start, Paste / Send, Confirm / Pause and Stop keep their words.
 - **Chat-box first:** finds the chat box by name or, with no name, as the lowest edit box in the window; takes a reply only when it has stopped changing (rechecked just before it is taken, so a pause mid-reply is not mistaken for the end); never sends the same text twice in a row. Apps that don't expose their reply text can be read as an image with a fully offline OCR engine, reading only the parts that changed.
 - **Dry-run by default:** inspect both windows and preview the proposed transfer without sending text.
 - **Live with optional Ask:** confirm the exact windows before starting; optionally approve each paste and each Enter. Pin the selected windows for the run.
 - **Visible run bar:** mode, round, actual activity, Pause, Continue and prominent Stop; F9 stops, F8 pauses, F7 confirms or continues when waiting. Hotkey registration is checked.
 - **Human handoff:** wait for the user when an application needs an action; never click unknown controls. Recheck before proceeding.
 - **Reusable profiles:** one-way or two-way, mouse or keyboard window selection, read-only discovery, JSON configuration, private working profiles.
-- **Lean interface:** high-contrast six-colour design, Windows contrast support, keyboard focus, text-size settings, 640 × 480 minimum window. The tkinter migration reduced screen-reader announcements/accessibility names on drawn controls; no full accessibility conformance claim.
+- **Lean interface:** black and graphite design with gold for the next step (4.5:1 text contrast), Windows contrast support, rename the apps and the title bar, keyboard focus, text-size settings, 640 × 480 minimum window. The tkinter migration reduced screen-reader announcements/accessibility names on drawn controls; no full accessibility conformance claim.
 
 ## Install and use
 
-Requires Windows 10/11 x64 and two compatible applications exposing the required controls or readable replies. Download the [release zip](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.9.1), compare its SHA-256 with the published release checksum (recommended), then extract it and keep the supplied configuration, profiles, references and guides next to the executable.
+Requires Windows 10/11 x64 and two compatible applications exposing the required controls or readable replies. Download the [release zip](https://github.com/Moosecat313/CPR-a-copy-paste-relay/releases/tag/v0.10.0), compare its SHA-256 with the published release checksum (recommended), then extract it and keep the supplied configuration, profiles, references and guides next to the executable.
 
 ```powershell
-Get-FileHash .\CopyPasteRelay-0.9.1.zip -Algorithm SHA256
+Get-FileHash .\CopyPasteRelay-0.10.0.zip -Algorithm SHA256
 ```
 
-The executable is unsigned; SmartScreen may warn. In CPR, choose the two windows and set the direction. Select **Preview** (a Dry-run: nothing is sent). When Preview passes, select **Start Live**, review the **Target check**, and use the run bar to pause or stop. See the [step-by-step guide](docs/USER_GUIDE.md) and [troubleshooting](docs/TROUBLESHOOTING.md). To upgrade an existing setup, close CPR, back up your current EXE and replace just that file first. Do not overwrite your existing configuration or profiles with the ZIP's examples.
+The executable is unsigned; SmartScreen may warn. In CPR, choose the two windows and set the direction. Select **Preview** (a Dry-run: nothing is sent). When Preview passes, select **Start Live**, review the **Safety check**, and use the run bar to pause or stop. See the [step-by-step guide](docs/USER_GUIDE.md) and [troubleshooting](docs/TROUBLESHOOTING.md). To upgrade an existing setup, close CPR, back up your current EXE and replace just that file first. Do not overwrite your existing configuration or profiles with the ZIP's examples.
 
-![Target check before a Live run](docs/screenshots/target_check.png)
+![A Live run: the run bar with Stop, Pause and Continue](docs/screenshots/live.png)
 
 ## Architecture
 
@@ -91,8 +91,9 @@ Use CPR only with authorized applications and accounts, respect their terms, con
 | 0.8.0 | Connection home screen, read-only discovery with one-question ambiguity, B → A, saved connections, self-drawn icons, opacity slider and stay-behind |
 | 0.8.1 | Executable cut from about 19.1 MB to about 8.7 MB, shared semantic red #FF5555, folding Preview details, bigger window-select buttons and gold setup outlines round the found message boxes |
 | 0.8.2 | Cable-first home, one next action, Preview before Live, advanced controls one click away |
-| **0.9.1** | Optional bundled offline OCR engine and an OCR copy mode for apps that don't expose their text; spot reading (only changed parts are read again); two-way turn token fixes the fast-reply timing race; settle wait learned per window |
-| **0.9.0** | Apache 2.0 license; chat-box-first detection, settle re-check for replies that pause mid-stream, duplicate and clipboard protection, DPI-aware button checks, new docs |
+| **0.10.0** | Simpler home screen: step rail, one banner, App A / App B cards, direction choice, safety chips; new black, graphite and gold style with an outline icon set; Safety check (was Safety check); rename the apps and the title bar |
+| 0.9.1 | Optional bundled offline OCR engine and an OCR copy mode for apps that don't expose their text; spot reading (only changed parts are read again); two-way turn token fixes the fast-reply timing race; settle wait learned per window |
+| 0.9.0 | Apache 2.0 license; chat-box-first detection, settle re-check for replies that pause mid-stream, duplicate and clipboard protection, DPI-aware button checks, new docs |
 
 See [Changelog](CHANGELOG.md) for the concise version history. The original detailed history remains available in the [pre-cleanup snapshot](https://github.com/Moosecat313/CPR-a-copy-paste-relay/tree/4bf16295fd39c1c9e9c5534e2cbc5ba4dacee940).
 

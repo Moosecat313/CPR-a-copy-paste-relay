@@ -1,6 +1,6 @@
 # CPR threat model
 
-Method: STRIDE per element. Reviewed 2026-12 and still applies to v0.9.1 (review notes from 0.7.0: tkinter UI, Step merged into Live as *Ask me before each paste*, *Wait for me* / *Hand off to me* waits for the user instead of halting on a time-out, and Pick with mouse reads the window under the pointer; no network, no new permissions, CPR still never clicks unknown controls).
+Method: STRIDE per element. Reviewed 2026-12 and still applies to v0.10.0 (0.10.0 changes only the interface; review notes from 0.7.0: tkinter UI, Step merged into Live as *Ask me before each paste*, *Wait for me* / *Hand off to me* waits for the user instead of halting on a time-out, and Pick with the mouse reads the window under the pointer; no network, no new permissions, CPR still never clicks unknown controls).
 
 ## 1. System overview
 CPR is a single-user Windows desktop app. It reads two chosen windows through UI Automation, and when the source window is finished it copies the source's last reply and pastes it into the target window's message box, pressing Enter (and, in a two-way profile, does the same in the other direction). It has no server component and makes no network connections. It runs with the signed-in user's normal rights.
@@ -43,7 +43,7 @@ flowchart LR
 ### Spoofing
 | Threat | Mitigation |
 |---|---|
-| A different window matches the profile's title (a look-alike, or a second copy of the app) and receives the text | Title regexes plus a program-path filter (*must contain* / *must NOT contain*); a profile with no pattern, or one that matches every title without a program filter, is refused; **in Live, more than one match halts** instead of guessing; the **Target check** shows the full title and program of each window (with an on-screen outline) and the next text before any Live run; confirmed windows are **pinned by handle** and a closed, retitled or re-owned window halts the run; CPR's own windows are never matched; *Ask me before each paste* prompts name the target window; Pick with mouse saves the exact title and program. |
+| A different window matches the profile's title (a look-alike, or a second copy of the app) and receives the text | Title regexes plus a program-path filter (*must contain* / *must NOT contain*); a profile with no pattern, or one that matches every title without a program filter, is refused; **in Live, more than one match halts** instead of guessing; the **Safety check** shows the full title and program of each window (with an on-screen outline) and the next text before any Live run; confirmed windows are **pinned by handle** and a closed, retitled or re-owned window halts the run; CPR's own windows are never matched; *Ask me before each paste* prompts name the target window; Pick with the mouse saves the exact title and program. |
 | A tampered exe in a download | Release SHA-256 sums in the notes and in `SHA256SUMS.txt`; per-user, no installer, nothing is registered with Windows. The exe is not code-signed (see residual risks). |
 
 ### Tampering
@@ -63,7 +63,7 @@ flowchart LR
 | Threat | Mitigation |
 |---|---|
 | Relayed text or window titles leak through logs, round files, profiles or screenshots | Everything stays local; `logs\`, round files, `state.json`, `*.log`, private `my_*.json` profiles and the exe are git-ignored; issue templates, SECURITY.md and the docs say never to post them; repository screenshots show only CPR windows with the example profile and empty example windows; CI runs a gitleaks scan over the full history. |
-| Sending text to the wrong app | See Spoofing; the Target check, window pinning and the ambiguity halt; the must-match patterns and the stop-text hard stop. |
+| Sending text to the wrong app | See Spoofing; the Safety check, window pinning and the ambiguity halt; the must-match patterns and the stop-text hard stop. |
 | Secrets in the relayed text are forwarded | The secret check stops text that looks like a private key, password or token assignment, access key or card number; *Allow this text once* is a deliberate per-text exception. |
 | The clipboard retains or syncs the last relayed text | The user's clipboard text is remembered and **restored** after each transfer (otherwise the clipboard is emptied); relayed text carries the formats that exclude it from clipboard history, cloud clipboard and clipboard monitors. Images and files on the clipboard are not restored (residual risks). |
 | Network exfiltration | There is no network code. The only exfiltration path is the target app itself. |
@@ -73,7 +73,7 @@ flowchart LR
 |---|---|
 | A runaway loop floods the target app or burns usage limits | *Max rounds* (default 1; shortcuts use 10 and 1), the repeat-text guard, the target-busy guard, a stop-text hard stop (for example limit banners), timeouts on every wait, a countdown before an auto-started Live run, and a stop key that is **verified** at start (a missing stop key is shown and must be acknowledged for Live) plus an always-on-top Stop button. |
 | While CPR waits for you (hand-off, time-out, pause) you click in the target and leave a draft, or switch windows | *Continue* only resumes the normal checks: the confirmed window must still match, its message box must be empty and focused, the target must have finished; any failure halts. CPR never clicks on your behalf. |
-| Pick with mouse chooses a look-alike window | The pick saves the exact title and program; the main view and the Target check show the match count and the full title, and a pick of the other side's window is refused. |
+| Pick with the mouse chooses a look-alike window | The pick saves the exact title and program; the main view and the Safety check show the match count and the full title, and a pick of the other side's window is refused. |
 | A keypress meant for another program confirms a paste | The confirm key is separate from pause and registered only while CPR waits for you (a prompt, a hand-off or a pause); keys are not held while idle. |
 | CPR hangs on an unresponsive window | UI Automation reads happen in a worker thread; Stop and Pause are checked every 200 ms between steps; closing the window sets the stop event and waits up to 3 seconds. A single blocked UI Automation call can still delay a stop (residual risks). |
 | A huge log or round folder | `relay.log` rotates at 2 MB with three old files; saved texts are deleted after `keep_days` (30); the size cap limits each round file. |
