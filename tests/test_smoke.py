@@ -40,7 +40,7 @@ for mod in ("version", "guards", "messages", "hotkeys", "pngio", "detect", "uia"
 shipped = json.load(open(os.path.join(ROOT, "profiles", "default_two_way.json"), encoding="utf-8"))
 import version as _v
 _cl = re.search(r"^## \[(\d+\.\d+\.\d+)\]", open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read(), re.M)
-check("version.py matches the first numbered CHANGELOG heading", _cl and _cl.group(1) == _v.__version__)
+check("version.py matches the first numbered CHANGELOG heading (a -dev build counts as its coming version)", _cl and _cl.group(1) == _v.__version__.split("-")[0])
 check("shipped profile validates", profiles.validate(profiles.normalize(shipped)) == [])
 check("shipped profile matches the built-in default", profiles.normalize(shipped) == profiles.normalize(profiles.DEFAULT_PROFILE))
 check("shipped example uses placeholder titles", all("App" in rx for r in ("a", "b") for rx in shipped[r]["window"]["title_regex"]))
@@ -329,7 +329,7 @@ with tempfile.TemporaryDirectory() as h2:
 import detect as _d  # noqa: E402
 def _scene(k, w=400, h=200):
     """A light window picture with the round blue send button at display scale k (radius 12 px at 100 %)."""
-    buf = bytearray([240, 240, 240, 255] * (w * h)); cx, cy, r = int(w * 0.85), int(h * 0.93) - int(14 * k), 12 * k
+    buf = bytearray([240, 240, 240, 255] * (w * h)); r = 12 * k; cx, cy = int(w * 0.85), int(h - r - 3)
     for y in range(h):
         for x in range(w):
             dx, dy = x - cx, y - cy; i = (y * w + x) * 4
@@ -337,14 +337,14 @@ def _scene(k, w=400, h=200):
             if abs(dx) <= max(1, k) and -0.5 * r <= dy <= 0.5 * r or (abs(dy + 0.5 * r) <= max(1, k) and abs(dx) <= 0.35 * r): buf[i:i + 3] = b"\xff\xff\xff"
     return _d.Img(w, h, bytes(buf)), (cx, cy)
 _bc = json.load(open(os.path.join(ROOT, "config.json")))["button"]
-im1, c1 = _scene(1); im3, c3 = _scene(3, 600, 300)
+im1, c1 = _scene(1); im3, c3 = _scene(3, 700, 600)
 b1, b3 = _d.find_button(im1, _bc), _d.find_button(im3, _bc)
 check("the send button is found at 100 %", b1 is not None and abs(b1["cx"] - c1[0]) <= 2 and abs(b1["cy"] - c1[1]) <= 2)
 check("at 300 % the 100 % size limits alone miss it; with the window's display scale it is found", b3 is None and _d.find_button(im3, _bc, 3.0) is not None)
 check("the display scale only widens the size limits (what was found at 100 % is still found)", _d.find_button(im1, _bc, 1.5) is not None and _d.find_button(im1, _bc, 0.8) is not None)
 with tempfile.TemporaryDirectory() as _t:
     rp = os.path.join(_t, "idle.png"); im1.crop(c1[0] - 20, c1[1] - 20, c1[0] + 20, c1[1] + 20).to_png(rp)
-    im15, c15 = _scene(1.5, 500, 250); b15 = _d.find_button(im15, _bc, 1.5)
+    im15, c15 = _scene(1.5, 500, 300); b15 = _d.find_button(im15, _bc, 1.5)
     plain = _d.match_ref(im15, rp, (b15["cx"], b15["cy"]))
     scaled = _d.match_ref(im15, rp, (b15["cx"], b15["cy"]), r_now=b15["r"], bcfg=_bc)
     print("ref score at 150 %: plain", plain, "rescaled", scaled)

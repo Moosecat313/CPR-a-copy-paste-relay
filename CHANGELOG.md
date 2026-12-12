@@ -4,6 +4,15 @@ CPR — Copy-Paste Relay. The current published release is [v0.8.2](https://gith
 
 ## [Unreleased]
 
+## [0.9.0] - not yet released
+
+- Detection works at any display scale: the send-button size limits and the banner strip widen with the window's scale (never narrower than at 100 %), and a reference picture taken at one scale is also compared resized to the button found now.
+- A window that can't be captured (minimised, or not drawing) now reads as unknown with the reason, never as a picture of nothing. Reference pictures are read once and cached until they change.
+- The clipboard is put back only if it still holds what CPR put there: anything you copy while CPR works is never overwritten.
+- Copy waits until the app has finished writing the clipboard; bringing a window forward gets one more try before CPR stops; a window that is busy or just closed no longer breaks a read.
+- Same-text check: a text that differs only in line endings or spaces counts as the same; a send CPR couldn't confirm is remembered too, so it is never sent twice. The last-sent file is written safely and a damaged one no longer stops CPR from starting.
+- Clearer log: each state change says why (reference scores, button shape, or why the picture couldn't be read).
+
 ## [0.8.2] - 2026-12-05
 
 - **Cable-first Home:** choose two windows, read the direction at a glance, and follow one main action. The cable stacks vertically in a narrow window.
