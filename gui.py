@@ -10,7 +10,7 @@ import relay as R
 from dialogs import AboutDialog, ConnectionsDialog, FirstRunGuide, ProbeDialog, ProfileEditor, TargetCheck, WindowPicker, run_bg
 from hud import Badge, RunHud
 from theme import C, F, px, fr, lab, set_colour, Button, Card, Combo, Entry, Meter, NumberBox, ScrollFrame, Segmented, Slider, Toggle
-from version import APP_LONG, APP_NAME, APP_TITLE, __version__
+from version import APP_NAME, APP_TITLE, __version__
 
 STATUS_ICON = {"success": "check", "caution": "warn", "critical": "cross", "text": "idle", "muted": "idle"}
 
