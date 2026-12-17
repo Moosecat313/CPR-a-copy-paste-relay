@@ -5,7 +5,7 @@ Hotkeys (config.json "hotkeys"): stop (F9) and pause (F8) are registered only wh
 Continue (F7) only while a prompt or a hand-off is waiting, or the run is paused. Uses UI Automation (comtypes) to read/click, pixels as a cross-check.
 Profiles in profiles\ describe the source and target windows. default_two_way.json is the shipped example; my_relay.json is used when present."""
 import argparse, ctypes, hashlib, json, logging, logging.handlers, os, re, sys, threading, time
-import detect, guards, hotkeys, ocrengine, profiles, settle, spotocr, turns, uia
+import config_fallback, detect, guards, hotkeys, ocrengine, profiles, settle, spotocr, turns, uia
 from uia import Halt, Skip
 from version import __version__
 
@@ -917,6 +917,14 @@ def main():
     a.profile = a.profile or profiles.preferred_id(HERE)
     mode = "live" if (a.live or a.step) else "dry-run"
     a.ask = bool(a.ask or a.step)
+    try:
+        config_fallback.ensure_config(a.config)
+    except FileNotFoundError as e:
+        if a.cli:
+            print(e, file=sys.stderr)
+        else:
+            ctypes.windll.user32.MessageBoxW(0, str(e), "Copy-Paste Relay", 0x10)
+        return 1
     if not a.cli:
         import gui
         return gui.run(a, mode, HERE)

@@ -91,6 +91,27 @@ with tempfile.TemporaryDirectory() as home:
     check("the example profile can't be deleted", raises(lambda: profiles.delete(home, profiles.DEFAULT_ID), ValueError))
 
 # ---- the shipped config.json works with the shipped profile
+# --- config fallback: running the exe alone must not crash on a missing config.json (0.10.1)
+import config_fallback  # noqa: E402
+with tempfile.TemporaryDirectory() as td:
+    bundle = os.path.join(td, "bundle"); os.makedirs(bundle)
+    with open(os.path.join(bundle, "config.json"), "w", encoding="utf-8") as f:
+        json.dump({"poll_interval_s": 2.0}, f)
+    target = os.path.join(td, "app", "config.json")
+    check("a missing config.json is copied from the built-in default", config_fallback.ensure_config(target, bundle) is True
+          and json.load(open(target, encoding="utf-8")) == {"poll_interval_s": 2.0})
+    with open(target, "w", encoding="utf-8") as f:
+        json.dump({"poll_interval_s": 9.0}, f)
+    check("an existing config.json is never overwritten", config_fallback.ensure_config(target, bundle) is False
+          and json.load(open(target, encoding="utf-8")) == {"poll_interval_s": 9.0})
+    nobundle = os.path.join(td, "empty"); os.makedirs(nobundle)
+    try:
+        config_fallback.ensure_config(os.path.join(td, "x", "config.json"), nobundle)
+        msg_ok = False
+    except FileNotFoundError as e:
+        msg_ok = "release zip" in str(e)
+    check("with no config and no built-in default, the error says what to do", msg_ok)
+
 import relay  # noqa: E402
 cfg = relay.load_cfg(os.path.join(ROOT, "config.json"), profile=copy.deepcopy(shipped))
 check("config.json + profile compile", cfg["two_way"] is True and set(cfg["ep"]) == {"a", "b"})
