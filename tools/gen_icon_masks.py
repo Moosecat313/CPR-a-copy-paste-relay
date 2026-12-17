@@ -2,7 +2,7 @@
 in icon_masks.py. Needs cairosvg (pip install cairosvg) on the developer's machine only; CPR itself reads the
 embedded masks with the standard library (zlib + base64), so no SVG library is needed at run time.
     python tools/gen_icon_masks.py"""
-import base64, io, os, struct, zlib
+import base64, os, struct, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "assets", "icons")

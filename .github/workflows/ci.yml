@@ -38,8 +38,9 @@ jobs:
       - name: Scan every commit (findings are redacted in the log)
         run: ./gitleaks git --redact --no-banner --exit-code 1 --log-opts="--all" .
 
-  build-test:
-    name: Check, test, package (windows-latest, Python 3.12)
+  # Checks and tests. Runs in parallel with the package job.
+  test:
+    name: Check and test (windows-latest, Python 3.12)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,10 +59,11 @@ jobs:
       - name: Compile every Python file
         run: python -m compileall -q .
 
-      - name: Lint (pyflakes)
+      - name: Lint (pyflakes, every tracked Python file)
+        shell: bash
         run: |
           python -m pip install pyflakes==3.4.0
-          python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py picker.py pngio.py hotkeys.py guards.py messages.py version.py config_fallback.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py connection.py icons.py selftest_connect.py selftest_stream.py boxmark.py ocrengine.py spotocr.py turns.py settle.py selftest_detect.py tests
+          python -m pyflakes $(git ls-files "*.py")
 
       - name: Smoke tests
         run: python tests/test_smoke.py
@@ -74,6 +76,24 @@ jobs:
           python -m pip install pip-audit==2.10.1
           python -m pip_audit -r requirements.txt --no-deps --disable-pip
 
+  # Builds the exe, checks it starts, and packages the release. Runs in parallel with the test job.
+  package:
+    name: Build and package (windows-latest, Python 3.12)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies (pinned)
+        run: python -m pip install -r requirements.txt
+
       - name: Build the exe (PyInstaller)
         run: python -m PyInstaller --noconfirm --clean CopyPasteRelay.spec
 
@@ -85,10 +105,17 @@ jobs:
           New-Item -ItemType Directory -Force -Path $d | Out-Null
           Copy-Item dist\CopyPasteRelay.exe $d
           $p = Start-Process -FilePath (Join-Path $d "CopyPasteRelay.exe") -WorkingDirectory $d -PassThru
-          Start-Sleep -Seconds 12
+          # Poll until the window is up and config.json exists, or the process exits, or 60 s pass.
+          $win = $null
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline -and -not $p.HasExited) {
+            Start-Sleep -Milliseconds 500
+            $p.Refresh()
+            $win = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowTitle } | Select-Object -First 1
+            if ($win -and (Test-Path (Join-Path $d "config.json"))) { break }
+          }
           $p.Refresh()
           $crashed = $p.HasExited
-          $win = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowTitle } | Select-Object -First 1
           & taskkill /T /F /PID $p.Id | Out-Null
           if ($crashed) { throw "CopyPasteRelay.exe exited on its own during startup" }
           if (-not (Test-Path (Join-Path $d "config.json"))) { throw "config.json was not created next to the exe" }
