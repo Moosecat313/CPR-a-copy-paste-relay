@@ -61,7 +61,7 @@ jobs:
       - name: Lint (pyflakes)
         run: |
           python -m pip install pyflakes==3.4.0
-          python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py picker.py pngio.py hotkeys.py guards.py messages.py version.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py connection.py icons.py selftest_connect.py selftest_stream.py boxmark.py ocrengine.py spotocr.py turns.py settle.py selftest_detect.py tests
+          python -m pyflakes relay.py gui.py theme.py hud.py dialogs.py picker.py pngio.py hotkeys.py guards.py messages.py version.py config_fallback.py detect.py uia.py profiles.py capture_refs.py uia_probe.py selftest.py connection.py icons.py selftest_connect.py selftest_stream.py boxmark.py ocrengine.py spotocr.py turns.py settle.py selftest_detect.py tests
 
       - name: Smoke tests
         run: python tests/test_smoke.py
@@ -76,6 +76,24 @@ jobs:
 
       - name: Build the exe (PyInstaller)
         run: python -m PyInstaller --noconfirm --clean CopyPasteRelay.spec
+
+      - name: Run the exe alone (no config next to it must not crash)
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP "cpr-alone"
+          if (Test-Path $d) { Remove-Item $d -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          Copy-Item dist\CopyPasteRelay.exe $d
+          $p = Start-Process -FilePath (Join-Path $d "CopyPasteRelay.exe") -WorkingDirectory $d -PassThru
+          Start-Sleep -Seconds 12
+          $p.Refresh()
+          $crashed = $p.HasExited
+          $win = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)" | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowTitle } | Select-Object -First 1
+          & taskkill /T /F /PID $p.Id | Out-Null
+          if ($crashed) { throw "CopyPasteRelay.exe exited on its own during startup" }
+          if (-not (Test-Path (Join-Path $d "config.json"))) { throw "config.json was not created next to the exe" }
+          if ($null -eq $win -or $win.MainWindowTitle -match "Unhandled") { throw "the app window did not open cleanly (title: '$($win.MainWindowTitle)')" }
+          "startup OK: window '$($win.MainWindowTitle)'"
 
       - name: Zip the release layout, check contents and write checksums
         shell: pwsh

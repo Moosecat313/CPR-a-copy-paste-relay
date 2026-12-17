@@ -21,7 +21,7 @@ ROOT = os.path.abspath(SPECPATH)
 comtypes.client.GetModule("UIAutomationCore.dll")   # generate the UI Automation wrapper now so it is bundled
 WINRT_HOOKS = [os.path.join(p, "__pyinstaller") for p in winrt.__path__]
 
-datas = [("assets\\tokens.json", "assets"), ("assets\\logo_mono.png", "assets"), ("assets\\relay_icon.ico", "assets"),
+datas = [("config.json", "."), ("assets\\tokens.json", "assets"), ("assets\\logo_mono.png", "assets"), ("assets\\relay_icon.ico", "assets"),
          ("assets\\logo_small_*.png", "assets"), ("assets\\icon_*.png", "assets"),
          ("ocrdata\\eng.traineddata", "ocrdata"), ("ocrdata\\LICENSE", "ocrdata")]
 OCR_LIBS = os.path.join(os.path.dirname(os.path.dirname(tesserocr.__file__)), "tesserocr.libs")

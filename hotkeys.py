@@ -56,7 +56,7 @@ def keys_from_cfg(cfg):
     """Hotkey specs from config.json, accepting the pre-0.5 layout ({'start_pause': 'F8', 'stop': 'F9'})."""
     hk = dict(cfg.get("hotkeys", {}))
     out = {"stop": hk.get("stop", "F9"), "pause": hk.get("pause", hk.get("start_pause", "F8")),
-           "confirm": hk.get("confirm", "F7"), "start": hk.get("start", "")}
+           "confirm": hk.get("confirm", "F7"), "start": hk.get("start", "Ctrl+Alt+F9")}
     return {k: (v or "").strip() for k, v in out.items()}
 
 

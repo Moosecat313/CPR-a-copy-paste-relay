@@ -653,6 +653,9 @@ class Window:
         self.b_reh = Button(self.reh_card.body, "Details", self.toggle_reh, kind="subtle", icon="expand", name="Preview details (collapsed)", pad=(8, 4), isize=theme.ipx(16),
                             tipt="Show or hide everything the preview found (Enter or Space)")
         self.b_reh.pack(side="top", anchor="w", pady=(px(6), 0))
+        self.b_reh_save = Button(self.reh_card.body, "Save report\u2026", self.save_preview_report, kind="subtle", icon="save",
+                                 name="Save the preview report as a text file", tipt="Save the preview report as a text file", pad=(8, 4), isize=theme.ipx(16))
+        self.b_reh_save.pack(side="top", anchor="w", pady=(px(4), 0)); self._reh_report = ""
         self.reh_body = fr(self.reh_card.body)
         self.reh_lines = lab(self.reh_body, "", "caption", wrap=True); self.reh_lines.pack(fill="x")
         # Run settings retain their existing behavior but live inside a disclosure.
@@ -1578,6 +1581,21 @@ class Window:
         except Exception as e:
             self.flash(f"Couldn't import that file: {e}", "critical")
 
+    def save_preview_report(self):
+        """Save the Preview report as a .txt file: the words on screen only (hidden text stays hidden)."""
+        text, prev = getattr(self, "_reh_report", ""), getattr(self, "previewed", None)
+        if not text or not prev or prev[0] != self.conn_key():     # never save a report from before the windows changed
+            self.flash("Run a Preview first, then save its report.", "text"); return
+        logs = os.path.join(self.home, "logs")
+        path = filedialog.asksaveasfilename(parent=self.root, title="Save the preview report", initialdir=logs if os.path.isdir(logs) else self.home,
+                                            initialfile="cpr-preview-" + time.strftime("%Y%m%d-%H%M") + ".txt", defaultextension=".txt",
+                                            filetypes=[("Text file", "*.txt")])
+        if not path: return
+        try:
+            with open(path, "w", encoding="utf-8", newline="\r\n") as f: f.write(text)
+            self.flash("Preview report saved.", "success")
+        except OSError as e: self.flash(f"Couldn't save the report: {e}", "critical")
+
     def export_profile(self):
         path = filedialog.asksaveasfilename(parent=self.root, title="Export the profile", initialdir=os.path.expanduser("~"),
                                             initialfile=self.profile["id"] + ".json", defaultextension=".json", filetypes=[("Profiles", "*.json")])
@@ -1875,6 +1893,7 @@ class Window:
             if not d.get("found"):
                 out.append(f"{nm}: \u2717 {d.get('error', 'not found')}"); continue
             line = f"{nm} \u2014 \u201c{d['title'][:80]}\u201d" + (f"  \u26a0 {d['n']} windows match" if d.get("n", 1) > 1 else "")
+            if connection.elevation_blocks(d): line += f"\n\u2717 {nm} {connection.ELEVATED_TEXT}"
             line += "\nChat box: " + (("found, " + ("empty" if d["composer_empty"] else "\u26a0 has text (CPR won't paste over it)")) if d["composer"] else "\u2717 not found")
             if d["text"] and (role == "a" or run_flow == "two_way"):
                 line += f"\nWould take {len(d['text']):,} characters" + (f": {d['preview'][:300]}" if show_text else " (text hidden by your privacy setting)") + "\n"
@@ -1910,6 +1929,9 @@ class Window:
         if ok: self.l_reh_block.pack_forget()
         else:                                   # a blocker is never hidden behind the fold
             self.l_reh_block.configure(text="Unresolved: " + "; ".join(probs)); self.l_reh_block.pack(fill="x", pady=(px(4), 0), before=self.reh_cols)
+        self._reh_report = connection.preview_report(
+            self.l_reh.cget("text"), None, self.reh_from_h.cget("text") + "\n" + self.reh_from_t.cget("text"),
+            self.reh_into_h.cget("text") + "\n" + self.reh_into_t.cget("text"), "\n\n".join(out), __version__, time.strftime("%Y-%m-%d %H:%M"))
         self.set_reh_open(self.reh_open)
         self.previewed = (self.conn_key(), ok, probs)
         if not self.reh_card.winfo_manager(): self.reh_card.pack(fill="x", padx=(px(4), px(12)), pady=(0, px(8)), before=self.b_options)

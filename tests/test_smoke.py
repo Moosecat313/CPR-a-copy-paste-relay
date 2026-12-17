@@ -91,13 +91,56 @@ with tempfile.TemporaryDirectory() as home:
     check("the example profile can't be deleted", raises(lambda: profiles.delete(home, profiles.DEFAULT_ID), ValueError))
 
 # ---- the shipped config.json works with the shipped profile
+# --- config fallback: running the exe alone must not crash on a missing config.json (0.10.1)
+import config_fallback  # noqa: E402
+with tempfile.TemporaryDirectory() as td:
+    bundle = os.path.join(td, "bundle"); os.makedirs(bundle)
+    with open(os.path.join(bundle, "config.json"), "w", encoding="utf-8") as f:
+        json.dump({"poll_interval_s": 2.0}, f)
+    target = os.path.join(td, "app", "config.json")
+    check("a missing config.json is copied from the built-in default", config_fallback.ensure_config(target, bundle) is True
+          and json.load(open(target, encoding="utf-8")) == {"poll_interval_s": 2.0})
+    with open(target, "w", encoding="utf-8") as f:
+        json.dump({"poll_interval_s": 9.0}, f)
+    check("an existing config.json is never overwritten", config_fallback.ensure_config(target, bundle) is False
+          and json.load(open(target, encoding="utf-8")) == {"poll_interval_s": 9.0})
+    nobundle = os.path.join(td, "empty"); os.makedirs(nobundle)
+    try:
+        config_fallback.ensure_config(os.path.join(td, "x", "config.json"), nobundle)
+        msg_ok = False
+    except FileNotFoundError as e:
+        msg_ok = "release zip" in str(e)
+    check("with no config and no built-in default, the error says what to do", msg_ok)
+
+# --- 0.10.1: administrator windows, Preview report, start hotkey default
+import connection, detect, hotkeys  # noqa: E402
+own = detect.is_elevated()
+check("is_elevated() answers True or False for CPR itself (not None)", own in (True, False))
+_ok_a = {"found": True, "n": 1, "composer": "Message", "elevated": False, "self_elevated": own}
+_adm = {"found": True, "n": 1, "composer": "Message", "elevated": True, "self_elevated": False}
+ok_p, probs_p = connection.preview_ok({"a": _ok_a, "b": dict(_ok_a)}, "a_to_b")
+check("the preview passes when no window is run as administrator", ok_p and not probs_p)
+ok_p, probs_p = connection.preview_ok({"a": _ok_a, "b": _adm}, "a_to_b")
+check("an administrator window blocks Live with a clear reason",
+      not ok_p and any(p.startswith("B: runs as administrator") and "can't read or control it" in p for p in probs_p))
+ok_p, _ = connection.preview_ok({"a": _ok_a, "b": dict(_adm, self_elevated=True)}, "a_to_b")
+check("when CPR itself runs as administrator, the same window is allowed", ok_p)
+rep = connection.preview_report("\u2713 Preview worked. Nothing was sent.", None, "From\nfrom body", "Into\ninto body",
+                                "App A \u2014 title\nWould take 5 characters (text hidden by your privacy setting)", "0.10.1", "2026-12-17 10:00")
+check("the saved report keeps the headline, both blocks and the header",
+      rep.startswith("Copy-Paste Relay 0.10.1 preview report") and "Preview worked" in rep and "From\nfrom body" in rep and "Into\ninto body" in rep and rep.endswith("\n"))
+check("the saved report keeps hidden text hidden", "hidden by your privacy setting" in rep and "Would take 5 characters" in rep)
+check("the start hotkey is on by default (Ctrl+Alt+F9)", hotkeys.keys_from_cfg({})["start"] == "Ctrl+Alt+F9")
+check("the shipped start hotkey parses", hotkeys.parse(json.load(open(os.path.join(ROOT, "config.json"), encoding="utf-8"))["hotkeys"]["start"]) is not None)
+check("an empty start hotkey still means off", hotkeys.keys_from_cfg({"hotkeys": {"start": ""}})["start"] == "")
+
 import relay  # noqa: E402
 cfg = relay.load_cfg(os.path.join(ROOT, "config.json"), profile=copy.deepcopy(shipped))
 check("config.json + profile compile", cfg["two_way"] is True and set(cfg["ep"]) == {"a", "b"})
 check("dry-run safety defaults", cfg["safety"]["max_rounds"] >= 1 and cfg["safety"]["max_chars"] > 0)
 import hotkeys  # noqa: E402
 keys = hotkeys.keys_from_cfg(cfg)
-check("hotkeys: stop F9, pause F8, confirm F7, start off", keys == {"stop": "F9", "pause": "F8", "confirm": "F7", "start": ""})
+check("hotkeys: stop F9, pause F8, confirm F7, start Ctrl+Alt+F9", keys == {"stop": "F9", "pause": "F8", "confirm": "F7", "start": "Ctrl+Alt+F9"})
 check("pause and confirm are different keys", keys["pause"] != keys["confirm"])
 check("old config layout still works", hotkeys.keys_from_cfg({"hotkeys": {"start_pause": "F6", "stop": "F10"}})["pause"] == "F6")
 check("hotkey parse F9", hotkeys.parse("F9") == (0, 0x78))
@@ -715,6 +758,21 @@ if root is not None:
         tc = dialogs.TargetCheck(root, args.config, home, w.profile, "live", 3, (True, ""), w.build_run_cfg(), ask=False); root.update()
         check("Safety check names the Live start and starts disabled until the windows are checked", tc.ok.text() == "Start Live" and tc.ok.enabled is False)
         tc.reject()
+        # 0.10.1: Save report writes the words on screen to a .txt file, and refuses a report from before a change
+        import tkinter.filedialog as _fd
+        _tmp = tempfile.mkdtemp(prefix="cpr_rep_"); _target = os.path.join(_tmp, "report.txt"); _asked = []
+        _real_ask = _fd.asksaveasfilename
+        _fd.asksaveasfilename = lambda **kw: (_asked.append(kw), _target)[1]
+        try:
+            w._reh_report = "CPR report line\nsecond line\n"; w.previewed = (w.conn_key(), True, [])
+            w.save_preview_report()
+            check("Save report writes the preview text to the chosen .txt file (CRLF)",
+                  os.path.isfile(_target) and open(_target, "rb").read() == b"CPR report line\r\nsecond line\r\n" and _asked[-1]["defaultextension"] == ".txt")
+            os.remove(_target); w.previewed = None; w.save_preview_report()
+            check("Save report refuses a report from before the windows or settings changed", not os.path.exists(_target))
+        finally:
+            _fd.asksaveasfilename = _real_ask
+        check("the Preview card has a Save report button", hasattr(w, "b_reh_save"))
         w.hk.unregister_all(); w.hud.destroy(); root.destroy()
         for h in list(logging.getLogger("relay").handlers):  # release relay.log so the temp folder can be removed on Windows
             h.close(); logging.getLogger("relay").removeHandler(h)

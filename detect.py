@@ -9,6 +9,10 @@ WIN = sys.platform == "win32"
 if WIN:
     from ctypes import wintypes as wt
     user32, gdi32, k32 = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("gdi32"), ctypes.WinDLL("kernel32")
+    advapi = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wt.HANDLE; k32.OpenProcess.restype = wt.HANDLE; k32.CloseHandle.argtypes = [wt.HANDLE]
+    advapi.OpenProcessToken.argtypes = [wt.HANDLE, wt.DWORD, ctypes.POINTER(wt.HANDLE)]
+    advapi.GetTokenInformation.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD)]
     user32.GetWindowTextLengthW.argtypes = [wt.HWND]; user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
     for _f in ("IsWindowVisible", "IsIconic", "IsWindow"): getattr(user32, _f).argtypes = [wt.HWND]
     user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
@@ -65,6 +69,33 @@ def _enum(cb):
     proc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)(lambda h, _: (out.append(h), True)[1])
     user32.EnumWindows(proc, 0)
     for h in out: cb(h)
+
+
+def is_elevated(hwnd=None):
+    """True when the window's program (or CPR itself when hwnd is None) runs as administrator. None when it can't be
+    read. Windows blocks a normal program from reading or sending input to an elevated window, so CPR can't control it."""
+    if not WIN:
+        return None
+    if hwnd is None:
+        proc, opened = k32.GetCurrentProcess(), None          # pseudo-handle, no need to close
+    else:
+        proc = opened = k32.OpenProcess(0x1000, False, _pid(hwnd))  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not proc:
+            return None
+    try:
+        tok = wt.HANDLE()
+        if not advapi.OpenProcessToken(proc, 0x0008, ctypes.byref(tok)):  # TOKEN_QUERY
+            return None
+        try:
+            val, ret = wt.DWORD(), wt.DWORD()
+            if not advapi.GetTokenInformation(tok, 20, ctypes.byref(val), ctypes.sizeof(val), ctypes.byref(ret)):  # TokenElevation
+                return None
+            return bool(val.value)
+        finally:
+            k32.CloseHandle(tok)
+    finally:
+        if opened:
+            k32.CloseHandle(opened)
 
 
 def exe_of(hwnd):
