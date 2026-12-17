@@ -683,6 +683,7 @@ if root is not None:
         check("at 640 x 480 both cable ends, direction, the next action and header fit without scrolling",
               w._pwide and all(inside(b) for b in (w.p_a.b_mouse, w.p_b.b_mouse, w.b_direction, w.b_start) + hdr))
         w.countdown_left = 3; w.refresh_buttons(); root.update()
+        print("DIAG", "inside", inside(w.b_stop), "kind", w.b_stop.kind, "enabled", w.b_stop.enabled, "startdis", not w.b_start.enabled, "xy", (w.b_stop.winfo_x(), w.b_stop.winfo_y()), "want", stop_xy, "size", w.b_stop.winfo_width(), w.b_stop.winfo_height(), "root", root.winfo_width(), root.winfo_height(), "rootxy", root.winfo_rootx(), root.winfo_rooty(), "btnroot", w.b_stop.winfo_rootx(), w.b_stop.winfo_rooty(), "scale", root.tk.call("tk", "scaling"), flush=True)
         check("when a run can be stopped, the dock shows a prominent labelled Stop",
               inside(w.b_stop) and w.b_stop.kind == "danger" and w.b_stop.enabled and not w.b_start.enabled
               and (w.b_stop.winfo_x(), w.b_stop.winfo_y()) == stop_xy)
