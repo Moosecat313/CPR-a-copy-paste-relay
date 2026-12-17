@@ -42,11 +42,11 @@
     ]
   },
   "hotkeys": {
-    "_note": "Stop and pause are registered only while a run is active, confirm only while a Step prompt waits. start is optional (opens the Target check); empty = off. Examples: F9, Ctrl+Alt+F9, Ctrl+Shift+S.",
+    "_note": "Stop and pause are registered only while a run is active, confirm only while a Step prompt waits. start opens the Safety check from any app (default Ctrl+Alt+F9); empty = off. Examples: F9, Ctrl+Alt+F9, Ctrl+Shift+S.",
     "stop": "F9",
     "pause": "F8",
     "confirm": "F7",
-    "start": ""
+    "start": "Ctrl+Alt+F9"
   },
   "paths": {
     "log": "logs/relay.log",

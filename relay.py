@@ -755,7 +755,10 @@ class Relay:
                              composer=(r["edit"].name or "(unnamed)") if r["edit"] else None,
                              composer_empty=not (r["edit"] and uia.edit_text(r["edit"])),
                              text=text or "", preview=guards.preview(text or ""), how=how, exact=exact, verdicts=ver,
-                             banner=r["banner"], time=time.time())
+                             banner=r["banner"], time=time.time(),
+                             elevated=detect.is_elevated(r["hwnd"]), self_elevated=detect.is_elevated())
+            if reh[role]["elevated"] and not reh[role]["self_elevated"]:
+                L.warning("%s runs as administrator - CPR can't read or control it (run CPR as administrator too, or run that app normally)", self.nm(role))
         if len(looks) == 2:
             L.info("WOULD paste into %s Edit %s then Enter%s", self.nm("b"), looks["b"]["edit"],
                    f"; into {self.nm('a')} Edit {looks['a']['edit']} then Enter" if self.two_way else " (one-way profile)")

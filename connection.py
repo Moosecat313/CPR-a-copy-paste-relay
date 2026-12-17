@@ -204,6 +204,25 @@ def preview_headline(ok, count):
     return outcome + " (Dry-run: nothing sent)"
 
 
+ELEVATED_TEXT = ("runs as administrator, so CPR can't read or control it. Run CPR as administrator too, "
+                 "or run that app normally.")
+
+
+def elevation_blocks(d):
+    """True when the window runs elevated (admin) but CPR does not: Windows would block CPR's reads and input."""
+    return bool(d.get("elevated")) and not d.get("self_elevated")
+
+
+def preview_report(headline, unresolved, from_block, into_block, body, version, when):
+    """The text saved by 'Save report': the same words the Preview shows, with a short header. Hidden text stays hidden
+    because the caller passes only what the screen shows."""
+    parts = [f"Copy-Paste Relay {version} preview report", when, "", headline]
+    if unresolved:
+        parts.append("Unresolved: " + unresolved)
+    parts += [from_block, into_block, body]
+    return "\n".join(p for p in parts if p is not None).rstrip() + "\n"
+
+
 def preview_ok(reh, flow):
     """Did the Dry-run rehearsal establish what Live needs? -> (ok, [unresolved items])."""
     probs = []
@@ -211,6 +230,7 @@ def preview_ok(reh, flow):
         d = (reh or {}).get(role) or {}
         if not d.get("found"): probs.append(f"{role.upper()}: window not found"); continue
         if d.get("n", 1) > 1: probs.append(f"{role.upper()}: {d['n']} windows match")
+        if elevation_blocks(d): probs.append(f"{role.upper()}: {ELEVATED_TEXT}")
         if "send" in needs(role, flow) and not d.get("composer"): probs.append(f"{role.upper()}: no chat box")
     return (not probs), probs
 
