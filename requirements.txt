@@ -3,11 +3,11 @@
 # focus and keys via ctypes)
 comtypes==1.5.0
 winrt-runtime==4.2.1
-winrt-Windows.Foundation==4!10.0.28000.2957
-winrt-Windows.Foundation.Collections==4!10.0.28000.2957
-winrt-Windows.Graphics.Imaging==4!10.0.28000.2957
-winrt-Windows.Media.Ocr==4!10.0.28000.2957
-winrt-Windows.Storage.Streams==4!10.0.28000.2957
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231
+winrt-Windows.Media.Ocr==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231
 # Optional offline OCR engine (0.9.1; MIT binding, Apache 2.0 engine; Windows wheel bundles its own DLLs). Language file:
 # ocrdata/eng.traineddata (Apache 2.0, see ocrdata/LICENSE). CPR runs without it (Windows OCR is the default).
 tesserocr==2.13.0
